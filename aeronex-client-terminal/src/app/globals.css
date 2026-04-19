@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: dark; }
+
+html, body {
+  background: #0a0e14;
+  color: #d7e1f2;
+  font-feature-settings: "cv11", "ss01", "ss03";
+}
+
+/* Scrollbars — quiet operator styling */
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: #0f1620; }
+*::-webkit-scrollbar-thumb { background: #26324a; border-radius: 6px; }
+*::-webkit-scrollbar-thumb:hover { background: #3a4a67; }
+
+.grid-rows-shell {
+  grid-template-rows: 38px 42px 1fr;
+}
+
+.mono-tab { font-variant-numeric: tabular-nums; }
+
+/* LIGHT/DARK MODE SWITCHING */
+html.light { color-scheme: light; }
+
+html.light, html.light body {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+/* Scrollbars - light */
+html.light *::-webkit-scrollbar-track { background: #e2e8f0; }
+html.light *::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; }
+html.light *::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+/* LIGHT MODE OVERRIDES for Tailwind utility classes */
+html.light .bg-ink-900 { background-color: #f8fafc !important; }
+html.light .bg-ink-800 { background-color: #f1f5f9 !important; }
+html.light .bg-ink-700 { background-color: #e2e8f0 !important; }
+html.light .bg-ink-600 { background-color: #cbd5e1 !important; }
+html.light .bg-ink-500 { background-color: #94a3b8 !important; }
+html.light .bg-ink-400 { background-color: #64748b !important; }
+
+html.light .text-fg { color: #0f172a !important; }
+html.light .text-fgdim { color: #475569 !important; }
+html.light .text-muted { color: #64748b !important; }
+
+html.light .border-line { border-color: #e2e8f0 !important; }
+
+html.light .shadow-panel {
+  box-shadow: 0 1px 0 0 rgba(0,0,0,0.03) inset, 0 1px 3px rgba(0,0,0,0.08) !important;
+}

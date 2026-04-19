@@ -1,0 +1,190 @@
+"use client";
+import * as React from "react";
+import { PageHeader } from "@/components/shell/page-header";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DataGrid, type Column } from "@/components/data/data-grid";
+import { feedProviders as mockFP } from "@/lib/mock-data";
+import { useShell } from "@/components/shell/shell-context";
+import type { FeedProvider } from "@/types";
+import { Radio, Zap, Settings2 } from "lucide-react";
+import { useApi } from "@/lib/use-api";
+import { apiPatch, ApiError } from "@/lib/api-client";
+import { Modal } from "@/components/ui/modal";
+import { Input } from "@/components/ui/input";
+import { toFeedProvider } from "@/lib/adapters";
+import type { FeedProvider as ApiFP } from "@/lib/api-types";
+import Link from "next/link";
+
+export default function Page() {
+  const { openEntity } = useShell();
+  const { data, refresh } = useApi<ApiFP[]>("/api/feed-providers");
+  const feedProviders: FeedProvider[] = data ? data.map(toFeedProvider) : mockFP;
+  const [flash, setFlash] = React.useState<string | null>(null);
+  const [failing, setFailing] = React.useState(false);
+  const [editFP, setEditFP] = React.useState<FeedProvider | null>(null);
+  const [fpForm, setFPForm] = React.useState({ tickDelayThreshold: "25", errorRateThreshold: "2", heartbeatMissed: "3", cooldownSec: "180", mode: "PRIMARY" });
+  React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3000); return () => clearTimeout(t); } }, [flash]);
+  React.useEffect(() => {
+    if (editFP) {
+      setFPForm({
+        tickDelayThreshold: "25",
+        errorRateThreshold: "2",
+        heartbeatMissed: "3",
+        cooldownSec: "180",
+        mode: editFP.type ?? "PRIMARY",
+      });
+    }
+  }, [editFP]);
+
+  const columns: Column<FeedProvider>[] = [
+    { key: "name",   header: "Provider", render: (f) => (
+        <Link href={`/trading/feed-bridge/${f.id}`} onClick={(e) => e.stopPropagation()} className="block hover:underline">
+          <div className="font-medium text-brand-400">{f.name}</div>
+          <div className="text-2xs text-fgdim">{f.id}</div>
+        </Link>
+      )},
+    { key: "type",      header: "Mode",    render: (f) => <Badge tone="info">{f.type}</Badge> },
+    { key: "state",     header: "State",   render: (f) => <Badge tone={f.state === "RUNNING" ? "good" : f.state === "DEGRADED" || f.state === "FAILOVER_ACTIVE" ? "warn" : "bad"}>{f.state.replace("_"," ")}</Badge> },
+    { key: "latency",   header: "Latency", align: "right", render: (f) => <span className="mono-tab">{f.latencyMs} ms</span> },
+    { key: "tick",      header: "Tick Δ",  align: "right", render: (f) => <span className="mono-tab">{f.tickDelayMs} ms</span> },
+    { key: "uptime",    header: "Uptime 30d", align: "right", render: (f) => <span className="mono-tab">{f.uptimePct}%</span> },
+    { key: "symbols",   header: "Symbols", align: "right", render: (f) => <span className="mono-tab">{f.symbols}</span> },
+    { key: "tenants",   header: "Tenants", align: "right", render: (f) => <span className="mono-tab">{f.connectedTenants}</span> },
+    { key: "quality",   header: "Quality", align: "right", render: (f) => <Badge tone={f.qualityScore >= 90 ? "good" : f.qualityScore >= 75 ? "warn" : "bad"}>{f.qualityScore}</Badge> },
+    { key: "actions", header: "", align: "right", render: (f) => (
+      <button onClick={(e) => { e.stopPropagation(); setEditFP(f); }}
+        className="rounded p-1 text-fgdim hover:bg-brand-500/10 hover:text-brand-300 transition-colors" title="Provider Settings">
+        <Settings2 className="h-3.5 w-3.5" />
+      </button>
+    ) },
+  ];
+
+  return (
+    <div className="space-y-3 p-4">
+      {flash && <div className="fixed bottom-4 right-4 z-[200] rounded border border-line bg-ink-700 px-4 py-2 text-xs text-fg shadow-xl">{flash}</div>}
+      <PageHeader
+        crumbs={["Trading Infrastructure","Feed & Bridge Layer"]}
+        title="Feed & Bridge Layer"
+        actions={
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => { openEntity({ kind: "feed", id: "health-timeline" }); }}><Radio className="mr-1 h-3 w-3" /> Health Timeline</Button>
+            <Button size="sm" variant="brand" disabled={failing} onClick={async () => {
+              setFailing(true); setFlash("Feed failover triggered…");
+              try {
+                const primary = feedProviders.find(f => f.type === "PRIMARY") ?? feedProviders[0];
+                const res = await apiPatch<{ message: string }>(`/api/feed-providers/${primary?.id ?? "FP-001"}`, { action: "failover" });
+                setFlash(res.message ?? "Failover complete"); refresh();
+              } catch { setFlash("Failover failed"); }
+              finally { setFailing(false); }
+            }}><Zap className="mr-1 h-3 w-3" /> {failing ? "Failing over…" : "Trigger Failover"}</Button>
+          </div>
+        }
+      />
+
+      <div className="grid gap-3 lg:grid-cols-4">
+        <Tile label="Active Providers" value={feedProviders.length} />
+        <Tile label="Running"          value={feedProviders.filter(f => f.state === "RUNNING").length} tone="good" />
+        <Tile label="Degraded"         value={feedProviders.filter(f => f.state === "DEGRADED").length} tone="warn" />
+        <Tile label="Failover Active"  value={feedProviders.filter(f => f.state === "FAILOVER_ACTIVE").length} tone="warn" />
+      </div>
+
+      <Card>
+        <CardHeader title="Providers" right={<Badge tone="info">Normalized feed catalog</Badge>} />
+        <CardBody>
+          <DataGrid rows={feedProviders} columns={columns} onRowClick={(f) => openEntity({ kind: "feed", id: f.id })} />
+        </CardBody>
+      </Card>
+
+      <Modal open={!!editFP} onClose={() => setEditFP(null)} title={`Provider Settings — ${editFP?.name ?? ""}`} width={480}>
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          if (!editFP) return;
+          try {
+            await apiPatch(`/api/feed-providers/${editFP.id}`, { mode: fpForm.mode });
+            setFlash(`Settings saved for ${editFP.name}`); setEditFP(null); refresh();
+          } catch (err) { setFlash(err instanceof ApiError ? err.message : "Failed to save provider settings"); }
+        }} className="space-y-3">
+          <label className="block text-xs text-fgdim"><div className="mb-1">Provider ID</div><Input value={editFP?.id ?? ""} disabled className="opacity-60" /></label>
+          <label className="block text-xs text-fgdim"><div className="mb-1">Provider Name</div><Input value={editFP?.name ?? ""} disabled className="opacity-60" /></label>
+          <label className="block text-xs text-fgdim"><div className="mb-1">Mode</div>
+            <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg" value={fpForm.mode} onChange={(e) => setFPForm(f => ({ ...f, mode: e.target.value }))}>
+              {["PRIMARY", "HOT_STANDBY", "COLD_STANDBY", "AGGREGATED"].map(m => <option key={m}>{m}</option>)}
+            </select>
+          </label>
+          <div className="border-t border-line pt-3 text-xs font-medium text-fgdim">Failover Thresholds</div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-fgdim"><div className="mb-1">Tick Delay Trigger (ms)</div>
+              <input type="number" value={fpForm.tickDelayThreshold} onChange={(e) => setFPForm(f => ({ ...f, tickDelayThreshold: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+            </label>
+            <label className="block text-xs text-fgdim"><div className="mb-1">Error Rate Trigger (%)</div>
+              <input type="number" step="0.5" value={fpForm.errorRateThreshold} onChange={(e) => setFPForm(f => ({ ...f, errorRateThreshold: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+            </label>
+            <label className="block text-xs text-fgdim"><div className="mb-1">Heartbeat Missed (intervals)</div>
+              <input type="number" value={fpForm.heartbeatMissed} onChange={(e) => setFPForm(f => ({ ...f, heartbeatMissed: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+            </label>
+            <label className="block text-xs text-fgdim"><div className="mb-1">Cooldown (seconds)</div>
+              <input type="number" value={fpForm.cooldownSec} onChange={(e) => setFPForm(f => ({ ...f, cooldownSec: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" size="sm" variant="outline" onClick={() => setEditFP(null)}>Cancel</Button>
+            <Button type="submit" size="sm" variant="brand">Save Settings</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="Failover Policies" />
+          <CardBody className="space-y-1.5 text-xs">
+            <Row k="Trigger: tick_delay"    v="> 25 ms" />
+            <Row k="Trigger: error_rate"    v="> 2%" />
+            <Row k="Trigger: heartbeat"     v="missing 3 intervals" />
+            <Row k="Default mode"           v="Primary + Hot Standby" />
+            <Row k="Cooldown"               v="180 s" />
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="Failover Events (24h)" />
+          <CardBody className="p-0">
+            <ul className="divide-y divide-line text-xs">
+              <li className="flex items-center justify-between px-3 py-2">
+                <div>
+                  <div className="font-medium">FP-001 → FP-002</div>
+                  <div className="text-2xs text-fgdim">Primary delay exceeded 30ms · BRK-1003 · 06:45</div>
+                </div>
+                <Badge tone="warn">AUTO</Badge>
+              </li>
+              <li className="flex items-center justify-between px-3 py-2">
+                <div>
+                  <div className="font-medium">FP-005 tenant override</div>
+                  <div className="text-2xs text-fgdim">Manual override set · BRK-1007 · 04:12</div>
+                </div>
+                <Badge tone="info">MANUAL</Badge>
+              </li>
+            </ul>
+          </CardBody>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Tile({ label, value, tone }: { label: string; value: number | string; tone?: "good"|"warn"|"bad" }) {
+  return (
+    <Card>
+      <CardBody className="flex items-center justify-between">
+        <div>
+          <div className="text-2xs uppercase tracking-wider text-fgdim">{label}</div>
+          <div className="mono-tab text-xl">{value}</div>
+        </div>
+        {tone && <Badge tone={tone}>{tone.toUpperCase()}</Badge>}
+      </CardBody>
+    </Card>
+  );
+}
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  return <div className="flex items-center justify-between"><span className="text-fgdim">{k}</span><span className="mono-tab">{v}</span></div>;
+}

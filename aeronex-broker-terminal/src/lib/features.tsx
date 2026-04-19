@@ -1,0 +1,47 @@
+"use client";
+import * as React from "react";
+import { apiGet, ApiError } from "@/lib/api-client";
+
+export type FeatureState = "ENABLED" | "DISABLED" | "RESTRICTED" | "HIDDEN";
+export type FeatureMap = Record<string, FeatureState>;
+
+const FeatureCtx = React.createContext<{ map: FeatureMap; loading: boolean; error: string | null } | null>(null);
+
+export function FeatureProvider({ children }: { children: React.ReactNode }) {
+  const [map, setMap] = React.useState<FeatureMap>({});
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    apiGet<FeatureMap>("/api/me/features")
+      .then((m) => { setMap(m); setLoading(false); })
+      .catch((e) => { setError(e instanceof ApiError ? e.message : "Load failed"); setLoading(false); });
+  }, []);
+  return <FeatureCtx.Provider value={{ map, loading, error }}>{children}</FeatureCtx.Provider>;
+}
+
+export function useFeature(key: string): FeatureState {
+  const ctx = React.useContext(FeatureCtx);
+  if (!ctx) return "DISABLED";
+  return ctx.map[key] ?? "DISABLED";
+}
+
+export function useFeatureMap() {
+  return React.useContext(FeatureCtx);
+}
+
+export function FeatureGate({
+  feature,
+  children,
+  fallback,
+  allow = ["ENABLED", "RESTRICTED"],
+}: {
+  feature: string;
+  children: React.ReactNode;
+  fallback?: React.ReactNode;
+  allow?: FeatureState[];
+}) {
+  const state = useFeature(feature);
+  if (allow.includes(state)) return <>{children}</>;
+  if (state === "HIDDEN") return null;
+  return <>{fallback ?? null}</>;
+}

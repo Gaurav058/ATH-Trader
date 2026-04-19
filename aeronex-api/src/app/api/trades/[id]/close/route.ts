@@ -1,0 +1,86 @@
+import { authorize, json, json400, json403, json404, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
+import { prisma } from "@/lib/prisma";
+import { audit } from "@/lib/audit";
+import { recordTransaction } from "@/lib/money";
+import { contractSizeFor, marketPriceFor, computePnl } from "@/lib/pricing";
+import { z } from "zod";
+
+const CloseBody = z.object({
+  closePrice: z.number().positive().optional(),
+});
+
+/**
+ * POST /api/trades/[id]/close
+ * If `closePrice` is omitted we pull the market mark from the Quote model.
+ * Realised P/L is posted to the account as a TRADE_PNL ledger entry in the
+ * same DB transaction that flips the Trade to CLOSED.
+ */
+export async function POST(req: Request, ctxParams: { params: Promise<{ id: string }> }) {
+  const { id } = await ctxParams.params;
+  const ctx = await authorize(req, {
+    realms: ["BROKER", "CLIENT"],
+    roles: [...BROKER_READ, ...CLIENT_TRADER],
+    requireTenant: true,
+  });
+  if (!isCtx(ctx)) return ctx;
+  const parsed = CloseBody.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return json400(parsed.error.issues[0]?.message ?? "Invalid body");
+
+  const trade = await prisma.trade.findUnique({
+    where: { id },
+    include: { account: { include: { client: { select: { email: true } } } } },
+  });
+  if (!trade) return json404("Trade not found");
+  if (trade.tenantId !== ctx.tenantId) return json403("Out of tenant scope");
+  if (trade.status !== "OPEN") return json400("Trade not open");
+
+  if (ctx.realm === "CLIENT") {
+    const u = await prisma.user.findUnique({ where: { id: ctx.userId } });
+    if (!u || trade.account.client?.email !== u.email) return json403("Not your trade");
+  }
+
+  // Resolve close price: body override > market book > openPrice fallback
+  let closePrice = parsed.data.closePrice;
+  let priceSource: "client" | "market" | "fallback" = "client";
+  if (closePrice == null) {
+    const action = trade.side === "BUY" ? "close-buy" : "close-sell";
+    const mark = await marketPriceFor(trade.symbol, action);
+    if (mark != null) { closePrice = mark; priceSource = "market"; }
+    else              { closePrice = Number(trade.openPrice); priceSource = "fallback"; }
+  }
+
+  const contractSize = await contractSizeFor(trade.symbol);
+  const pnl = computePnl({
+    side: trade.side,
+    volume: Number(trade.volume),
+    openPrice: Number(trade.openPrice),
+    closePrice,
+    contractSize,
+  });
+
+  const result = await prisma.$transaction(async (tx) => {
+    // Book the realised P/L against the cash balance
+    await recordTransaction(tx, {
+      tenantId:  trade.tenantId,
+      accountId: trade.accountId,
+      kind:      "TRADE_PNL",
+      amount:    pnl,
+      refType:   "Trade",
+      refId:     trade.id,
+      description: `Close ${trade.symbol} ${trade.side} ${trade.volume} @ ${closePrice} (${priceSource})`,
+    });
+    return tx.trade.update({
+      where: { id },
+      data: { status: "CLOSED", closedAt: new Date(), pnl },
+    });
+  }).catch((e: Error) => ({ _error: e.message }));
+  if ("_error" in result) return json400(result._error);
+
+  await audit({
+    actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
+    action: `Trade closed: ${trade.symbol} ${trade.side} ${Number(trade.volume)} @ ${closePrice} · P/L ${pnl.toFixed(2)} · ${priceSource}`,
+    targetType: "TRADE", targetId: id, tenantId: ctx.tenantId!,
+    severity: Math.abs(pnl) > 10_000 ? "WARN" : "INFO",
+  });
+  return json({ ...result, closePrice, pnl, priceSource, contractSize });
+}

@@ -1,0 +1,160 @@
+import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
+import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/prisma";
+import type { Realm, Role } from "@prisma/client";
+import { recordLoginEvent, coarseGeoHint } from "@/lib/login-audit";
+import { verifyTotp } from "@/lib/totp";
+
+declare module "next-auth" {
+  interface Session {
+    user: {
+      id: string;
+      email: string;
+      name: string;
+      realm: Realm;
+      role: Role;
+      tenantId: string | null;
+      mustChangePassword: boolean;
+    };
+  }
+}
+// JWT fields are accessed via type assertions in callbacks below.
+// Module augmentation for next-auth/jwt is fragile in v5 beta, so we cast instead.
+
+function clientInfo(req: Request | undefined): { ip: string | null; ua: string | null } {
+  if (!req) return { ip: null, ua: null };
+  const h = req.headers;
+  const fwd = h.get("x-forwarded-for");
+  const ip = (fwd?.split(",")[0]?.trim()) || h.get("x-real-ip") || null;
+  const ua = h.get("user-agent") || null;
+  return { ip, ua };
+}
+
+// ─── Startup secret validation ────────────────────────────────────────
+const BANNED_SECRETS = [
+  "dev-secret-change-me-to-something-random-32-chars",
+  "change-me",
+  "secret",
+  "your-secret-here",
+];
+const secret = process.env.AUTH_SECRET ?? "";
+if (!secret || secret.length < 32 || BANNED_SECRETS.includes(secret)) {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "[AUTH FATAL] AUTH_SECRET is missing, too short (< 32 chars), or still set to the dev placeholder. " +
+      "Generate a proper secret with: openssl rand -hex 32"
+    );
+  } else {
+    console.warn(
+      "[AUTH WARN] AUTH_SECRET is a dev placeholder. Run `openssl rand -hex 32` and update .env before deploying."
+    );
+  }
+}
+
+export const { handlers, auth, signIn, signOut } = NextAuth({
+  session: { strategy: "jwt", maxAge: 60 * 60 * 8 }, // 8h
+  trustHost: true,
+  providers: [
+    Credentials({
+      name: "credentials",
+      credentials: {
+        email: { label: "Email", type: "text" },
+        password: { label: "Password", type: "password" },
+        realm: { label: "Realm", type: "text" },
+        totpCode: { label: "2FA Code", type: "text" },
+      },
+      async authorize(c, req) {
+        const { ip, ua } = clientInfo(req);
+        const geoHint = coarseGeoHint(ip);
+        const emailRaw = c?.email ? String(c.email) : "";
+        const identifier = emailRaw.toLowerCase().trim();
+        if (!identifier || !c?.password) {
+          await recordLoginEvent({ email: identifier || "(empty)", outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
+          return null;
+        }
+
+        // Support login by Client ID (CL-XXXX format) or email
+        let user;
+        let email = identifier;
+        const isClientId = /^cl-\d+$/i.test(identifier);
+
+        if (isClientId) {
+          // Look up Client by code → resolve to User by email
+          const client = await prisma.client.findFirst({
+            where: { code: identifier.toUpperCase() },
+            select: { email: true },
+          });
+          if (!client) {
+            await recordLoginEvent({ email: identifier, outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
+            return null;
+          }
+          email = client.email;
+          user = await prisma.user.findUnique({ where: { email } });
+        } else {
+          user = await prisma.user.findUnique({ where: { email } });
+        }
+
+        if (!user) {
+          await recordLoginEvent({ email, outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
+          return null;
+        }
+        if (c.realm && String(c.realm) !== user.realm) {
+          await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "REALM_MISMATCH", ip, userAgent: ua, geoHint });
+          return null;
+        }
+        const ok = await bcrypt.compare(String(c.password), user.passwordHash);
+        if (!ok) {
+          await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "BAD_PASSWORD", ip, userAgent: ua, geoHint });
+          return null;
+        }
+
+        // 2FA enforcement — if the user has enrolled, require a valid TOTP code.
+        if (user.twoFactorEnabled && user.twoFactorSecret) {
+          const code = c?.totpCode ? String(c.totpCode) : "";
+          if (!code) {
+            await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "TOTP_REQUIRED", ip, userAgent: ua, geoHint });
+            return null;
+          }
+          if (!verifyTotp(user.twoFactorSecret, code)) {
+            await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "TOTP_FAILED", ip, userAgent: ua, geoHint });
+            return null;
+          }
+        }
+
+        await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "SUCCESS", ip, userAgent: ua, geoHint });
+        return {
+          id: user.id,
+          email: user.email,
+          name: user.name,
+          realm: user.realm,
+          role: user.role,
+          tenantId: user.tenantId,
+          mustChangePassword: user.mustChangePassword,
+        } as never;
+      },
+    }),
+  ],
+  callbacks: {
+    async jwt({ token, user }) {
+      if (user) {
+        const u = user as unknown as { id: string; realm: Realm; role: Role; tenantId: string | null; mustChangePassword: boolean };
+        token.uid = u.id;
+        token.realm = u.realm;
+        token.role = u.role;
+        token.tenantId = u.tenantId;
+        token.mustChangePassword = u.mustChangePassword;
+      }
+      return token;
+    },
+    async session({ session, token }) {
+      const u = session.user as unknown as Record<string, unknown>;
+      u.id = token.uid;
+      u.realm = token.realm;
+      u.role = token.role;
+      u.tenantId = token.tenantId;
+      u.mustChangePassword = token.mustChangePassword ?? false;
+      return session;
+    },
+  },
+});

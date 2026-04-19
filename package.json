@@ -1,0 +1,24 @@
+{
+  "name": "aeronex-workspace",
+  "private": true,
+  "version": "0.0.0",
+  "description": "AeroNex broker technology workspace — runs all four services on localhost.",
+  "scripts": {
+    "bootstrap": "node scripts/bootstrap.mjs",
+    "db:up": "cd aeronex-api && docker compose up -d",
+    "db:down": "cd aeronex-api && docker compose down",
+    "db:push": "cd aeronex-api && npx prisma db push",
+    "db:seed": "cd aeronex-api && npm run db:seed",
+    "install:all": "npm --prefix aeronex-api install && npm --prefix aeronex-infraos install && npm --prefix aeronex-broker-terminal install && npm --prefix aeronex-client-terminal install",
+    "dev:api": "npm --prefix aeronex-api run dev",
+    "dev:infraos": "npm --prefix aeronex-infraos run dev",
+    "dev:broker": "npm --prefix aeronex-broker-terminal run dev",
+    "dev:client": "npm --prefix aeronex-client-terminal run dev",
+    "dev": "concurrently -k -n api,infraos,broker,client -c magenta,cyan,yellow,green \"npm:dev:api\" \"npm:dev:infraos\" \"npm:dev:broker\" \"npm:dev:client\"",
+    "build:all": "npm --prefix aeronex-api run build && npm --prefix aeronex-infraos run build && npm --prefix aeronex-broker-terminal run build && npm --prefix aeronex-client-terminal run build",
+    "start": "concurrently -k -n api,infraos,broker,client -c magenta,cyan,yellow,green \"npm --prefix aeronex-api run start\" \"npm --prefix aeronex-infraos run start\" \"npm --prefix aeronex-broker-terminal run start\" \"npm --prefix aeronex-client-terminal run start\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

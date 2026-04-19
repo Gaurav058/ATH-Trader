@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aeronex-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aeronex
+      POSTGRES_PASSWORD: aeronex
+      POSTGRES_DB: aeronex
+    ports:
+      - "5432:5432"
+    volumes:
+      - aeronex_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aeronex -d aeronex"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  aeronex_pg:

@@ -1,0 +1,43 @@
+{
+  "name": "aeronex-api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 4103",
+    "build": "prisma generate && next build",
+    "start": "next start -p 4103",
+    "lint": "next lint",
+    "db:push": "prisma db push",
+    "db:migrate": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:migrate:status": "prisma migrate status",
+    "db:migrate:reset": "prisma migrate reset",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio",
+    "db:backup": "tsx scripts/db-backup.ts",
+    "db:restore": "tsx scripts/db-restore.ts"
+  },
+  "dependencies": {
+    "next": "15.0.3",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "next-auth": "5.0.0-beta.25",
+    "@auth/prisma-adapter": "2.7.4",
+    "@prisma/client": "5.22.0",
+    "bcryptjs": "2.4.3",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "typescript": "5.6.3",
+    "@types/node": "22.9.0",
+    "@types/react": "19.0.0",
+    "@types/bcryptjs": "2.4.6",
+    "prisma": "5.22.0",
+    "tsx": "4.19.2",
+    "eslint": "9.14.0",
+    "eslint-config-next": "15.0.3"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  }
+}

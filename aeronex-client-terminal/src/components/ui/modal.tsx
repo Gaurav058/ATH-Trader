@@ -1,0 +1,37 @@
+"use client";
+import * as React from "react";
+import { X } from "lucide-react";
+
+export function Modal({
+  open, onClose, title, children, width = 480,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+  width?: number;
+}) {
+  React.useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-6 pt-24" onClick={onClose}>
+      <div
+        className="w-full rounded border border-line bg-ink-800 shadow-2xl"
+        style={{ maxWidth: width }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+          <div className="text-sm font-medium text-fg">{title}</div>
+          <button onClick={onClose} className="text-fgdim hover:text-fg"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="p-4">{children}</div>
+      </div>
+    </div>
+  );
+}

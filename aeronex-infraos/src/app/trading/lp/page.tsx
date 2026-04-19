@@ -1,0 +1,203 @@
+"use client";
+import * as React from "react";
+import { PageHeader } from "@/components/shell/page-header";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { DataGrid, type Column } from "@/components/data/data-grid";
+import { lps as mockLPs } from "@/lib/mock-data";
+import { useShell } from "@/components/shell/shell-context";
+import type { LiquidityProvider } from "@/types";
+import { Waves, Route, Settings2 } from "lucide-react";
+import { useApi } from "@/lib/use-api";
+import { apiPost, apiPatch, ApiError } from "@/lib/api-client";
+import { Modal } from "@/components/ui/modal";
+import { Input } from "@/components/ui/input";
+import { toLP } from "@/lib/adapters";
+import type { LiquidityProvider as ApiLP } from "@/lib/api-types";
+
+export default function Page() {
+  const { openEntity } = useShell();
+  const { data, refresh } = useApi<ApiLP[]>("/api/lps");
+  const lps: LiquidityProvider[] = data ? data.map(toLP) : mockLPs;
+  const [flash, setFlash] = React.useState<string | null>(null);
+  const [addOpen, setAddOpen] = React.useState(false);
+  const [lpForm, setLpForm] = React.useState({ id: "", name: "", region: "Global", bridge: "FIX_4_4" as string });
+  const [editLP, setEditLP] = React.useState<LiquidityProvider | null>(null);
+  const [editForm, setEditForm] = React.useState({ name: "", region: "Global", bridge: "FIX_4_4", spreadThreshold: "2.5", rejectThreshold: "5", slippageLimit: "10", failoverPriority: "1" });
+  React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); } }, [flash]);
+
+  React.useEffect(() => {
+    if (editLP) {
+      setEditForm({
+        name: editLP.name ?? "",
+        region: editLP.region ?? "Global",
+        bridge: editLP.bridge ?? "FIX_4_4",
+        spreadThreshold: String(editLP.avgSpread ?? "2.5"),
+        rejectThreshold: String(editLP.rejectRate ?? "5"),
+        slippageLimit: String(editLP.slippageBps ?? "10"),
+        failoverPriority: "1",
+      });
+    }
+  }, [editLP]);
+
+  const columns: Column<LiquidityProvider>[] = [
+    { key: "name",    header: "LP",        render: (l) => (
+      <div><div className="font-medium">{l.name}</div><div className="text-2xs text-fgdim">{l.id} · {l.region}</div></div>
+    )},
+    { key: "bridge",  header: "Bridge",    render: (l) => <Badge tone="info">{l.bridge}</Badge> },
+    { key: "env",     header: "Env",       render: (l) => <Badge tone={l.environment === "PROD" ? "bad" : "warn"}>{l.environment}</Badge> },
+    { key: "state",   header: "State",     render: (l) => <Badge tone={l.state === "RUNNING" ? "good" : l.state === "DEGRADED" || l.state === "FAILOVER_ACTIVE" ? "warn" : "bad"}>{l.state.replace("_"," ")}</Badge> },
+    { key: "spread",  header: "Avg Spread", align: "right", render: (l) => <span className="mono-tab">{l.avgSpread}</span> },
+    { key: "reject",  header: "Reject %",   align: "right", render: (l) => <span className="mono-tab">{l.rejectRate}%</span> },
+    { key: "slip",    header: "Slippage",   align: "right", render: (l) => <span className="mono-tab">{l.slippageBps} bps</span> },
+    { key: "pol",     header: "Policies",   align: "right", render: (l) => <span className="mono-tab">{l.routePolicies}</span> },
+    { key: "bound",   header: "Tenants",    align: "right", render: (l) => <span className="mono-tab">{l.boundTenants}</span> },
+    { key: "actions", header: "", align: "right", render: (l) => (
+      <button onClick={(e) => { e.stopPropagation(); setEditLP(l); }}
+        className="rounded p-1 text-fgdim hover:bg-brand-500/10 hover:text-brand-300 transition-colors" title="LP Settings">
+        <Settings2 className="h-3.5 w-3.5" />
+      </button>
+    ) },
+  ];
+
+  return (
+    <div className="space-y-3 p-4">
+      {flash && <div className="fixed bottom-4 right-4 z-[200] rounded border border-line bg-ink-700 px-4 py-2 text-xs text-fg shadow-xl">{flash}</div>}
+      <PageHeader
+        crumbs={["Trading Infrastructure","Liquidity Bridge & LP Management"]}
+        title="Liquidity Bridge & LP Management"
+        actions={
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => { openEntity({ kind: "lp", id: "policies" }); }}><Route className="mr-1 h-3 w-3" /> Route Policies</Button>
+            <Button size="sm" variant="brand" onClick={() => { setAddOpen(true); setLpForm({ id: `LP-${String(lps.length + 1).padStart(2, "0")}`, name: "", region: "Global", bridge: "FIX_4_4" }); }}><Waves className="mr-1 h-3 w-3" /> New LP</Button>
+          </div>
+        }
+      />
+
+      <Card>
+        <CardHeader title="Provider Catalog" right={<Badge tone="info">Bridge / Execution</Badge>} />
+        <CardBody>
+          <DataGrid rows={lps} columns={columns} onRowClick={(l) => openEntity({ kind: "lp", id: l.id })} />
+        </CardBody>
+      </Card>
+
+      {addOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60">
+          <div className="w-96 rounded border border-line bg-ink-800 p-4 shadow-2xl">
+            <div className="text-sm font-semibold">New Liquidity Provider</div>
+            <div className="mt-3 space-y-2">
+              <div>
+                <label className="text-2xs uppercase tracking-wider text-fgdim">ID</label>
+                <input value={lpForm.id} onChange={e => setLpForm(p => ({ ...p, id: e.target.value }))} className="mt-1 w-full rounded border border-line bg-ink-900 p-2 text-xs focus:outline-none" />
+              </div>
+              <div>
+                <label className="text-2xs uppercase tracking-wider text-fgdim">Provider Name</label>
+                <input value={lpForm.name} onChange={e => setLpForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Citadel Connect" className="mt-1 w-full rounded border border-line bg-ink-900 p-2 text-xs focus:outline-none" />
+              </div>
+              <div>
+                <label className="text-2xs uppercase tracking-wider text-fgdim">Region</label>
+                <select value={lpForm.region} onChange={e => setLpForm(p => ({ ...p, region: e.target.value }))} className="mt-1 w-full rounded border border-line bg-ink-800 p-2 text-xs focus:outline-none">
+                  {["Global","EU","APAC","MEA","LATAM","NA"].map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-2xs uppercase tracking-wider text-fgdim">Bridge</label>
+                <select value={lpForm.bridge} onChange={e => setLpForm(p => ({ ...p, bridge: e.target.value }))} className="mt-1 w-full rounded border border-line bg-ink-800 p-2 text-xs focus:outline-none">
+                  {["FIX_4_4","FIX_5_0","PROPRIETARY","REST"].map(b => <option key={b} value={b}>{b.replace(/_/g, " ")}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="mt-3 flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
+              <Button size="sm" variant="brand" disabled={!lpForm.name.trim()} onClick={async () => {
+                try {
+                  await apiPost("/api/lps", lpForm);
+                  setFlash(`LP ${lpForm.name} created`); setAddOpen(false); refresh();
+                } catch (err: unknown) { setFlash(err instanceof Error ? err.message : "Failed to create LP"); }
+              }}>Create</Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <Modal open={!!editLP} onClose={() => setEditLP(null)} title={`LP Settings — ${editLP?.name ?? ""}`} width={520}>
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          if (!editLP) return;
+          try {
+            await apiPatch(`/api/lps/${editLP.id}`, { name: editForm.name, region: editForm.region, bridge: editForm.bridge });
+            setFlash(`Settings saved for ${editLP.name}`); setEditLP(null); refresh();
+          } catch (err) { setFlash(err instanceof ApiError ? err.message : "Failed to save LP settings"); }
+        }} className="space-y-3">
+          <label className="block text-xs text-fgdim"><div className="mb-1">LP ID</div><Input value={editLP?.id ?? ""} disabled className="opacity-60" /></label>
+          <label className="block text-xs text-fgdim"><div className="mb-1">Name</div><Input value={editForm.name} onChange={(e) => setEditForm(f => ({ ...f, name: e.target.value }))} /></label>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-fgdim"><div className="mb-1">Region</div>
+              <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg" value={editForm.region} onChange={(e) => setEditForm(f => ({ ...f, region: e.target.value }))}>
+                {["Global", "EU", "APAC", "MEA", "LATAM", "NA"].map(r => <option key={r}>{r}</option>)}
+              </select>
+            </label>
+            <label className="block text-xs text-fgdim"><div className="mb-1">Bridge Protocol</div>
+              <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg" value={editForm.bridge} onChange={(e) => setEditForm(f => ({ ...f, bridge: e.target.value }))}>
+                {["FIX_4_4", "FIX_5_0", "PROPRIETARY", "REST"].map(b => <option key={b}>{b.replace(/_/g, " ")}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="border-t border-line pt-3 text-xs font-medium text-fgdim">Thresholds & Limits</div>
+          <div className="grid grid-cols-3 gap-3">
+            <label className="block text-xs text-fgdim"><div className="mb-1">Max Spread</div>
+              <input type="number" step="0.1" value={editForm.spreadThreshold} onChange={(e) => setEditForm(f => ({ ...f, spreadThreshold: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+            </label>
+            <label className="block text-xs text-fgdim"><div className="mb-1">Max Reject %</div>
+              <input type="number" step="0.5" value={editForm.rejectThreshold} onChange={(e) => setEditForm(f => ({ ...f, rejectThreshold: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+            </label>
+            <label className="block text-xs text-fgdim"><div className="mb-1">Slippage Limit (bps)</div>
+              <input type="number" step="1" value={editForm.slippageLimit} onChange={(e) => setEditForm(f => ({ ...f, slippageLimit: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+            </label>
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" size="sm" variant="outline" onClick={() => setEditLP(null)}>Cancel</Button>
+            <Button type="submit" size="sm" variant="brand">Save Settings</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="Route Policy Templates" />
+          <CardBody className="p-0">
+            <ul className="divide-y divide-line text-xs">
+              {[
+                { n: "A-Book Pass-through", d: "Retail · spot FX · low-size" },
+                { n: "B-Book Internal", d: "Retail · spread-capture · dealing desk reviewed" },
+                { n: "Hybrid by Symbol", d: "A for majors · B for exotics · per-symbol" },
+                { n: "Aggregated Best-of-4", d: "4-way LP aggregation with VWAP selection" },
+                { n: "Failover to Cold", d: "Switch to TrueEight on primary bridge loss" },
+              ].map((t) => (
+                <li key={t.n} className="flex items-center justify-between px-3 py-2">
+                  <div><div className="font-medium">{t.n}</div><div className="text-2xs text-fgdim">{t.d}</div></div>
+                  <Badge tone="info">Template</Badge>
+                </li>
+              ))}
+            </ul>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Health Observability (24h)" />
+          <CardBody className="space-y-2 text-xs">
+            <Row k="Avg latency (all LPs)"  v="42 ms" />
+            <Row k="Peak slippage event"    v="LP-05 · 9.8 bps at 04:22" />
+            <Row k="Requote spike"          v="LP-03 · 1.4 → 2.2%" />
+            <Row k="Failover activations"   v="1 (LP-05 → LP-01)" />
+            <Row k="Credential expiry"      v="LP-04 Vault secret · 12d" />
+          </CardBody>
+        </Card>
+      </div>
+    </div>
+  );
+}
+function Row({ k, v }: { k: string; v: React.ReactNode }) {
+  return <div className="flex items-center justify-between"><span className="text-fgdim">{k}</span><span className="mono-tab">{v}</span></div>;
+}

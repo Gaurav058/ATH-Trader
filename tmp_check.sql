@@ -1,0 +1,1 @@
+SELECT "email", "realm", "role", "twoFactorEnabled", length("twoFactorSecret")::text as secret_len FROM "User";

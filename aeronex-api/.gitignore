@@ -1,0 +1,31 @@
+# ─── Dependencies ─────────────────────────────────────────────────
+node_modules/
+
+# ─── Build artifacts ──────────────────────────────────────────────
+.next/
+*.tsbuildinfo
+
+# ─── Environment / Secrets ────────────────────────────────────────
+.env
+.env.*
+!.env.example
+
+# ─── Database backups ─────────────────────────────────────────────
+backups/
+*.dump
+*.sql.bak
+
+# ─── Prisma ───────────────────────────────────────────────────────
+# Keep schema and migrations, ignore generated client
+node_modules/.prisma/
+
+# ─── IDE / OS ─────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+*.swp
+
+# ─── Logs ─────────────────────────────────────────────────────────
+*.log
+
+# ─── Sentry ───────────────────────────────────────────────────────
+.sentryclirc
