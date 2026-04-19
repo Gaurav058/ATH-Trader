@@ -94,9 +94,9 @@ export default function AccountsPage() {
             <Button variant="brand" onClick={() => setNewAccOpen(true)}>
               <Plus className="w-4 h-4 mr-1" />Open New Account
             </Button>
-            <Button variant="outline" onClick={() => setToast("Select accounts to change group")}>Change Group</Button>
+            <Button variant="outline" disabled title="Bulk account group changes require multi-select (not yet implemented)">Change Group</Button>
             <Button variant="outline" onClick={() => { const first = accounts[0]; if (first) { const raw = rawById[first.id]; setEditing({ id: first.id, leverage: raw?.leverage ?? "1:100", status: (raw?.status ?? "ACTIVE") as RawStatus }); } else setToast("No accounts"); }}>Change Leverage</Button>
-            <Button variant="danger" onClick={() => setToast("Select an account row, then use Status action to freeze")}>Freeze</Button>
+            <Button variant="danger" disabled title="Use row Status action to freeze/unfreeze individual accounts">Freeze</Button>
           </>
         }
       />

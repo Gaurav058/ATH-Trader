@@ -376,7 +376,7 @@ export function CommandMenu() {
 
   return (
     <>
-      <nav ref={ref} role="menubar" aria-label="Main terminal menu" className="relative z-[120] flex items-center overflow-x-auto border-b border-line bg-ink-800 px-1 text-sm">
+      <nav ref={ref} role="menubar" aria-label="Main terminal menu" className="relative z-[120] flex min-h-[36px] items-center overflow-x-auto border-b border-line bg-ink-800 px-2 text-xs md:px-3">
         {menuNames.map((name, menuIdx) => (
           <div key={name} className="relative">
             <button
@@ -398,7 +398,7 @@ export function CommandMenu() {
               }}
               onKeyDown={(e) => onMenuButtonKeyDown(e, name)}
               className={cn(
-                "whitespace-nowrap px-3 py-2.5 outline-none hover:bg-ink-600 focus-visible:bg-ink-600 focus-visible:ring-1 focus-visible:ring-brand-500/40",
+                "whitespace-nowrap rounded-sm px-2.5 py-2 outline-none hover:bg-ink-600 focus-visible:bg-ink-600 focus-visible:ring-1 focus-visible:ring-brand-500/40 md:px-3",
                 open === name && "bg-ink-600 text-fg"
               )}
             >

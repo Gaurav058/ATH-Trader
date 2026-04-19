@@ -10,6 +10,7 @@ import { CommandMenu } from "./command-menu";
 import { CommandPalette } from "./command-palette";
 import { Sidebar } from "./sidebar";
 import { AIHelpDrawer } from "./ai-help-drawer";
+import { PanelErrorBoundary } from "@/components/ui/error-boundary";
 
 const AUTH_PATHS = ["/login", "/register", "/change-password"];
 
@@ -29,7 +30,9 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
         <CommandMenu />
         <div className="flex min-h-0 overflow-hidden">
           <Sidebar />
-          <main className="flex-1 overflow-hidden bg-ink-900">{children}</main>
+          <main className="flex-1 overflow-hidden bg-ink-900">
+            <PanelErrorBoundary label="Workspace">{children}</PanelErrorBoundary>
+          </main>
           <AIHelpDrawer />
         </div>
       </div>

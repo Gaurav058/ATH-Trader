@@ -3,6 +3,10 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
+import { useApi } from "@/lib/use-api";
+import { toAccount } from "@/lib/adapters";
+import { useSession } from "@/lib/session";
+import type { Account as ApiAccount } from "@/lib/api-types";
 
 type NavTab = "Common" | "Favourites";
 
@@ -14,21 +18,7 @@ type TreeNode = {
   accountId?: string;
 };
 
-const TREE: TreeNode[] = [
-  {
-    id: "accounts",
-    label: "Accounts",
-    children: [
-      {
-        id: "acc-demo",
-        label: "MetaQuotes-Demo",
-        children: [
-          { id: "acc-153456", label: "153456", accountId: "153456" },
-          { id: "acc-171968", label: "171968", accountId: "171968" },
-        ],
-      },
-    ],
-  },
+const STATIC_TREE: TreeNode[] = [
   {
     id: "indicators",
     label: "Indicators",
@@ -79,11 +69,34 @@ const TREE: TreeNode[] = [
 
 export function NavigatorPanel() {
   const router = useRouter();
+  const { data: apiAccounts } = useApi<ApiAccount[]>("/api/accounts");
+  const { user } = useSession();
+
+  // Convert API accounts to local Account type
+  const accounts = apiAccounts ? apiAccounts.map(toAccount) : [];
+
+  // Build dynamic accounts section
+  const accountsNode: TreeNode = {
+    id: "accounts",
+    label: "Accounts",
+    children:
+      accounts.length > 0
+        ? accounts.map((a) => ({
+            id: `acc-${a.id}`,
+            label: `${a.id} · ${a.currency} · ${a.type}`,
+            accountId: a.id,
+          }))
+        : [{ id: "no-accounts", label: "No accounts available" }],
+  };
+
+  // Build complete tree with dynamic accounts
+  const TREE: TreeNode[] = [accountsNode, ...STATIC_TREE];
+
   const [tab, setTab] = React.useState<NavTab>("Common");
   const [expanded, setExpanded] = React.useState<Set<string>>(
-    new Set(["accounts", "acc-demo", "indicators", "trend", "ea", "scripts"])
+    new Set(["accounts", "indicators", "trend", "ea", "scripts"])
   );
-  const [favourites, setFavourites] = React.useState<string[]>(["153456", "Moving Average", "MACD"]);
+  const [favourites, setFavourites] = React.useState<string[]>([]);
   const [toast, setToast] = React.useState<string | null>(null);
   const [ctx, setCtx] = React.useState<{ accountId: string } | null>(null);
 

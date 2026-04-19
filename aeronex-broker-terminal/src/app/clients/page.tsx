@@ -47,6 +47,32 @@ export default function ClientsPage() {
   );
   const [toast, setToast] = React.useState<string | null>(null);
   React.useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 2500); return () => clearTimeout(t); } }, [toast]);
+
+  const exportCSV = () => {
+    const headers = ["Client ID", "Name", "Email", "Country", "Status", "Owner", "Accounts", "KYC", "Restrictions", "Finance Warn", "Last Activity"];
+    const rows = clients.map((c) => [
+      c.id,
+      c.name,
+      rawById[c.id]?.email ?? "—",
+      c.country ?? "—",
+      c.status,
+      c.owner ?? "—",
+      c.accounts ?? 0,
+      c.kyc,
+      c.restrictions ?? 0,
+      c.financeWarn ? "WARN" : "OK",
+      c.lastActivity ?? "—",
+    ]);
+    const csvContent = [headers, ...rows].map((r) => r.map((cell) => `"${cell}"`).join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `clients-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    setToast("Export complete");
+  };
+
   return (
     <div className="space-y-3">
       {toast && <div className="fixed bottom-4 right-4 z-[200] rounded border border-line bg-ink-700 px-4 py-2 text-xs text-fg shadow-xl">{toast}</div>}
@@ -60,7 +86,7 @@ export default function ClientsPage() {
                 Bulk Status ({selectedIds.length})
               </Button>
             )}
-            <Button variant="outline" onClick={() => { setToast("Exporting clients…"); setTimeout(() => setToast("Export ready — check downloads"), 800); }}>Export</Button>
+            <Button variant="outline" onClick={exportCSV}>Export CSV</Button>
           </>
         }
       />

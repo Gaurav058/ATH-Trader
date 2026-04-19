@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { TradeTicket } from "./trade-ticket";
 import { useSSE } from "@/lib/use-sse";
 import { useApi } from "@/lib/use-api";
-import type { Candle } from "@/types";
+import type { Candle, ChartAnnotation, ChartPoint } from "@/types";
 
 type QuoteTick = { symbol: string; bid: number; ask: number; t: number };
 type WindowLayout = "single" | "tile" | "cascade";
@@ -48,6 +48,9 @@ export function ChartPanel() {
   const [live, setLive] = React.useState<{ bid: number; ask: number; t: number } | null>(null);
   const [windowLayout, setWindowLayout] = React.useState<WindowLayout>("single");
   const [maximizedTicket, setMaximizedTicket] = React.useState<string | null>(null);
+  const [annotationsBySymbol, setAnnotationsBySymbol] = React.useState<Record<string, ChartAnnotation[]>>({});
+  const [hoverPoint, setHoverPoint] = React.useState<ChartPoint | null>(null);
+  const [draftAnnotation, setDraftAnnotation] = React.useState<ChartAnnotation | null>(null);
 
   // Fetch OHLC candles from API — re-fetches when symbol or timeframe changes
   const apiTf = TF_MAP[timeframe] ?? "1h";
@@ -145,6 +148,11 @@ export function ChartPanel() {
     setTickets((t) => (t.includes(activeSymbol) ? t : [...t, activeSymbol]));
   }, [activeSymbol]);
 
+  React.useEffect(() => {
+    setHoverPoint(null);
+    setDraftAnnotation(null);
+  }, [activeSymbol, drawingTool]);
+
   function closeTab(sym: string, e: React.MouseEvent) {
     e.stopPropagation();
     setTickets((t) => {
@@ -182,6 +190,7 @@ export function ChartPanel() {
   }, [toast]);
 
   const markers = [...alertMarkers];
+  const activeAnnotations = annotationsBySymbol[activeSymbol] ?? [];
 
   const zoomIn = () => setVisibleBars((v) => Math.max(40, v - 20));
   const zoomOut = () => setVisibleBars((v) => Math.min(200, v + 20));
@@ -217,6 +226,50 @@ export function ChartPanel() {
     if (windowLayout === "single") return [activeSymbol];
     return windowSymbols;
   }, [activeSymbol, maximizedTicket, windowLayout, windowSymbols]);
+
+  function addAnnotation(annotation: ChartAnnotation) {
+    setAnnotationsBySymbol((prev) => ({
+      ...prev,
+      [activeSymbol]: [...(prev[activeSymbol] ?? []), annotation],
+    }));
+  }
+
+  function handleChartPointSelect(point: ChartPoint) {
+    if (drawingTool === "pointer" || drawingTool === "crosshair") return;
+
+    if (drawingTool === "hline") {
+      addAnnotation({
+        id: `${activeSymbol}-hline-${Date.now()}`,
+        kind: "hline",
+        start: point,
+      });
+      setToast(`Horizontal line added at ${point.price.toFixed(5)}`);
+      return;
+    }
+
+    if (!draftAnnotation || draftAnnotation.kind !== drawingTool) {
+      setDraftAnnotation({
+        id: `${activeSymbol}-${drawingTool}-${Date.now()}`,
+        kind: drawingTool,
+        start: point,
+        end: point,
+      });
+      setToast(`Select the second point for ${drawingTool}`);
+      return;
+    }
+
+    addAnnotation({ ...draftAnnotation, end: point });
+    setDraftAnnotation(null);
+    setToast(`${drawingTool} added to chart`);
+  }
+
+  function handleChartPointHover(point: ChartPoint | null) {
+    setHoverPoint(point);
+    setDraftAnnotation((prev) => {
+      if (!prev || !point || prev.kind === "hline") return prev;
+      return { ...prev, end: point };
+    });
+  }
 
   function renderChartWindow(symbol: string, index: number) {
     const isActive = symbol === activeSymbol;
@@ -271,7 +324,19 @@ export function ChartPanel() {
           </div>
         )}
         {displayCandles.length > 0 ? (
-          <CandlestickChart candles={displayCandles} markers={isActive ? markers : []} height={chartHeight} mode={chartMode} showSma={showSma && isActive} />
+          <CandlestickChart
+            candles={displayCandles}
+            markers={isActive ? markers : []}
+            annotations={isActive ? activeAnnotations : []}
+            draftAnnotation={isActive ? draftAnnotation : null}
+            crosshair={isActive && drawingTool === "crosshair"}
+            activePoint={isActive ? hoverPoint : null}
+            onPointSelect={isActive ? handleChartPointSelect : undefined}
+            onPointHover={isActive ? handleChartPointHover : undefined}
+            height={chartHeight}
+            mode={chartMode}
+            showSma={showSma && isActive}
+          />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-fgdim">Loading chart data…</div>
         )}
@@ -358,6 +423,7 @@ export function ChartPanel() {
           <button onClick={() => setDrawingTool("hline")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "hline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Horizontal line">H-Line</button>
           <button onClick={() => setDrawingTool("rect")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "rect" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Rectangle">Rect</button>
           <button onClick={() => setDrawingTool("fib")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "fib" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Fibonacci retracement">Fib</button>
+          <button onClick={() => { setAnnotationsBySymbol((prev) => ({ ...prev, [activeSymbol]: [] })); setDraftAnnotation(null); setToast("Chart drawings cleared"); }} className="rounded px-1.5 py-0.5 text-2xs text-fgdim hover:bg-ink-700 hover:text-fg" title="Clear drawings">Clear</button>
           <button onClick={zoomIn} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom in"><Plus className="h-3.5 w-3.5" /></button>
           <button onClick={zoomOut} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom out"><Minus className="h-3.5 w-3.5" /></button>
           <button onClick={() => { const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0); setAlertPrice(p > 0 ? p.toFixed(5) : ""); setAlertOpen(true); }} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Alert"><Bell className="h-3.5 w-3.5" /></button>
@@ -396,7 +462,7 @@ export function ChartPanel() {
         )}
         {drawingTool !== "pointer" && (
           <div className="pointer-events-none absolute bottom-2 right-2 rounded border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-brand-300">
-            {drawingTool} tool active — click-drag on chart
+            {drawingTool} tool active — click on chart to place
           </div>
         )}
       </div>

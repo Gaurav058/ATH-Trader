@@ -21,7 +21,7 @@ export const NAV: NavGroup[] = [
     title: "Command Center",
     items: [
       { label: "Dashboard", href: "/", icon: LayoutDashboard },
-      { label: "Alerts", href: "/alerts", icon: Bell, badge: "12" },
+      { label: "Alerts", href: "/alerts", icon: Bell },
       { label: "Activity Feed", href: "/activity", icon: Activity },
     ],
   },
@@ -71,7 +71,7 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "Exposure Monitor", href: "/risk/exposure", icon: Radar },
       { label: "Symbol Watch", href: "/risk/symbols", icon: Eye },
-      { label: "Margin Alerts", href: "/risk/margin", icon: AlertTriangle, badge: "3" },
+      { label: "Margin Alerts", href: "/risk/margin", icon: AlertTriangle },
       { label: "Risk Policy Engine", href: "/risk/policy", icon: Gauge },
       { label: "AI Anomaly Detect", href: "/risk/anomalies", icon: Sparkles },
       { label: "Dealer / Admin Log", href: "/risk/log", icon: FileText },

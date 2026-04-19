@@ -70,7 +70,7 @@ export default function Dashboard() {
         title="Operations Dashboard"
         actions={
           <>
-            <Button variant="outline" onClick={() => window.print()}>Export</Button>
+            <Button variant="outline" onClick={() => window.print()} title="Prints current dashboard view">Export</Button>
             <Button variant="brand" onClick={() => router.push("/ai-console")}>Open AI Console</Button>
           </>
         }

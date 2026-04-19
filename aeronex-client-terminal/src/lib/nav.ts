@@ -16,8 +16,8 @@ export const NAV: NavGroup[] = [
     items: [
       { label: "Trading Workspace", href: "/",           icon: CandlestickChart },
       { label: "Market Watch",      href: "/market",     icon: Eye },
-      { label: "Open Positions",    href: "/positions",  icon: ListOrdered, badge: "3" },
-      { label: "Orders",            href: "/orders",     icon: ClipboardList, badge: "3" },
+      { label: "Open Positions",    href: "/positions",  icon: ListOrdered },
+      { label: "Orders",            href: "/orders",     icon: ClipboardList },
       { label: "History",           href: "/history",    icon: FileClock },
       { label: "Copy Trading",      href: "/copy",       icon: Copy,     featureKey: "COPY_TRADING" },
       { label: "PAMM / MAM",        href: "/pamm",       icon: PieChart, featureKey: "PAMM_MAM" },
@@ -29,7 +29,7 @@ export const NAV: NavGroup[] = [
       { label: "My Accounts",          href: "/accounts",             icon: CreditCard },
       { label: "Account Performance",  href: "/accounts/performance", icon: Gauge },
       { label: "Leverage & Settings",  href: "/accounts/leverage",    icon: Sliders },
-      { label: "Notices / Restrictions", href: "/accounts/notices",   icon: ShieldAlert, badge: "1" },
+      { label: "Notices / Restrictions", href: "/accounts/notices",   icon: ShieldAlert },
     ],
   },
   {

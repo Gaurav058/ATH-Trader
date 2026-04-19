@@ -77,7 +77,7 @@ export default function OpenTradesPage() {
               <Download className="w-4 h-4 mr-2" />
               Export CSV
             </Button>
-            <Button variant="outline" onClick={() => { setToast("Recalculating exposure…"); setTimeout(() => setToast("Exposure recalculated"), 800); }}>Recalculate Exposure</Button>
+            <Button variant="outline" disabled title="Exposure calculation requires real-time margin engine (not yet connected)" style={{ cursor: "not-allowed", opacity: 0.5 }}>Recalculate Exposure</Button>
             {selectedIds.length > 0 && (
               <Button variant="outline" onClick={() => setBulkOpen(true)}>
                 Bulk Close ({selectedIds.length})

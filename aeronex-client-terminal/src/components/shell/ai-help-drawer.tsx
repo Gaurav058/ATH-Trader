@@ -5,12 +5,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useShell } from "./shell-context";
 import { useApi } from "@/lib/use-api";
+import { useRouter } from "next/navigation";
 
 interface ApiAccount {
   id: string;
   login: string;
   leverage: string;
+  balance: number;
   equity: number;
+  freeMargin: number;
   marginLevel: number | null;
 }
 
@@ -34,27 +37,34 @@ const ARTICLES = [
 ];
 
 export function AIHelpDrawer() {
+  const router = useRouter();
   const { helpOpen, setHelpOpen, account } = useShell();
   const [prompt, setPrompt] = React.useState("");
   const [messages, setMessages] = React.useState<{ role: "user" | "ai"; text: string; refusal?: boolean }[]>([
     {
       role: "ai",
       text:
-        "Hi — I'm the AeroNex AI Help Assistant. I can explain platform features, account states, and funds workflows. I do not provide trading advice, signals, or market direction.",
+        "Hi — I'm the AeroNex Help Assistant. I can answer common questions about platform features, account states, funds workflows, and route you to the right support area. For complex issues, please open a support ticket. I do not provide trading advice, signals, or market direction.",
     },
   ]);
   const { data: apiAccounts } = useApi<ApiAccount[]>("/api/accounts");
   const accts = apiAccounts ?? [];
   const a = accts.find((x) => x.id === account) ?? accts[0];
+  const usedMargin = a ? Math.max(0, Number(a.equity) - Number(a.freeMargin)) : 0;
 
   if (!helpOpen) return null;
+
+  function openRoute(path: string) {
+    setHelpOpen(false);
+    router.push(path);
+  }
 
   function send(text: string) {
     if (!text.trim()) return;
     const adviceRegex = /\b(buy|sell|long|short|should i|recommend|best trade|signal|price target|predict|forecast)\b/i;
     const refusal = adviceRegex.test(text);
     const answer = refusal
-      ? "I can't provide directional advice, trade recommendations or signals. I can, however, explain how order types, margin and position sizing work on this platform — or route you to support. Would either help?"
+      ? "I can't provide directional advice, trade recommendations or signals. I can, however, explain order types, margin, position sizing, and account restrictions — or route you to support."
       : neutralAnswer(text);
     setMessages((m) => [
       ...m,
@@ -65,16 +75,19 @@ export function AIHelpDrawer() {
   }
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col border-l border-line bg-ink-900">
+    <aside className="flex w-[380px] max-w-[92vw] shrink-0 flex-col border-l border-line bg-ink-900">
       <div className="flex items-center justify-between border-b border-line bg-ink-800 px-3 py-2">
         <div className="flex items-center gap-2">
           <Sparkles className="h-3.5 w-3.5 text-brand-400" />
           <span className="text-xs font-semibold">AI Help Assistant</span>
           <Badge tone="brand">Help · Neutral</Badge>
         </div>
-        <button title="Close AI Help" aria-label="Close AI Help" onClick={() => setHelpOpen(false)} className="text-fgdim hover:text-fg">
-          <X className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => openRoute("/ai-help")} className="rounded border border-line px-2 py-1 text-2xs text-fgdim hover:bg-ink-700 hover:text-fg">Open Full Page</button>
+          <button title="Close AI Help" aria-label="Close AI Help" onClick={() => setHelpOpen(false)} className="text-fgdim hover:text-fg">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
@@ -83,7 +96,6 @@ export function AIHelpDrawer() {
           Compliance-safe: no market advice, no signals, no directional guidance.
         </div>
 
-        {/* Conversation */}
         <div className="space-y-2">
           {messages.map((m, i) => (
             <div
@@ -101,15 +113,22 @@ export function AIHelpDrawer() {
           ))}
         </div>
 
-        {/* Account snapshot */}
         {a ? (
           <section>
             <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">Account snapshot</div>
             <div className="grid grid-cols-2 gap-2 rounded border border-line bg-ink-800 p-2 text-2xs">
               <div><div className="text-fgdim">Account</div><div className="mono-tab">{a.id}</div></div>
               <div><div className="text-fgdim">Leverage</div><div className="mono-tab">{a.leverage}</div></div>
+              <div><div className="text-fgdim">Balance</div><div className="mono-tab">${a.balance?.toLocaleString() ?? "—"}</div></div>
               <div><div className="text-fgdim">Equity</div><div className="mono-tab">${a.equity?.toLocaleString() ?? "—"}</div></div>
-              <div><div className="text-fgdim">Margin Level</div><div className="mono-tab">{a.marginLevel ? a.marginLevel + "%" : "—"}</div></div>
+              <div><div className="text-fgdim">Used Margin</div><div className="mono-tab">${usedMargin.toLocaleString()}</div></div>
+              <div><div className="text-fgdim">Margin Level</div><div className="mono-tab">{a.marginLevel != null ? a.marginLevel + "%" : "—"}</div></div>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-1 text-2xs">
+              <button onClick={() => openRoute(`/accounts/${a.id}`)} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Open account details</button>
+              <button onClick={() => openRoute("/positions")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Open trade terminal</button>
+              <button onClick={() => openRoute("/funds/history")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Transaction history</button>
+              <button onClick={() => openRoute("/support/tickets")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Contact support</button>
             </div>
           </section>
         ) : (
@@ -119,7 +138,6 @@ export function AIHelpDrawer() {
           </section>
         )}
 
-        {/* Suggestions */}
         <section>
           <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">Suggested questions</div>
           <div className="space-y-1">
@@ -139,14 +157,15 @@ export function AIHelpDrawer() {
         <section>
           <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">Help articles</div>
           <ul className="space-y-1 text-2xs">
-            {ARTICLES.map((a) => (
-              <li key={a} className="cursor-pointer text-brand-400 hover:underline">{a}</li>
+            {ARTICLES.map((article) => (
+              <li key={article}>
+                <button onClick={() => openRoute("/support/help")} className="text-left text-brand-400 hover:underline">{article}</button>
+              </li>
             ))}
           </ul>
         </section>
       </div>
 
-      {/* Input */}
       <div className="border-t border-line bg-ink-800 p-2">
         <div className="flex items-center gap-2 rounded border border-line bg-ink-700 px-2">
           <input
@@ -168,20 +187,20 @@ export function AIHelpDrawer() {
 function neutralAnswer(q: string): string {
   const lower = q.toLowerCase();
   if (lower.includes("margin level"))
-    return "Margin Level = Equity ÷ Used Margin × 100%. It reflects how much of your equity is free relative to what positions are consuming. Lower values mean less buffer before margin call and stop-out thresholds apply.";
+    return "Margin Level = Equity ÷ Used Margin × 100%. It shows how much buffer your account has before margin call or stop-out thresholds apply.";
   if (lower.includes("balance") && lower.includes("equity"))
-    return "Balance is your settled cash; Equity is Balance plus the floating P/L of your open positions. Equity changes live as prices move.";
+    return "Balance is your settled cash after closed trades and transfers. Equity is Balance plus the floating P/L of your open positions, so it moves live with the market.";
   if (lower.includes("withdrawal"))
-    return "Withdrawals typically go through a verification review before processing. Timelines depend on the method and compliance status. Check Funds → Transaction History for the current status and open a ticket if needed.";
+    return "Withdrawals usually go through compliance and payment-method review before release. Open Funds → Transaction History to check status, then raise a support ticket if it is stalled.";
   if (lower.includes("password"))
     return "Go to Settings → Security to update your password and manage 2FA devices.";
   if (lower.includes("pending order"))
-    return "A pending order is a trade instruction that only activates when the market reaches your specified price. It can be cancelled or modified before it fills.";
+    return "A pending order waits for the market to reach your trigger price before becoming an active trade. It stays editable until it fills, expires, or is cancelled.";
   if (lower.includes("transfer"))
-    return "Use Funds → Internal Transfer, pick the source and destination accounts, and enter an amount. Transfers are typically instant between accounts in the same currency.";
+    return "Use Funds → Internal Transfer, choose the source and destination accounts, and enter the amount. Transfers are normally instant between eligible accounts.";
   if (lower.includes("can't") || lower.includes("cant") || lower.includes("open a trade"))
-    return "Possible reasons include: read-only account state, insufficient free margin, symbol trading hours, or a platform restriction. Open the account's Notices panel and Margin panel for the specific reason.";
+    return "Common reasons are insufficient free margin, symbol trading session limits, read-only account state, or a restriction notice. Open the trade terminal and your account notices to find the exact blocker.";
   if (lower.includes("transactions from last month"))
-    return "Open Funds → Transaction History and filter the date range to last month. You can export the filtered view.";
-  return "I can explain platform features, account states, margin, funds workflows, and route you to support. Could you share a bit more detail about what you're trying to do?";
+    return "Open Funds → Transaction History, set the date range to last month, and export the filtered table if you need a report.";
+  return "I can explain platform features, account states, margin, funds workflows, and route you to the correct screen or support queue. Tell me what task you are trying to complete.";
 }

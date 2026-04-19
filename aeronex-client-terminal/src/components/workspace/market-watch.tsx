@@ -7,8 +7,15 @@ import { apiPost, apiGet } from "@/lib/api-client";
 import { useApi } from "@/lib/use-api";
 import type { Account as ApiAccount } from "@/lib/api-types";
 
-const DEFAULT_VOLUME = 0.10;
+const VOLUME_OPTIONS = [0.01, 0.05, 0.10, 0.25, 0.50, 1.00, 2.00, 5.00];
 const QUOTE_POLL_MS = 3000;
+
+function getStoredVolume(): number {
+  try {
+    const v = parseFloat(localStorage.getItem("aeronex.oneclick.volume") ?? "");
+    return VOLUME_OPTIONS.includes(v) ? v : 0.10;
+  } catch { return 0.10; }
+}
 
 type ApiSymbol = { id: string; code: string; description: string; group: string; status: string; digits?: number };
 type QuoteRow  = { symbol: string; bid: number; ask: number; t?: number };
@@ -35,6 +42,8 @@ export function MarketWatch() {
   const [quotes, setQuotes] = React.useState<Record<string, QuoteRow>>({});
   const [prevQuotes, setPrevQuotes] = React.useState<Record<string, number>>({});
   const [accountId, setAccountId] = React.useState<string>("");
+  const [oneClickVolume, setOneClickVolume] = React.useState<number>(getStoredVolume);
+  const [pendingTrade, setPendingTrade] = React.useState<{ symbol: string; side: "BUY" | "SELL" } | null>(null);
 
   const { data: symbolsData } = useApi<ApiSymbol[]>("/api/symbols");
   const { data: accountsData } = useApi<ApiAccount[]>("/api/accounts");
@@ -119,13 +128,20 @@ export function MarketWatch() {
   const executeTrade = async (symbol: string, side: "BUY" | "SELL") => {
     try {
       if (!accountId) { setToast("Select an account first"); return; }
-      await apiPost("/api/trades", { accountId, symbol, side, volume: DEFAULT_VOLUME });
-      // Notify bottom-tabs to refetch trade data
+      setPendingTrade({ symbol, side });
+      await apiPost("/api/trades", { accountId, symbol, side, volume: oneClickVolume });
       window.dispatchEvent(new CustomEvent("trades-created"));
-      setToast(`${side} ${symbol} · ${DEFAULT_VOLUME} lots`);
+      setToast(`✓ ${side} ${symbol} · ${oneClickVolume} lots`);
     } catch (e) {
       setToast(`Trade failed: ${e instanceof Error ? e.message : "error"}`);
+    } finally {
+      setPendingTrade(null);
     }
+  };
+
+  const updateVolume = (v: number) => {
+    setOneClickVolume(v);
+    try { localStorage.setItem("aeronex.oneclick.volume", String(v)); } catch {}
   };
 
   return (
@@ -156,6 +172,22 @@ export function MarketWatch() {
             </button>
           ))}
         </div>
+        {oneClickTrading && (
+          <div className="mt-2 flex items-center gap-1.5">
+            <span className="text-2xs text-fgdim">Vol:</span>
+            <select
+              value={oneClickVolume}
+              onChange={(e) => updateVolume(parseFloat(e.target.value))}
+              className="h-5 rounded border border-line bg-ink-700 px-1 text-2xs text-fg focus:outline-none"
+              aria-label="One-click trade volume"
+            >
+              {VOLUME_OPTIONS.map((v) => (
+                <option key={v} value={v}>{v.toFixed(2)}</option>
+              ))}
+            </select>
+            <span className="text-2xs text-fgdim">lots</span>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -220,12 +252,14 @@ export function MarketWatch() {
                         <div className="flex justify-end gap-1">
                           <button
                             onClick={(e) => { e.stopPropagation(); executeTrade(s.symbol, "BUY"); }}
-                            className="rounded bg-good/20 px-1.5 py-0.5 text-2xs text-good hover:bg-good/30"
-                          >BUY</button>
+                            disabled={!!pendingTrade}
+                            className={cn("rounded bg-good/20 px-1.5 py-0.5 text-2xs text-good hover:bg-good/30", pendingTrade?.symbol === s.symbol && pendingTrade?.side === "BUY" && "animate-pulse")}
+                          >{pendingTrade?.symbol === s.symbol && pendingTrade?.side === "BUY" ? "…" : "BUY"}</button>
                           <button
                             onClick={(e) => { e.stopPropagation(); executeTrade(s.symbol, "SELL"); }}
-                            className="rounded bg-bad/20 px-1.5 py-0.5 text-2xs text-bad hover:bg-bad/30"
-                          >SELL</button>
+                            disabled={!!pendingTrade}
+                            className={cn("rounded bg-bad/20 px-1.5 py-0.5 text-2xs text-bad hover:bg-bad/30", pendingTrade?.symbol === s.symbol && pendingTrade?.side === "SELL" && "animate-pulse")}
+                          >{pendingTrade?.symbol === s.symbol && pendingTrade?.side === "SELL" ? "…" : "SELL"}</button>
                         </div>
                       </td>
                     )}
