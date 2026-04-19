@@ -18,10 +18,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const accountId = url.searchParams.get("accountId") ?? undefined;
 
-  const clientEmailScope =
-    ctx.realm === "CLIENT"
-      ? (await prisma.user.findUnique({ where: { id: ctx.userId } }))?.email
-      : null;
+  const clientEmailScope = ctx.realm === "CLIENT" ? ctx.email : null;
 
   const trades = await prisma.trade.findMany({
     where: {

@@ -11,8 +11,32 @@ export async function GET(req: Request) {
     requireTenant: true,
   });
   if (!isCtx(ctx)) return ctx;
+
+  const url = new URL(req.url);
+  const accountId = url.searchParams.get("accountId");
+
+  // CLIENT realm: restrict to transfers involving this client's accounts
+  let clientAccountIds: string[] | undefined;
+  if (ctx.realm === "CLIENT") {
+    const client = await prisma.client.findFirst({
+      where: { email: ctx.email, tenantId: ctx.tenantId! },
+      include: { accounts: { select: { id: true } } },
+    });
+    clientAccountIds = client?.accounts.map((a) => a.id) ?? [];
+    if (accountId && !clientAccountIds.includes(accountId)) {
+      return json400("Account not found");
+    }
+  }
+
+  // Build where clause
+  const accountFilter = accountId
+    ? { OR: [{ fromAccountId: accountId }, { toAccountId: accountId }] }
+    : clientAccountIds
+      ? { OR: [{ fromAccountId: { in: clientAccountIds } }, { toAccountId: { in: clientAccountIds } }] }
+      : {};
+
   const rows = await prisma.internalTransfer.findMany({
-    where: { tenantId: ctx.tenantId! },
+    where: { tenantId: ctx.tenantId!, ...accountFilter },
     orderBy: { createdAt: "desc" },
     take: 200,
     include: {
@@ -49,11 +73,19 @@ export async function POST(req: Request) {
   if (fromAccountId === toAccountId) return json400("From and to accounts must differ");
 
   const [from, to] = await Promise.all([
-    prisma.account.findUnique({ where: { id: fromAccountId } }),
+    prisma.account.findUnique({ where: { id: fromAccountId }, include: { client: { select: { email: true } } } }),
     prisma.account.findUnique({ where: { id: toAccountId } }),
   ]);
   if (!from || !to) return json400("Account not found");
   if (from.tenantId !== ctx.tenantId || to.tenantId !== ctx.tenantId) return json400("Cross-tenant transfers not allowed");
+
+  // ── CLIENT realm: must own the source account ────────────────
+  if (ctx.realm === "CLIENT") {
+    if (!from.client || from.client.email !== ctx.email) {
+      return json400("Source account does not belong to you");
+    }
+  }
+
   if (Number(from.balance) < amount) return json400("Insufficient balance on source account");
   if (from.currency !== to.currency) return json400("FX transfers not yet supported");
 

@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     ...(status ? { status: status as never } : {}),
     ...(accountId ? { accountId } : {}),
     ...(ctx.realm === "CLIENT"
-      ? { account: { client: { email: (await prisma.user.findUnique({ where: { id: ctx.userId } }))?.email } } }
+      ? { account: { client: { email: ctx.email } } }
       : {}),
   };
 

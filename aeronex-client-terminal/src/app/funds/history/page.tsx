@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { apiGet } from "@/lib/api-client";
 import { transactions as mockTx } from "@/lib/mock-data";
+import { useShell } from "@/components/shell/shell-context";
 
 type TxRow = {
   id: string;
@@ -20,14 +21,17 @@ type TxRow = {
 const MONEY_KINDS = new Set(["DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "CREDIT_ADJUSTMENT", "FEE"]);
 
 export default function Page() {
+  const { account } = useShell();
   const [rows, setRows] = React.useState<TxRow[] | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    apiGet<TxRow[]>("/api/transactions?limit=200")
+    const params = new URLSearchParams({ limit: "200" });
+    if (account) params.set("accountId", account);
+    apiGet<TxRow[]>(`/api/transactions?${params.toString()}`)
       .then((data) => setRows(data ?? []))
       .catch((e: Error) => setErr(e.message));
-  }, []);
+  }, [account]);
 
   const moneyRows = rows
     ? rows.filter((r) => MONEY_KINDS.has(r.kind))

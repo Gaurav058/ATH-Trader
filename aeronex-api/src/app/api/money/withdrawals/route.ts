@@ -16,11 +16,30 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const status = url.searchParams.get("status");
+  const accountId = url.searchParams.get("accountId");
+
+  // CLIENT realm: restrict to accounts owned by this client
+  let clientAccountIds: string[] | undefined;
+  if (ctx.realm === "CLIENT") {
+    const client = await prisma.client.findFirst({
+      where: { email: ctx.email, tenantId: ctx.tenantId! },
+      include: { accounts: { select: { id: true } } },
+    });
+    clientAccountIds = client?.accounts.map((a) => a.id) ?? [];
+    if (accountId && !clientAccountIds.includes(accountId)) {
+      return json400("Account not found");
+    }
+  }
 
   const rows = await prisma.withdrawal.findMany({
     where: {
       tenantId: ctx.tenantId!,
       ...(status ? { status: status as "PENDING" | "APPROVED" | "REJECTED" | "CANCELED" | "SETTLED" | "FAILED" } : {}),
+      ...(accountId
+        ? { accountId }
+        : clientAccountIds
+          ? { accountId: { in: clientAccountIds } }
+          : {}),
     },
     orderBy: { createdAt: "desc" },
     take: 200,
@@ -52,9 +71,17 @@ export async function POST(req: Request) {
 
   const acct = await prisma.account.findUnique({
     where: { id: parsed.data.accountId },
-    include: { client: { select: { id: true, kycTier: true } } },
+    include: { client: { select: { id: true, email: true, kycTier: true } } },
   });
   if (!acct || acct.tenantId !== ctx.tenantId) return json400("Account not found in tenant");
+
+  // ── CLIENT realm: verify account belongs to this client ──────
+  if (ctx.realm === "CLIENT") {
+    if (!acct.client || acct.client.email !== ctx.email) {
+      return json400("Account does not belong to you");
+    }
+  }
+
   if (Number(acct.balance) < parsed.data.amount) return json400("Insufficient balance");
   if (acct.status === "FROZEN" || acct.status === "CLOSED") return json400(`Account ${acct.status}`);
 

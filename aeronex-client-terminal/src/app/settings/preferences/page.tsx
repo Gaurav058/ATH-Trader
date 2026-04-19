@@ -35,7 +35,7 @@ type UserProfile = {
 };
 
 export default function Page() {
-  const { positionMode, setPositionMode, oneClickTrading, setOneClickTrading } = useShell();
+  const { positionMode, oneClickTrading, setOneClickTrading } = useShell();
   const { theme, setTheme } = useTheme();
   const [prefs, setPrefs] = React.useState<Prefs>(DEFAULTS);
   const [saved, setSaved] = React.useState(false);
@@ -157,15 +157,16 @@ export default function Page() {
       </Card>
 
       <Card>
-        <CardHeader title="Position Management" subtitle="Control how positions are aggregated" />
+        <CardHeader title="Position Management" subtitle="Configured by your broker" />
         <CardBody className="space-y-2 text-xs">
           <Row k="Position Mode">
-            <Seg value={positionMode} options={["HEDGING", "NETTING"]} onChange={(v) => setPositionMode(v as "HEDGING" | "NETTING")} />
+            <Badge tone={positionMode === "HEDGING" ? "brand" : "warn"}>{positionMode}</Badge>
           </Row>
           <div className="text-2xs text-fgdim mt-2">
             {positionMode === "HEDGING"
               ? "Hedging mode: each position is shown individually, even if multiple positions exist on the same symbol."
               : "Netting mode: positions on the same symbol are automatically aggregated into a net position."}
+            {" "}This setting is managed by your broker and cannot be changed here.
           </div>
         </CardBody>
       </Card>

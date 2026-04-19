@@ -26,16 +26,17 @@ type ApiNotice = {
 };
 
 export function BottomTabs() {
-  const { positionMode } = useShell();
+  const { positionMode, account } = useShell();
   const [tab, setTab] = React.useState<Tab>("Positions");
   const [collapsed, setCollapsed] = React.useState(false);
   const [hint, setHint] = React.useState<string | null>(null);
 
-  // Live data from API with external refetch capability
-  const posCtx = useApiWithRefetch<ApiTrade[]>("/api/trades?status=OPEN", { refreshKey: "trades-created" });
-  const ordCtx = useApiWithRefetch<ApiTrade[]>("/api/trades?status=PENDING", { refreshKey: "trades-created" });
-  const histCtx = useApiWithRefetch<ApiTrade[]>("/api/trades?status=CLOSED&limit=100", { refreshKey: "trades-created" });
-  const txCtx = useApiWithRefetch<TxRow[]>("/api/transactions?limit=100", { refreshKey: "tx-created" });
+  // Live data from API with external refetch capability — scoped to selected account
+  const acctQ = account ? `&accountId=${account}` : "";
+  const posCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=OPEN${acctQ}`, { refreshKey: "trades-created" });
+  const ordCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=PENDING${acctQ}`, { refreshKey: "trades-created" });
+  const histCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=CLOSED&limit=100${acctQ}`, { refreshKey: "trades-created" });
+  const txCtx = useApiWithRefetch<TxRow[]>(`/api/transactions?limit=100${acctQ}`, { refreshKey: "tx-created" });
   const notCtx = useApiWithRefetch<ApiNotice[]>("/api/notices", { refreshKey: "notices-updated" });
 
   const positionsData = posCtx.data;

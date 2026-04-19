@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { apiGet } from "@/lib/api-client";
+import { useShell } from "@/components/shell/shell-context";
 
 type TxRow = {
   id: string;
@@ -19,16 +20,20 @@ type TxRow = {
 const KINDS = ["ALL", "DEPOSIT", "WITHDRAWAL", "TRANSFER_IN", "TRANSFER_OUT", "CREDIT_ADJUSTMENT", "FEE", "TRADE_PNL"] as const;
 
 export default function Page() {
+  const { account } = useShell();
   const [rows, setRows] = React.useState<TxRow[] | null>(null);
   const [kind, setKind] = React.useState<(typeof KINDS)[number]>("ALL");
   const [err, setErr] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    const qs = kind === "ALL" ? "" : `?kind=${kind}`;
-    apiGet<TxRow[]>(`/api/transactions${qs ? qs + "&" : "?"}limit=500`)
+    const params = new URLSearchParams();
+    if (kind !== "ALL") params.set("kind", kind);
+    if (account) params.set("accountId", account);
+    params.set("limit", "500");
+    apiGet<TxRow[]>(`/api/transactions?${params.toString()}`)
       .then((data) => setRows(data ?? []))
       .catch((e: Error) => { setRows([]); setErr(e.message); });
-  }, [kind]);
+  }, [kind, account]);
 
   return (
     <div className="space-y-3 p-4">

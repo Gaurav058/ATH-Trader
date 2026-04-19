@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { apiGet, ApiError } from "@/lib/api-client";
+import { useShell } from "@/components/shell/shell-context";
 
 type Order = {
   id: string; tenantId: string; accountId: string;
@@ -18,14 +19,18 @@ type Order = {
 const FILTERS = ["PENDING", "OPEN", "CLOSED", "CANCELED", "ALL"] as const;
 
 export default function Page() {
+  const { account } = useShell();
   const [rows, setRows] = React.useState<Order[] | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
   const [filter, setFilter] = React.useState<typeof FILTERS[number]>("PENDING");
 
   React.useEffect(() => {
-    const q = filter === "ALL" ? "" : `?status=${filter}`;
-    apiGet<Order[]>(`/api/trades${q}`).then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : "Load failed"));
-  }, [filter]);
+    const params = new URLSearchParams();
+    if (filter !== "ALL") params.set("status", filter);
+    if (account) params.set("accountId", account);
+    const qs = params.toString();
+    apiGet<Order[]>(`/api/trades${qs ? `?${qs}` : ""}`).then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : "Load failed"));
+  }, [filter, account]);
 
   const badgeTone = (s: string) =>
     s === "OPEN" ? "good" :

@@ -35,8 +35,7 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
   if (trade.status !== "OPEN") return json400("Trade not open");
 
   if (ctx.realm === "CLIENT") {
-    const u = await prisma.user.findUnique({ where: { id: ctx.userId } });
-    if (!u || trade.account.client?.email !== u.email) return json403("Not your trade");
+    if (trade.account.client?.email !== ctx.email) return json403("Not your trade");
   }
 
   // Resolve close price: body override > market book > openPrice fallback
