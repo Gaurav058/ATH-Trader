@@ -89,14 +89,33 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (action === "settle" || action === "fail") {
     if (dep.status !== "APPROVED") return json400(`Cannot ${action} from ${dep.status}`);
     const next = action === "settle" ? "SETTLED" : "FAILED";
-    const updated = await prisma.deposit.update({ where: { id: dep.id }, data: { status: next } });
+
+    // On FAIL, reverse the balance credit that was applied at approval
+    if (next === "FAILED") {
+      await prisma.$transaction(async (tx) => {
+        await recordTransaction(tx, {
+          tenantId: dep.tenantId,
+          accountId: dep.accountId,
+          kind: "CREDIT_ADJUSTMENT",
+          amount: -Number(dep.amount),  // negative to reverse the credit
+          currency: dep.currency,
+          refType: "Deposit",
+          refId: dep.id,
+          description: "Deposit settlement failed \u2014 reversal",
+        });
+        await tx.deposit.update({ where: { id: dep.id }, data: { status: next } });
+      });
+    } else {
+      await prisma.deposit.update({ where: { id: dep.id }, data: { status: next } });
+    }
+
     await audit({
       actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
-      action: `Deposit ${next.toLowerCase()}`,
+      action: `Deposit ${next.toLowerCase()}${next === "FAILED" ? " \u2014 balance reversed" : ""}`,
       targetType: "DEPOSIT", targetId: dep.id, tenantId: dep.tenantId,
       severity: next === "FAILED" ? "CRIT" : "INFO",
     });
-    return json(updated);
+    return json({ ok: true, status: next });
   }
 
   if (action === "cancel") {

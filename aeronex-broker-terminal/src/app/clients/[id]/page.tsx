@@ -123,9 +123,15 @@ export default function ClientWorkspacePage() {
                 <label className="text-fgdim">Max: </label>
                 <select
                   value={maxAcc}
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const newMax = Number(e.target.value);
-                    apiPatch(`/api/clients/${c.id}`, { maxAccounts: newMax }).catch((e) => console.error(e));
+                    try {
+                      await apiPatch(`/api/clients/${c.id}`, { maxAccounts: newMax });
+                      setBump((b) => b + 1);
+                      setToast(`Max accounts updated to ${newMax}`);
+                    } catch (err) {
+                      setToast(err instanceof ApiError ? err.message : "Failed to update max accounts");
+                    }
                   }}
                   className="rounded border border-line bg-ink-900 px-2 py-1 text-xs"
                 >

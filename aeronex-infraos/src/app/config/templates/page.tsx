@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { Settings2 } from "lucide-react";
+import { apiPost, ApiError } from "@/lib/api-client";
 
 const FAMILIES = [
   {
@@ -67,6 +68,7 @@ export default function Page() {
   const [editTemplate, setEditTemplate] = React.useState<{ key: string; name: string; desc: string; family: string } | null>(null);
   const [tplForm, setTplForm] = React.useState({ name: "", desc: "", version: "1.0", isDefault: true });
   const [flash, setFlash] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); } }, [flash]);
   React.useEffect(() => {
     if (editTemplate) {
@@ -108,10 +110,22 @@ export default function Page() {
       </div>
 
       <Modal open={!!editTemplate} onClose={() => setEditTemplate(null)} title={`Template Settings — ${editTemplate?.key ?? ""}`} width={460}>
-        <form onSubmit={(e) => {
+        <form onSubmit={async (e) => {
           e.preventDefault();
-          setFlash(`Template ${editTemplate?.key} settings saved`);
-          setEditTemplate(null);
+          setSaving(true);
+          try {
+            await apiPost("/api/config/system", {
+              tier: "GLOBAL",
+              key: `template.${editTemplate?.key}`,
+              value: JSON.stringify({ name: tplForm.name, desc: tplForm.desc, version: tplForm.version, isDefault: tplForm.isDefault }),
+            });
+            setFlash(`Template ${editTemplate?.key} settings saved`);
+            setEditTemplate(null);
+          } catch (err) {
+            setFlash(`Error: ${err instanceof ApiError ? err.message : "Save failed"}`);
+          } finally {
+            setSaving(false);
+          }
         }} className="space-y-3">
           <label className="block text-xs text-fgdim"><div className="mb-1">Template Key</div><Input value={editTemplate?.key ?? ""} disabled className="opacity-60" /></label>
           <label className="block text-xs text-fgdim"><div className="mb-1">Family</div><Input value={editTemplate?.family ?? ""} disabled className="opacity-60" /></label>
@@ -134,7 +148,7 @@ export default function Page() {
           </div>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" size="sm" variant="outline" onClick={() => setEditTemplate(null)}>Cancel</Button>
-            <Button type="submit" size="sm" variant="brand">Save Settings</Button>
+            <Button type="submit" size="sm" variant="brand" disabled={saving}>{saving ? "Saving…" : "Save Settings"}</Button>
           </div>
         </form>
       </Modal>

@@ -20,9 +20,9 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-6 pt-24" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 backdrop-blur-sm p-6 pt-24" onClick={onClose}>
       <div
-        className="w-full rounded border border-line bg-ink-800 shadow-2xl"
+        className="w-full rounded-lg border border-line bg-ink-800 shadow-2xl animate-slide-up"
         style={{ maxWidth: width }}
         onClick={(e) => e.stopPropagation()}
       >

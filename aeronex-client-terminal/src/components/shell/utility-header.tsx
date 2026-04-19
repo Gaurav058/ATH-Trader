@@ -37,10 +37,25 @@ export function UtilityHeader() {
   });
 
   React.useEffect(() => {
-    try {
-      const stored = localStorage.getItem("aeronex.branding");
-      if (stored) setBranding(JSON.parse(stored));
-    } catch {}
+    // Fetch branding from backend API (persisted per tenant), fall back to localStorage then defaults
+    fetch("/api/config/branding", { credentials: "include" })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data && data.name) {
+          setBranding({ name: data.name, subtitle: data.subtitle || "Client Terminal", logoUrl: data.logoUrl || "" });
+        } else {
+          try {
+            const stored = localStorage.getItem("aeronex.branding");
+            if (stored) setBranding(JSON.parse(stored));
+          } catch {}
+        }
+      })
+      .catch(() => {
+        try {
+          const stored = localStorage.getItem("aeronex.branding");
+          if (stored) setBranding(JSON.parse(stored));
+        } catch {}
+      });
   }, []);
 
   return (
@@ -70,7 +85,7 @@ export function UtilityHeader() {
               <select
                 value={account}
                 onChange={(e) => setAccount(e.target.value)}
-                className="mono-tab appearance-none rounded border border-line bg-ink-700 py-1 pl-2 pr-6 text-xs focus:outline-none"
+                className="mono-tab appearance-none rounded border border-line bg-ink-700 py-1 pl-2 pr-6 text-xs focus:outline-none touch-friendly"
               >
                 {accounts.map((ac) => (
                   <option key={ac.id} value={ac.id}>
@@ -80,7 +95,7 @@ export function UtilityHeader() {
               </select>
               <ChevronDown className="pointer-events-none absolute right-1 top-1.5 h-3 w-3 text-fgdim" />
             </div>
-            <span className="mono-tab text-fgdim">Eq: ${a.equity.toLocaleString()}</span>
+            <span className="hide-mobile mono-tab text-fgdim">Eq: ${a.equity.toLocaleString()}</span>
           </>
         ) : (
           <span className="text-fgdim">No accounts</span>
@@ -89,7 +104,7 @@ export function UtilityHeader() {
 
       <div
         onClick={() => setHelpOpen(true)}
-        className="mx-3 flex h-6 flex-1 cursor-text items-center gap-3 rounded border border-line bg-ink-700 px-2"
+        className="mx-3 hidden md:flex h-6 flex-1 cursor-text items-center gap-3 rounded border border-line bg-ink-700 px-2"
       >
         <Sparkles className="h-3.5 w-3.5 text-brand-400" />
         <input
@@ -98,6 +113,9 @@ export function UtilityHeader() {
         />
         <kbd className="rounded border border-line bg-ink-800 px-1 text-2xs text-fgdim">⌘K</kbd>
       </div>
+      <button onClick={() => setHelpOpen(true)} className="md:hidden flex items-center gap-1 text-fgdim hover:text-fg">
+        <Sparkles className="h-3.5 w-3.5 text-brand-400" />
+      </button>
 
       <button className="flex items-center gap-1 text-fgdim hover:text-fg">
         <Wifi className="h-3.5 w-3.5 text-good" /> Live
@@ -106,10 +124,10 @@ export function UtilityHeader() {
         <Bell className="h-3.5 w-3.5" />
         <span className="absolute -right-1 -top-1 rounded-full bg-bad px-1 text-2xs text-white">2</span>
       </button>
-      <button className="flex items-center gap-1 text-fgdim hover:text-fg">
+      <button className="hide-mobile flex items-center gap-1 text-fgdim hover:text-fg">
         <LifeBuoy className="h-3.5 w-3.5" /> Support
       </button>
-      <button className="flex items-center gap-1 text-fgdim hover:text-fg">
+      <button className="hide-mobile flex items-center gap-1 text-fgdim hover:text-fg">
         <Lock className="h-3.5 w-3.5" /> Security
       </button>
       <button title={theme === "dark" ? "Light mode" : "Dark mode"} onClick={toggle} className="relative rounded border border-line bg-ink-800 p-1 hover:bg-ink-700">

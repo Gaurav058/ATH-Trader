@@ -37,6 +37,7 @@ export default function Page() {
   const { positionMode, setPositionMode, oneClickTrading, setOneClickTrading } = useShell();
   const [prefs, setPrefs] = React.useState<Prefs>(DEFAULTS);
   const [saved, setSaved] = React.useState(false);
+  const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -77,11 +78,10 @@ export default function Page() {
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     } catch (e) {
-      if (e instanceof ApiError) {
-        console.error("Failed to save preferences:", e.message);
-      }
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
+      // Remove localStorage cache on API failure so user doesn't see stale data
+      try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+      setErr(e instanceof ApiError ? e.message : "Failed to save preferences");
+      setTimeout(() => setErr(null), 4000);
     }
   };
 
@@ -95,6 +95,7 @@ export default function Page() {
         actions={
           <div className="flex items-center gap-2">
             {saved && <Badge tone="good">SAVED</Badge>}
+            {err && <Badge tone="bad">ERROR</Badge>}
             <Button size="sm" variant="brand" onClick={save} disabled={loading}>
               {loading ? "Loading..." : "Save"}
             </Button>

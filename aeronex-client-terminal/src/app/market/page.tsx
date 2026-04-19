@@ -93,19 +93,30 @@ export default function Page() {
 
   async function toggleFav(sym: string) {
     if (!wl) return;
+    const prevSymbols = [...wl.symbols];
     if (favSet.has(sym)) {
+      // Optimistic remove
+      setWl({ ...wl, symbols: wl.symbols.filter((s) => s !== sym) });
       try {
         const updated = await api<Watchlist>(`/api/watchlist/${sym}`, { method: "DELETE" });
         setWl(updated);
       } catch {
-        setWl({ ...wl, symbols: wl.symbols.filter((s) => s !== sym) });
+        // Revert on failure
+        setWl({ ...wl, symbols: prevSymbols });
+        setErr("Failed to update watchlist");
+        setTimeout(() => setErr(null), 3000);
       }
     } else {
+      // Optimistic add
+      setWl({ ...wl, symbols: [...wl.symbols, sym] });
       try {
         const updated = await apiPost<Watchlist>("/api/watchlist", { symbol: sym });
         setWl(updated);
       } catch {
-        setWl({ ...wl, symbols: [...wl.symbols, sym] });
+        // Revert on failure
+        setWl({ ...wl, symbols: prevSymbols });
+        setErr("Failed to update watchlist");
+        setTimeout(() => setErr(null), 3000);
       }
     }
   }
@@ -118,7 +129,8 @@ export default function Page() {
       const updated = await apiPost<Watchlist>("/api/watchlist", { symbol: sym });
       setWl(updated);
     } catch {
-      setWl(wl ? { ...wl, symbols: Array.from(new Set([...wl.symbols, sym])) } : null);
+      setErr("Failed to add symbol to watchlist");
+      setTimeout(() => setErr(null), 3000);
     }
   }
 

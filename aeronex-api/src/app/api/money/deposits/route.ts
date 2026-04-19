@@ -2,7 +2,7 @@ import { authorize, json, json400, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isC
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { checkDeposit } from "@/lib/aml-monitor";
-import { KYC_TIER_LIMITS } from "@/lib/kyc-provider";
+import { KYC_TIER_LIMITS, getDailyVolume } from "@/lib/kyc-provider";
 import { z } from "zod";
 
 /** GET /api/money/deposits — list deposits scoped to tenant. */
@@ -69,6 +69,19 @@ export async function POST(req: Request) {
       `single-deposit limit of $${limits.maxSingleDeposit.toLocaleString()}. ` +
       `Please upgrade your KYC tier to increase limits.`
     );
+  }
+
+  // ── Daily deposit limit check ────────────────────────────────
+  if (limits.maxDailyDeposit > 0) {
+    const dailyTotal = await getDailyVolume(prisma, parsed.data.accountId, "deposit");
+    if (dailyTotal + parsed.data.amount > limits.maxDailyDeposit) {
+      const remaining = Math.max(0, limits.maxDailyDeposit - dailyTotal);
+      return json400(
+        `This deposit would bring your 24-hour total to $${(dailyTotal + parsed.data.amount).toLocaleString()}, ` +
+        `exceeding your KYC tier (${kycTier}) daily deposit limit of $${limits.maxDailyDeposit.toLocaleString()}. ` +
+        `Remaining daily allowance: $${remaining.toLocaleString()}.`
+      );
+    }
   }
 
   // ── AML monitoring ────────────────────────────────────────────

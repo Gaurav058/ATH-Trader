@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { apiPost, ApiError } from "@/lib/api-client";
 
 type Rule = {
   id: string; name: string; domain: "LIFECYCLE" | "BILLING" | "SUPPORT" | "FEED" | "SECURITY";
@@ -38,7 +39,31 @@ export default function Page() {
     setRules(data.rules ?? SEED);
   }, [apiData]);
 
-  const toggle = (id: string) => setRules((rs) => rs.map((r) => r.id === id ? { ...r, enabled: !r.enabled } : r));
+  const [toggling, setToggling] = React.useState<string | null>(null);
+
+  const toggle = async (id: string) => {
+    const rule = rules.find((r) => r.id === id);
+    if (!rule) return;
+    const newEnabled = !rule.enabled;
+
+    // Optimistic UI update
+    setRules((rs) => rs.map((r) => r.id === id ? { ...r, enabled: newEnabled } : r));
+    setToggling(id);
+
+    try {
+      await apiPost("/api/config/system", {
+        tier: "GLOBAL",
+        key: `automation.rule.${id}.enabled`,
+        value: String(newEnabled),
+      });
+    } catch (err) {
+      // Revert on failure
+      setRules((rs) => rs.map((r) => r.id === id ? { ...r, enabled: !newEnabled } : r));
+      console.error("Toggle failed:", err instanceof ApiError ? err.message : err);
+    } finally {
+      setToggling(null);
+    }
+  };
   const enabled = rules.filter((r) => r.enabled).length;
   const runs = rules.reduce((s, r) => s + r.runs24h, 0);
 
@@ -77,7 +102,7 @@ export default function Page() {
                   <td className="p-2 text-fgdim">{r.action}</td>
                   <td className="p-2 mono-tab text-right">{r.runs24h}</td>
                   <td className="p-2 text-center"><Badge tone={r.enabled ? "good" : "neutral"}>{r.enabled ? "ON" : "OFF"}</Badge></td>
-                  <td className="p-2 text-right"><Button size="sm" variant="outline" onClick={() => toggle(r.id)}>{r.enabled ? "Disable" : "Enable"}</Button></td>
+                  <td className="p-2 text-right"><Button size="sm" variant="outline" onClick={() => toggle(r.id)} disabled={toggling === r.id}>{toggling === r.id ? "…" : r.enabled ? "Disable" : "Enable"}</Button></td>
                 </tr>
               ))}
             </tbody>

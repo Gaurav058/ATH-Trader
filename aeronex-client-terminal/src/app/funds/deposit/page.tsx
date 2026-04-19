@@ -22,6 +22,7 @@ export default function Page() {
   const [method, setMethod] = React.useState<typeof METHODS[number]["id"]>("WIRE");
   const [amount, setAmount] = React.useState("1000");
   const [reference, setReference] = React.useState("");
+  const [proofFile, setProofFile] = React.useState<File | null>(null);
   const [accts, setAccts] = React.useState<AcctLite[]>([]);
   const [accountId, setAccountId] = React.useState<string>("");
   const [busy, setBusy] = React.useState(false);
@@ -44,14 +45,42 @@ export default function Page() {
   async function submit() {
     setBusy(true); setErr(null); setMsg(null);
     try {
-      await apiPost("/api/money/deposits", {
+      const deposit = await apiPost<{ id: string }>("/api/money/deposits", {
         accountId,
         amount: Number(amount),
         method,
         reference: reference || undefined,
       });
-      setMsg(`Deposit request submitted · ${amount} to ${accountId}`);
+
+      // Upload proof-of-payment if provided
+      let proofWarning = "";
+      if (proofFile && deposit?.id) {
+        try {
+          const formData = new FormData();
+          formData.append("file", proofFile);
+          formData.append("depositId", deposit.id);
+          const uploadRes = await fetch("/api/uploads", {
+            method: "POST",
+            credentials: "include",
+            headers: { "x-csrf-token": "1" },
+            body: formData,
+          });
+          if (!uploadRes.ok) {
+            proofWarning = " ⚠ Proof upload failed — please re-upload or contact support.";
+          }
+        } catch {
+          proofWarning = " ⚠ Proof upload failed — please re-upload or contact support.";
+        }
+      }
+
+      if (proofWarning) {
+        setMsg(`Deposit request submitted · ${amount} to ${accountId}`);
+        setErr(proofWarning.trim());
+      } else {
+        setMsg(`Deposit request submitted · ${amount} to ${accountId}`);
+      }
       setReference("");
+      setProofFile(null);
     } catch (e) {
       setErr(e instanceof ApiError ? (e.message || `API ${e.status}`) : "Submission failed");
     } finally {
@@ -114,6 +143,29 @@ export default function Page() {
               <span className="text-2xs uppercase tracking-wider text-fgdim">Reference (optional)</span>
               <Input value={reference} onChange={(e) => setReference(e.target.value)} className="mono-tab mt-1" placeholder="Wire ref, card last-4, txn hash…" />
             </label>
+
+            <div>
+              <span className="text-2xs uppercase tracking-wider text-fgdim">Proof of Payment (optional)</span>
+              <div className="mt-1 flex items-center gap-2">
+                <label className="flex-1 cursor-pointer rounded border border-dashed border-line bg-ink-800 p-3 text-center text-xs text-fgdim hover:border-brand-400 hover:text-fg transition-colors">
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf"
+                    className="hidden"
+                    onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+                  />
+                  {proofFile ? (
+                    <span className="text-brand-400">{proofFile.name} ({(proofFile.size / 1024).toFixed(0)} KB)</span>
+                  ) : (
+                    <span>Click to upload bank receipt, screenshot, or transaction proof</span>
+                  )}
+                </label>
+                {proofFile && (
+                  <button onClick={() => setProofFile(null)} className="text-2xs text-fgdim hover:text-bad">Remove</button>
+                )}
+              </div>
+              <div className="text-2xs text-fgdim mt-1">Accepted: JPG, PNG, WebP, PDF (max 10MB)</div>
+            </div>
 
             <div className="rounded border border-info/30 bg-info/5 p-2 text-2xs text-info">
               <ShieldCheck className="mr-1 inline h-3 w-3" />

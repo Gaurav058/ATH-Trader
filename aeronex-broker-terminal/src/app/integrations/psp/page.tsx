@@ -5,15 +5,20 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Settings } from "lucide-react";
+import { apiPost, apiPatch } from "@/lib/api-client";
+import { useApi } from "@/lib/use-api";
 
 type PSP = {
   id: string;
+  pspCode: string;
   name: string;
   provider: string;
   category: "BANK" | "CRYPTO" | "GATEWAY";
   status: "ACTIVE" | "INACTIVE";
   connectionType: string;
-  lastSynced: string;
+  webhookUrl?: string;
+  enabled: boolean;
+  updatedAt?: string;
 };
 
 type PSPSettings = {
@@ -23,12 +28,12 @@ type PSPSettings = {
 };
 
 const SEED: PSP[] = [
-  { id: "wise", name: "Wise", provider: "Wise Transfer", category: "BANK", status: "ACTIVE", connectionType: "API", lastSynced: "2 minutes ago" },
-  { id: "localbank", name: "Local Bank Wire", provider: "Local Bank", category: "BANK", status: "ACTIVE", connectionType: "SEPA", lastSynced: "5 minutes ago" },
-  { id: "stripe", name: "Stripe", provider: "Stripe Inc.", category: "GATEWAY", status: "ACTIVE", connectionType: "API", lastSynced: "1 minute ago" },
-  { id: "paypal", name: "PayPal", provider: "PayPal Inc.", category: "GATEWAY", status: "INACTIVE", connectionType: "API", lastSynced: "3 days ago" },
-  { id: "coingate", name: "CoinGate", provider: "CoinGate Ltd.", category: "CRYPTO", status: "ACTIVE", connectionType: "WebSocket", lastSynced: "30 seconds ago" },
-  { id: "bitpay", name: "BitPay", provider: "BitPay Inc.", category: "CRYPTO", status: "INACTIVE", connectionType: "API", lastSynced: "7 days ago" },
+  { id: "wise", pspCode: "wise", name: "Wise", provider: "Wise Transfer", category: "BANK", status: "ACTIVE", connectionType: "API", enabled: true },
+  { id: "localbank", pspCode: "localbank", name: "Local Bank Wire", provider: "Local Bank", category: "BANK", status: "ACTIVE", connectionType: "SEPA", enabled: true },
+  { id: "stripe", pspCode: "stripe", name: "Stripe", provider: "Stripe Inc.", category: "GATEWAY", status: "ACTIVE", connectionType: "API", enabled: true },
+  { id: "paypal", pspCode: "paypal", name: "PayPal", provider: "PayPal Inc.", category: "GATEWAY", status: "INACTIVE", connectionType: "API", enabled: false },
+  { id: "coingate", pspCode: "coingate", name: "CoinGate", provider: "CoinGate Ltd.", category: "CRYPTO", status: "ACTIVE", connectionType: "WebSocket", enabled: true },
+  { id: "bitpay", pspCode: "bitpay", name: "BitPay", provider: "BitPay Inc.", category: "CRYPTO", status: "INACTIVE", connectionType: "API", enabled: false },
 ];
 
 const CATEGORIES: Array<PSP["category"]> = ["BANK", "GATEWAY", "CRYPTO"];
@@ -38,48 +43,103 @@ const CATEGORY_LABELS: Record<PSP["category"], string> = {
   CRYPTO: "Crypto Wallets",
 };
 
-const KEY = "aeronex-psp-settings";
-
 export default function Page() {
+  const { data: apiPsps } = useApi<any[]>("/api/config/psp");
   const [psps, setPsps] = React.useState<PSP[]>(SEED);
   const [selectedPsp, setSelectedPsp] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
   const [testResult, setTestResult] = React.useState<string | null>(null);
-  const [settings, setSettings] = React.useState<Record<string, PSPSettings>>({});
   const [editSettings, setEditSettings] = React.useState<PSPSettings | null>(null);
 
+  // Merge API data with SEED data on API load
   React.useEffect(() => {
-    try {
-      const raw = typeof window !== "undefined" ? window.localStorage.getItem(KEY) : null;
-      if (raw) setSettings(JSON.parse(raw));
-    } catch {}
-  }, []);
+    if (apiPsps && Array.isArray(apiPsps)) {
+      const merged = SEED.map((seed) => {
+        const apiMatch = apiPsps.find((api) => api.pspCode === seed.pspCode);
+        if (apiMatch) {
+          return {
+            ...seed,
+            status: apiMatch.status,
+            enabled: apiMatch.enabled,
+            webhookUrl: apiMatch.webhookUrl,
+          };
+        }
+        return seed;
+      });
+      setPsps(merged);
+    }
+  }, [apiPsps]);
 
-  const saveSettings = () => {
+  const saveSettings = async () => {
     if (!selectedPsp || !editSettings) return;
-    const updated = { ...settings, [selectedPsp]: editSettings };
+    const pspData = psps.find((p) => p.id === selectedPsp);
+    if (!pspData) return;
+
     try {
-      window.localStorage.setItem(KEY, JSON.stringify(updated));
-      setSettings(updated);
+      await apiPost("/api/config/psp", {
+        pspCode: pspData.pspCode,
+        name: pspData.name,
+        provider: pspData.provider,
+        category: pspData.category,
+        connectionType: pspData.connectionType,
+        status: pspData.status,
+        apiKey: editSettings.apiKey,
+        webhookUrl: editSettings.webhookUrl,
+        enabled: editSettings.enabled,
+      });
+
+      // Update local state
+      const updated = psps.map((p) =>
+        p.id === selectedPsp
+          ? { ...p, webhookUrl: editSettings.webhookUrl, enabled: editSettings.enabled }
+          : p
+      );
+      setPsps(updated);
+
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
       setSelectedPsp(null);
       setEditSettings(null);
-    } catch {}
+    } catch (err) {
+      console.error("Failed to save PSP config:", err);
+      alert("Failed to save PSP configuration");
+    }
   };
 
   const openSettings = (pspId: string) => {
+    const pspData = psps.find((p) => p.id === pspId);
+    if (!pspData) return;
     setSelectedPsp(pspId);
-    setEditSettings(settings[pspId] || { apiKey: "", webhookUrl: "", enabled: true });
+    setEditSettings({
+      apiKey: "",
+      webhookUrl: pspData.webhookUrl || "",
+      enabled: pspData.enabled,
+    });
     setTestResult(null);
   };
 
-  const testConnection = () => {
+  const testConnection = async () => {
+    if (!selectedPsp) return;
+    const pspData = psps.find((p) => p.id === selectedPsp);
+    if (!pspData) return;
+
     setTestResult("Testing...");
-    setTimeout(() => {
-      setTestResult("✓ Connection successful");
+    try {
+      const result = await apiPatch("/api/config/psp", {
+        action: "test",
+        pspCode: pspData.pspCode,
+      });
+      setTestResult(
+        (result as any).success
+          ? "✓ Connection successful"
+          : "✗ Connection failed"
+      );
       setTimeout(() => setTestResult(null), 2000);
-    }, 800);
+    } catch (err) {
+      console.error("Test failed:", err);
+      setTestResult("✗ Connection failed");
+      setTimeout(() => setTestResult(null), 2000);
+    }
   };
 
   const closeModal = () => {
@@ -111,7 +171,7 @@ export default function Page() {
                     </div>
                     <div className="space-y-1 text-xs text-fgdim">
                       <div className="flex justify-between"><span>Type:</span><span className="text-fg mono-tab">{psp.connectionType}</span></div>
-                      <div className="flex justify-between"><span>Last Sync:</span><span className="text-fg">{psp.lastSynced}</span></div>
+                      <div className="flex justify-between"><span>Status:</span><span className="text-fg">{psp.enabled ? "Enabled" : "Disabled"}</span></div>
                     </div>
                     <button onClick={() => openSettings(psp.id)} className="flex w-full items-center justify-center gap-2 rounded border border-line px-2 py-1 text-2xs text-fgdim hover:bg-ink-800 hover:text-fg transition-colors">
                       <Settings className="h-3 w-3" />

@@ -53,6 +53,9 @@ model User {
   twoFactorSecret  String?    // Base32 TOTP secret, null until enrolment confirmed
   twoFactorPending String?    // Base32 secret staged during enrolment, promoted on verify
   twoFactorEnrolledAt DateTime?
+  agreementSigned Boolean @default(false)
+  preferences     Json?   // client UI preferences (theme, layout, etc.)
+  notificationPreferences Json? // notification channel preferences
   lastLoginAt   DateTime?
   lastLoginIp   String?
   lastLoginUa   String?
@@ -216,6 +219,10 @@ model Tenant {
   watchlists      Watchlist[]
   features        TenantFeature[]
   accountGroups   AccountGroup[]
+  branding        TenantBranding?
+  smtpConfig      SmtpConfig?
+  pspConfigs      PspConfig[]
+  emailTemplates  EmailTemplate[]
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -698,6 +705,7 @@ model Deposit {
   currency     String        @default("USD")
   method       String                                         // WIRE / CARD / CRYPTO / INTERNAL
   reference    String?                                        // external txn ref / hash
+  proofUrl     String?                                        // path to uploaded proof-of-payment file
   status       MoneyOpStatus @default(PENDING)
   submittedBy  String?
   reviewedBy   String?
@@ -886,4 +894,138 @@ model LoginEvent {
   @@index([userId, createdAt])
   @@index([email, createdAt])
   @@index([outcome, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// TENANT BRANDING (White-Label)
+// ─────────────────────────────────────────────────────────────
+
+model TenantBranding {
+  id            String   @id @default(cuid())
+  tenantId      String   @unique
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  name          String            // brand display name e.g. "Halcyon FX"
+  subtitle      String   @default("Trading Terminal")
+  primary       String   @default("#3b82f6")  // hex color seed
+  domain        String?           // e.g. "halcyonfx.com"
+  wordmark      String?           // text wordmark
+  logoUrl       String?           // URL or base64 data URI for logo
+  faviconUrl    String?           // URL or base64 data URI for favicon
+  cssVariables  String?           // generated CSS variable block
+  preset        String   @default("DARK")  // DARK or LIGHT
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────
+// SMTP CONFIGURATION (per-tenant)
+// ─────────────────────────────────────────────────────────────
+
+model SmtpConfig {
+  id            String   @id @default(cuid())
+  tenantId      String   @unique
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  host          String
+  port          Int      @default(587)
+  username      String
+  passwordEnc   String            // encrypted at rest — never return raw
+  fromEmail     String
+  fromName      String
+  encryption    String   @default("TLS")  // TLS, SSL, NONE
+  verified      Boolean  @default(false)   // true after successful test send
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────
+// SUBSCRIPTION PLANS (configurable)
+// ─────────────────────────────────────────────────────────────
+
+model SubscriptionPlan {
+  id            String   @id @default(cuid())
+  code          String   @unique     // "STANDARD", "PRO", "ENTERPRISE", "CUSTOM"
+  name          String               // display name
+  monthlyPrice  Decimal  @db.Decimal(14, 2)
+  features      Json?                // feature flags / limits as JSON
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────
+// PSP CONFIGURATION (per-tenant)
+// ─────────────────────────────────────────────────────────────
+
+model PspConfig {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  pspCode       String            // "wise", "stripe", "coingate", etc.
+  name          String
+  provider      String
+  category      String            // "BANK", "CRYPTO", "GATEWAY"
+  connectionType String  @default("API")
+  status        String   @default("INACTIVE")  // "ACTIVE" or "INACTIVE"
+  apiKeyEnc     String?           // encrypted at rest
+  webhookUrl    String?
+  enabled       Boolean  @default(true)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([tenantId, pspCode])
+  @@index([tenantId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// SYSTEM CONFIGURATION (tiered key-value store)
+// ─────────────────────────────────────────────────────────────
+
+model SystemConfig {
+  id            String   @id @default(cuid())
+  tenantId      String?           // null = global default
+  tier          String            // "GLOBAL", "REGION", "TENANT", "ENVIRONMENT", "EMERGENCY"
+  key           String            // e.g. "risk.marginCallPct"
+  value         String            // stored as string, parsed by consumer
+  region        String?           // for REGION tier scoping
+  environment   String?           // for ENVIRONMENT tier scoping
+  expiresAt     DateTime?         // for EMERGENCY tier auto-expiry
+  updatedById   String?
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([tenantId, tier, key, region, environment])
+  @@index([tenantId, key])
+}
+
+// ─────────────────────────────────────────────────────────────
+// EMAIL TEMPLATES (per-tenant)
+// ─────────────────────────────────────────────────────────────
+
+model EmailTemplate {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  code          String            // "WELCOME", "DEPOSIT_CONFIRM", "WITHDRAWAL_CONFIRM", "KYC_APPROVED", "MARGIN_CALL", "PASSWORD_RESET"
+  name          String            // display name
+  subject       String            // email subject line (supports {{variables}})
+  bodyHtml      String            // HTML body (supports {{variables}})
+  bodyText      String?           // plain text fallback
+  variables     String?           // JSON array of available variable names
+  isActive      Boolean  @default(true)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
 }

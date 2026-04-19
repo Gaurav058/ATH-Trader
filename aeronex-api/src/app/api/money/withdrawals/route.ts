@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { requireFeature } from "@/lib/features";
 import { checkWithdrawal } from "@/lib/aml-monitor";
-import { KYC_TIER_LIMITS } from "@/lib/kyc-provider";
+import { KYC_TIER_LIMITS, getDailyVolume } from "@/lib/kyc-provider";
 import { z } from "zod";
 
 export async function GET(req: Request) {
@@ -73,6 +73,19 @@ export async function POST(req: Request) {
       `single-withdrawal limit of $${limits.maxSingleWithdrawal.toLocaleString()}. ` +
       `Please upgrade your KYC tier to increase limits.`
     );
+  }
+
+  // ── Daily withdrawal limit check ─────────────────────────────
+  if (limits.maxDailyWithdrawal > 0) {
+    const dailyTotal = await getDailyVolume(prisma, parsed.data.accountId, "withdrawal");
+    if (dailyTotal + parsed.data.amount > limits.maxDailyWithdrawal) {
+      const remaining = Math.max(0, limits.maxDailyWithdrawal - dailyTotal);
+      return json400(
+        `This withdrawal would bring your 24-hour total to $${(dailyTotal + parsed.data.amount).toLocaleString()}, ` +
+        `exceeding your KYC tier (${kycTier}) daily withdrawal limit of $${limits.maxDailyWithdrawal.toLocaleString()}. ` +
+        `Remaining daily allowance: $${remaining.toLocaleString()}.`
+      );
+    }
   }
 
   // ── AML monitoring ────────────────────────────────────────────

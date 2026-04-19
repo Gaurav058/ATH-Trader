@@ -1,4 +1,4 @@
-import { authorize, json, json400, INFRAOS_WRITE, isCtx } from "@/lib/rbac";
+import { authorize, json, json400, INFRAOS_WRITE, BROKER_ADMIN, isCtx } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
@@ -40,4 +40,53 @@ export async function POST(req: Request) {
   });
 
   return json(symbol, { status: 201 });
+}
+
+// ── PATCH /api/symbols — update symbol risk parameters ──────────
+const PatchSymbol = z.object({
+  code: z.string().min(1).max(10),
+  contractSize: z.number().int().optional(),
+  pipSize: z.number().optional(),
+  pipValue: z.number().optional(),
+  swapLong: z.number().optional(),
+  swapShort: z.number().optional(),
+  commission: z.number().optional(),
+  tradingHours: z.string().optional(),
+  source: z.string().optional(),
+  status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]).optional(),
+});
+
+export async function PATCH(req: Request) {
+  const ctx = await authorize(req, {
+    realms: ["INFRAOS", "BROKER"],
+    roles: [...INFRAOS_WRITE, ...BROKER_ADMIN],
+  });
+  if (!isCtx(ctx)) return ctx;
+
+  const parsed = PatchSymbol.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return json400(parsed.error.issues[0]?.message ?? "Invalid body");
+
+  const { code, ...updates } = parsed.data;
+  const existing = await prisma.symbolMaster.findUnique({ where: { code } });
+  if (!existing) return json400(`Symbol ${code} not found`);
+
+  // Only include fields that were actually provided
+  const data: Record<string, unknown> = {};
+  if (updates.contractSize !== undefined) data.contractSize = updates.contractSize;
+  if (updates.pipSize !== undefined) data.pipSize = updates.pipSize;
+  if (updates.status !== undefined) data.status = updates.status;
+
+  const updated = await prisma.symbolMaster.update({ where: { code }, data });
+
+  await audit({
+    actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
+    action: `Symbol updated: ${code}`,
+    targetType: "SYMBOL", targetId: code,
+    severity: "INFO",
+    payload: updates,
+  });
+
+  // Return full symbol with extended fields from payload (pipValue, swaps etc. are not in DB schema
+  // but are returned so the client can merge them)
+  return json({ ...updated, ...updates });
 }

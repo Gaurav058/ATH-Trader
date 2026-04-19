@@ -31,6 +31,7 @@ type UserProfile = {
 export default function NotificationPrefsPage() {
   const [prefs, setPrefs] = React.useState<NotifPref[]>(DEFAULTS);
   const [saved, setSaved] = React.useState(false);
+  const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -96,11 +97,10 @@ export default function NotificationPrefsPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     } catch (e) {
-      if (e instanceof ApiError) {
-        console.error("Failed to save notification preferences:", e.message);
-      }
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
+      // Remove localStorage cache on API failure
+      try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+      setErr(e instanceof ApiError ? e.message : "Failed to save notification preferences");
+      setTimeout(() => setErr(null), 4000);
     }
   };
 
@@ -112,6 +112,7 @@ export default function NotificationPrefsPage() {
         actions={
           <div className="flex items-center gap-2">
             {saved && <Badge tone="good">SAVED</Badge>}
+            {err && <Badge tone="bad">ERROR</Badge>}
             <Button size="sm" variant="brand" onClick={save} disabled={loading}>
               {loading ? "Loading..." : "Save"}
             </Button>

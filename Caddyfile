@@ -1,0 +1,67 @@
+# AeroNex Reverse Proxy Configuration
+# Caddy auto-provisions TLS for localhost using its internal CA
+# For production: replace localhost domains with real domain names
+{
+	# Local CA for development/staging TLS
+	local_certs
+}
+
+# Broker Terminal - Primary operational system of record
+https://localhost:443 {
+	reverse_proxy localhost:4100
+
+	header {
+		X-Forwarded-Proto https
+		X-Real-IP {remote_host}
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		X-XSS-Protection "1; mode=block"
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
+
+# Client Terminal
+https://localhost:4443 {
+	reverse_proxy localhost:4101
+
+	header {
+		X-Forwarded-Proto https
+		X-Real-IP {remote_host}
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		X-XSS-Protection "1; mode=block"
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
+
+# InfraOS - Tech provider / broker management portal
+https://localhost:4444 {
+	reverse_proxy localhost:4102
+
+	header {
+		X-Forwarded-Proto https
+		X-Real-IP {remote_host}
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		X-XSS-Protection "1; mode=block"
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}
+
+# API Backend
+https://localhost:4445 {
+	reverse_proxy localhost:4103
+
+	header {
+		X-Forwarded-Proto https
+		X-Real-IP {remote_host}
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		X-XSS-Protection "1; mode=block"
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+}

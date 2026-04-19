@@ -23,10 +23,26 @@ export function UtilityHeader() {
   });
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("aeronex.branding");
-      if (stored) setBranding(JSON.parse(stored));
-    } catch {}
+    // Fetch branding from backend API (persisted per tenant), fall back to localStorage then defaults
+    fetch("/api/config/branding", { credentials: "include" })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (data && data.name) {
+          setBranding({ name: data.name, subtitle: data.subtitle || "Broker Terminal", logoUrl: data.logoUrl || "" });
+        } else {
+          // Fallback to localStorage for backward compatibility during migration
+          try {
+            const stored = localStorage.getItem("aeronex.branding");
+            if (stored) setBranding(JSON.parse(stored));
+          } catch {}
+        }
+      })
+      .catch(() => {
+        try {
+          const stored = localStorage.getItem("aeronex.branding");
+          if (stored) setBranding(JSON.parse(stored));
+        } catch {}
+      });
   }, []);
 
   const handleSearch = async (query: string) => {

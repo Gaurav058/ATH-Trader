@@ -5,16 +5,23 @@ import {
   PencilRuler, MousePointer2, Bell, Settings2,
 } from "lucide-react";
 import { CandlestickChart } from "@/components/chart/candlestick-chart";
-import { candles, positions, symbols } from "@/lib/mock-data";
+import { positions, symbols } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { TradeTicket } from "./trade-ticket";
 import { useSSE } from "@/lib/use-sse";
+import { useApi } from "@/lib/use-api";
+import type { Candle } from "@/types";
 
 type QuoteTick = { symbol: string; bid: number; ask: number; t: number };
 
 const TIMEFRAMES = ["M1","M5","M15","H1","H4","D1","W1"] as const;
+
+// Map UI timeframe labels to API tf parameter values
+const TF_MAP: Record<string, string> = {
+  M1: "1m", M5: "5m", M15: "15m", H1: "1h", H4: "4h", D1: "1d", W1: "1d",
+};
 
 type DrawingTool = "pointer" | "crosshair" | "trendline" | "hline" | "rect" | "fib";
 
@@ -24,6 +31,13 @@ export function ChartPanel() {
   const [tickets, setTickets] = React.useState<string[]>([activeSymbol]);
   const [ticketOpen, setTicketOpen] = React.useState(false);
   const [drawingTool, setDrawingTool] = React.useState<DrawingTool>("pointer");
+
+  // Fetch OHLC candles from API — re-fetches when symbol or timeframe changes
+  const apiTf = TF_MAP[timeframe] ?? "1h";
+  const { data: ohlcData } = useApi<{ symbol: string; tf: string; bars: Candle[] }>(
+    `/api/ohlc?symbol=${activeSymbol}&tf=${apiTf}&limit=200`
+  );
+  const candles = ohlcData?.bars ?? [];
 
   // Listen for menu-bar "open-trade-ticket" event
   React.useEffect(() => {
@@ -156,7 +170,11 @@ export function ChartPanel() {
 
       {/* Chart */}
       <div className={cn("relative flex-1 overflow-hidden", drawingTool !== "pointer" && "cursor-crosshair")}>
-        <CandlestickChart candles={candles} markers={markers} height={460} />
+        {candles.length > 0 ? (
+          <CandlestickChart candles={candles} markers={markers} height={460} />
+        ) : (
+          <div className="flex h-full items-center justify-center text-xs text-fgdim">Loading chart data…</div>
+        )}
         {drawingTool !== "pointer" && (
           <div className="pointer-events-none absolute bottom-2 right-2 rounded border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-brand-300">
             {drawingTool} tool active — click-drag on chart

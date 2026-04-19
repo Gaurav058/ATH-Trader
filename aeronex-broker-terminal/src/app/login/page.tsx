@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession, EXPECTED_REALM } from "@/lib/session";
 
@@ -11,6 +11,14 @@ const PORTAL_LABEL: Record<string, string> = {
 };
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900 p-6" />}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const { status, signIn } = useSession();
   const router = useRouter();
   const params = useSearchParams();
