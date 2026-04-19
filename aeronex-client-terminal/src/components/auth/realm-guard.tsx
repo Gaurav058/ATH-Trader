@@ -14,20 +14,21 @@ export function RealmGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const onLogin = pathname === "/login";
+  const onRegister = pathname === "/register";
 
   const onChangePassword = pathname === "/change-password";
 
   useEffect(() => {
-    if (status === "anon" && !onLogin) {
+    if (status === "anon" && !onLogin && !onRegister) {
       router.replace(`/login?next=${encodeURIComponent(pathname || "/")}`);
     }
     // Redirect to change-password page when mustChangePassword is true
-    if (status === "authed" && user?.mustChangePassword && !onChangePassword && !onLogin) {
+    if (status === "authed" && user?.mustChangePassword && !onChangePassword && !onLogin && !onRegister) {
       router.replace("/change-password");
     }
-  }, [status, pathname, router, onLogin, onChangePassword, user?.mustChangePassword]);
+  }, [status, pathname, router, onLogin, onRegister, onChangePassword, user?.mustChangePassword]);
 
-  if (onLogin || onChangePassword) return <>{children}</>;
+  if (onLogin || onRegister || onChangePassword) return <>{children}</>;
 
   if (status === "loading") {
     return (

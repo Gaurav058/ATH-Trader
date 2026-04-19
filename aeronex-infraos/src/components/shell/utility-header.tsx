@@ -29,11 +29,11 @@ export function UtilityHeader() {
 
   return (
     <>
-      <header className="flex items-center justify-between border-b border-line bg-ink-900 py-2.5 px-4 text-xs">
+      <header className="flex min-h-[56px] items-center justify-between border-b border-line bg-gradient-to-r from-ink-900 via-ink-800 to-ink-900 px-4 py-2 text-sm shadow-panel">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-5 w-5 rounded-sm bg-brand-500/90" />
-            <span className="font-semibold tracking-tight text-fg">AeroNex InfraOS</span>
+            <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_18px_rgba(224,32,32,0.35)]" />
+            <span className="text-base font-semibold tracking-[0.04em] text-fg">AeroNex InfraOS</span>
             <span className="text-fgdim">· Provider Control Plane</span>
           </div>
 

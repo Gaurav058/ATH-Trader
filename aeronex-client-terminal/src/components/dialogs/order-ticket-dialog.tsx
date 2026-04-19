@@ -49,7 +49,10 @@ export function OrderTicketDialog({
     <Modal open={open} onClose={onClose} title="New Order">
       <form onSubmit={submit} className="space-y-3">
         <Row label="Account">
-          <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
+          <select
+            title="Select account"
+            aria-label="Select account"
+            className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
             value={accountId} onChange={(e) => setAccountId(e.target.value)}>
             {accounts.length === 0 && <option value="">(no accounts)</option>}
             {accounts.map((a) => (
@@ -58,7 +61,10 @@ export function OrderTicketDialog({
           </select>
         </Row>
         <Row label="Symbol">
-          <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
+          <select
+            title="Select symbol"
+            aria-label="Select symbol"
+            className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
             value={symbol} onChange={(e) => setSymbol(e.target.value)}>
             {SYMBOLS.map((s) => <option key={s}>{s}</option>)}
           </select>

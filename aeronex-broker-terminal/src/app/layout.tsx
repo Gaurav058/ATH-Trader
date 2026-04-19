@@ -1,11 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ShellProvider } from "@/components/shell/shell-context";
-import { UtilityHeader } from "@/components/shell/utility-header";
-import { CommandMenu } from "@/components/shell/command-menu";
-import { CommandPalette } from "@/components/shell/command-palette";
-import { Sidebar } from "@/components/shell/sidebar";
-import { RightDrawer } from "@/components/shell/right-drawer";
+import { ShellFrame } from "@/components/shell/shell-frame";
 import { SessionProvider } from "@/lib/session";
 import { RealmGuard } from "@/components/auth/realm-guard";
 import { FeatureProvider } from "@/lib/features";
@@ -25,16 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <ShellProvider>
               <RealmGuard>
                 <FeatureProvider>
-                <div className="grid h-screen grid-rows-shell">
-                  <UtilityHeader />
-                  <CommandMenu />
-                  <div className="flex min-h-0 overflow-hidden">
-                    <Sidebar />
-                    <main className="flex-1 overflow-y-auto bg-ink-900 p-4">{children}</main>
-                    <RightDrawer />
-                  </div>
-                </div>
-                <CommandPalette />
+                  <ShellFrame>{children}</ShellFrame>
                 </FeatureProvider>
               </RealmGuard>
             </ShellProvider>

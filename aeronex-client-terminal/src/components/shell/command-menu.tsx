@@ -8,6 +8,7 @@ type MenuItem = {
   label: string;
   shortcut?: string;
   disabled?: boolean;
+  disabledReason?: string;
   href?: string;
   action?: string;
 };
@@ -35,7 +36,7 @@ const MENUS: Record<string, MenuItem[]> = {
     { label: "Toggle Bottom Panel", action: "toggleBottom" },
     { label: "Compact Mode", action: "compactMode" },
     { label: "Comfortable Mode", action: "comfortableMode" },
-    { label: "Saved Layouts", action: "noop" },
+    { label: "Saved Layouts", action: "savedLayouts" },
     { label: "Reset Layout", action: "resetLayout" },
   ],
   Trade: [
@@ -60,10 +61,17 @@ const MENUS: Record<string, MenuItem[]> = {
   Tools: [
     { label: "AI Help Assistant", shortcut: "⌘J", action: "toggleHelp" },
     { label: "Alert Manager", action: "alertManager" },
-    { label: "Layout Presets", action: "noop" },
+    { label: "Layout Presets", action: "layoutPresets" },
     { label: "Download Statements", href: "/funds/history" },
     { label: "Platform Diagnostics", action: "diagnostics" },
     { label: "Preferences", href: "/settings/preferences" },
+  ],
+  Window: [
+    { label: "Single Chart", action: "windowSingle" },
+    { label: "Tile Windows", action: "windowTile" },
+    { label: "Cascade Windows", action: "windowCascade" },
+    { label: "Maximize Active", shortcut: "Alt+Up", action: "windowMax" },
+    { label: "Restore Windows", shortcut: "Alt+Down", action: "windowRestore" },
   ],
   Help: [
     { label: "Help Center", href: "/support/help" },
@@ -80,14 +88,49 @@ export function CommandMenu() {
   const router = useRouter();
   const { helpOpen, setHelpOpen, oneClickTrading, setOneClickTrading } = useShell();
   const [open, setOpen] = React.useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = React.useState<number>(0);
   const [toast, setToast] = React.useState<string | null>(null);
   const ref = React.useRef<HTMLDivElement>(null);
+  const menuButtonRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const menuNames = React.useMemo(() => Object.keys(MENUS), []);
 
   React.useEffect(() => {
     const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(null); };
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
+
+  // Keep the menubar keyboard-friendly and deterministic.
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        const key = e.key.toLowerCase();
+        const map: Record<string, string> = {
+          f: "File",
+          v: "View",
+          t: "Trade",
+          a: "Account",
+          o: "Tools",
+          w: "Window",
+          h: "Help",
+        };
+        const target = map[key];
+        if (target && MENUS[target]) {
+          e.preventDefault();
+          setOpen(target);
+          setActiveIndex(0);
+        }
+      }
+      if (e.key === "Escape") setOpen(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) return;
+    setActiveIndex(0);
+  }, [open]);
 
   React.useEffect(() => {
     if (!toast) return;
@@ -101,64 +144,101 @@ export function CommandMenu() {
   }
 
   function exec(item: MenuItem) {
+    if (item.disabled) return;
     setOpen(null);
     if (item.href) { router.push(item.href); return; }
     switch (item.action) {
-      case "export":
-        setToast("Exporting current view…");
-        setTimeout(() => setToast("Export ready — check downloads"), 800);
+      case "export": {
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          route: window.location.pathname,
+          oneClickTrading,
+          helpPanelOpen: helpOpen,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `aeronex-view-${Date.now()}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setToast("Current view exported");
         break;
+      }
       case "print":
         window.print();
         break;
       case "logout":
-        router.push("/api/auth/signout");
+        window.location.href = "/api/auth/signout?callbackUrl=/login";
         break;
       case "openSymbol":
         emit("open-command-palette");
         break;
       case "recentSymbols":
-        emit("open-command-palette");
+        router.push("/market");
         break;
       case "toggleHelp":
         setHelpOpen(!helpOpen);
         break;
       case "toggleBottom":
+        emit("toggle-bottom-panel");
         setToast("Bottom panel toggled");
         break;
       case "compactMode":
         document.documentElement.classList.add("compact");
         document.documentElement.classList.remove("comfortable");
+        localStorage.setItem("aeronex.density", "compact");
         setToast("Compact mode active");
         break;
       case "comfortableMode":
         document.documentElement.classList.remove("compact");
         document.documentElement.classList.add("comfortable");
+        localStorage.setItem("aeronex.density", "comfortable");
         setToast("Comfortable mode active");
         break;
+      case "savedLayouts":
+        router.push("/settings/preferences");
+        break;
       case "resetLayout":
+        localStorage.removeItem("aeronex.density");
+        localStorage.removeItem("aeronex.client.prefs");
+        document.documentElement.classList.remove("compact");
+        document.documentElement.classList.remove("comfortable");
+        emit("reset-layout");
         setToast("Layout reset to default");
         break;
       case "saveLayout":
+        localStorage.setItem("aeronex.layout", JSON.stringify({
+          savedAt: Date.now(),
+          route: window.location.pathname,
+          oneClickTrading,
+          helpOpen,
+        }));
         setToast("Workspace layout saved");
         break;
       case "newOrder":
         emit("open-trade-ticket");
         break;
       case "modifyOrder":
-        setToast("Select a position to modify");
+        emit("open-bottom-tab", "Positions");
+        emit("open-position-action", "modify");
         router.push("/positions");
         break;
       case "closePosition":
-        setToast("Select a position to close");
+        emit("open-bottom-tab", "Positions");
+        emit("open-position-action", "close");
         router.push("/positions");
         break;
       case "partialClose":
-        setToast("Select a position for partial close");
+        emit("open-bottom-tab", "Positions");
+        emit("open-position-action", "partial");
         router.push("/positions");
         break;
       case "setSLTP":
-        setToast("Select a position to set SL/TP");
+        emit("open-bottom-tab", "Positions");
+        emit("open-position-action", "sltp");
         router.push("/positions");
         break;
       case "oneClick":
@@ -166,23 +246,58 @@ export function CommandMenu() {
         setToast(oneClickTrading ? "One-click trading disabled" : "One-click trading enabled");
         break;
       case "tradeCalc":
+        emit("open-trade-calculator");
         setToast("Trade calculator opened");
         break;
       case "switchAccount":
-        setToast("Switch account — select from dropdown");
+        emit("focus-account-switcher");
+        router.push("/accounts");
+        setToast("Switched to accounts panel");
         break;
       case "alertManager":
+        emit("open-alert-manager");
+        emit("open-bottom-tab", "Notices");
         setToast("Alert manager opened");
+        break;
+      case "layoutPresets":
+        emit("open-layout-presets");
+        router.push("/settings/preferences");
+        break;
+      case "windowSingle":
+        emit("window-layout", "single");
+        setToast("Window mode: single");
+        break;
+      case "windowTile":
+        emit("window-layout", "tile");
+        setToast("Window mode: tile");
+        break;
+      case "windowCascade":
+        emit("window-layout", "cascade");
+        setToast("Window mode: cascade");
+        break;
+      case "windowMax":
+        emit("window-maximize-active");
+        setToast("Active chart maximized");
+        break;
+      case "windowRestore":
+        emit("window-restore-all");
+        setToast("Windows restored");
         break;
       case "diagnostics":
         setToast("Platform diagnostics running…");
-        setTimeout(() => setToast("All systems nominal"), 1200);
+        fetch("/api/health")
+          .then((r) => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+          .then((data: { ok?: boolean; ts?: string }) => {
+            setToast(data.ok ? "Diagnostics: API reachable" : "Diagnostics: API unhealthy");
+          })
+          .catch(() => setToast("Diagnostics failed — API unreachable"));
         break;
       case "openGuide":
-        setToast("Opening platform guide…");
+        router.push("/support/help");
         break;
       case "aboutTerminal":
-        setToast("AeroNex Client Terminal v1.0 — Powered by InfraOS");
+        router.push("/settings");
+        setToast("AeroNex Client Terminal v1.0");
         break;
       default:
         if (item.action !== "noop") setToast(item.label);
@@ -190,28 +305,129 @@ export function CommandMenu() {
     }
   }
 
+  const focusMenuByOffset = React.useCallback((fromName: string, offset: number) => {
+    const current = menuNames.indexOf(fromName);
+    if (current < 0) return;
+    const next = (current + offset + menuNames.length) % menuNames.length;
+    const nextName = menuNames[next];
+    setOpen(nextName);
+    menuButtonRefs.current[next]?.focus();
+  }, [menuNames]);
+
+  const onMenuButtonKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, name: string) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      focusMenuByOffset(name, 1);
+      return;
+    }
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      focusMenuByOffset(name, -1);
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setOpen(name);
+      setActiveIndex(0);
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(null);
+    }
+  };
+
+  const onMenuItemKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, menuName: string, idx: number) => {
+    const items = MENUS[menuName];
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((idx + 1) % items.length);
+      return;
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((idx - 1 + items.length) % items.length);
+      return;
+    }
+    if (e.key === "Home") {
+      e.preventDefault();
+      setActiveIndex(0);
+      return;
+    }
+    if (e.key === "End") {
+      e.preventDefault();
+      setActiveIndex(items.length - 1);
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      focusMenuByOffset(menuName, 1);
+      return;
+    }
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      focusMenuByOffset(menuName, -1);
+      return;
+    }
+    if (e.key === "Escape" || e.key === "Tab") {
+      setOpen(null);
+    }
+  };
+
   return (
     <>
-      <nav ref={ref} className="flex items-center border-b border-line bg-ink-800 px-1 text-xs">
-        {Object.keys(MENUS).map((name) => (
+      <nav ref={ref} role="menubar" aria-label="Main terminal menu" className="relative z-[120] flex items-center overflow-x-auto border-b border-line bg-ink-800 px-1 text-sm">
+        {menuNames.map((name, menuIdx) => (
           <div key={name} className="relative">
             <button
-              onClick={() => setOpen(open === name ? null : name)}
-              onMouseEnter={() => open && setOpen(name)}
-              className={cn("px-2.5 py-2 hover:bg-ink-600", open === name && "bg-ink-600 text-fg")}
+              type="button"
+              ref={(el) => { menuButtonRefs.current[menuIdx] = el; }}
+              role="menuitem"
+              aria-haspopup="true"
+              aria-controls={`menu-${name.toLowerCase()}`}
+              onMouseDown={(e) => {
+                // Prevent focus/selection side-effects from suppressing click in dense layouts.
+                e.preventDefault();
+                setOpen((prev) => (prev === name ? null : name));
+              }}
+              onMouseEnter={() => {
+                if (open) {
+                  setOpen(name);
+                  setActiveIndex(0);
+                }
+              }}
+              onKeyDown={(e) => onMenuButtonKeyDown(e, name)}
+              className={cn(
+                "whitespace-nowrap px-3 py-2.5 outline-none hover:bg-ink-600 focus-visible:bg-ink-600 focus-visible:ring-1 focus-visible:ring-brand-500/40",
+                open === name && "bg-ink-600 text-fg"
+              )}
             >
               {name}
             </button>
             {open === name && (
-              <div className="absolute left-0 top-full z-50 min-w-[220px] rounded border border-line bg-ink-800 py-1 shadow-xl">
+              <div
+                id={`menu-${name.toLowerCase()}`}
+                role="menu"
+                aria-label={name}
+                className="absolute left-0 top-full z-50 min-w-[220px] rounded border border-line bg-ink-800 py-1 shadow-xl"
+              >
                 {MENUS[name].map((item, i) => (
                   <button
+                    type="button"
                     key={i}
+                    role="menuitem"
                     disabled={item.disabled}
                     onClick={() => exec(item)}
+                    onMouseEnter={() => setActiveIndex(i)}
+                    onFocus={() => setActiveIndex(i)}
+                    onKeyDown={(e) => onMenuItemKeyDown(e, name, i)}
+                    title={item.disabledReason}
                     className={cn(
-                      "flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs",
-                      item.disabled ? "text-fgdim/60 cursor-not-allowed" : "text-fg hover:bg-ink-600"
+                      "flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-sm outline-none",
+                      i === activeIndex && !item.disabled && "bg-ink-600",
+                      item.disabled
+                        ? "cursor-not-allowed text-fgdim/60"
+                        : "text-fg hover:bg-ink-600 focus-visible:bg-ink-600"
                     )}
                   >
                     <span>{item.label}</span>

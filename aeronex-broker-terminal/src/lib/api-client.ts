@@ -109,7 +109,7 @@ export async function apiLogin(email: string, password: string, realm?: string, 
     throw new ApiError(
       res.status || 401,
       null,
-      "Login failed: invalid credentials or missing/invalid 2FA code",
+      "Login failed: invalid credentials",
     );
   }
   return true;

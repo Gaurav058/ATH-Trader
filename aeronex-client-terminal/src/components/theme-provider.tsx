@@ -2,7 +2,15 @@
 import * as React from "react";
 
 type Theme = "dark" | "light";
-const ThemeCtx = React.createContext<{ theme: Theme; toggle: () => void }>({ theme: "dark", toggle: () => {} });
+const ThemeCtx = React.createContext<{
+  theme: Theme;
+  toggle: () => void;
+  setTheme: (theme: Theme) => void;
+}>({
+  theme: "dark",
+  toggle: () => {},
+  setTheme: () => {},
+});
 
 export function useTheme() { return React.useContext(ThemeCtx); }
 
@@ -28,5 +36,5 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const toggle = React.useCallback(() => setTheme((t) => (t === "dark" ? "light" : "dark")), []);
 
-  return <ThemeCtx.Provider value={{ theme, toggle }}>{children}</ThemeCtx.Provider>;
+  return <ThemeCtx.Provider value={{ theme, toggle, setTheme }}>{children}</ThemeCtx.Provider>;
 }

@@ -6,9 +6,11 @@ type Props = {
   candles: Candle[];
   markers?: { price: number; kind: "SL" | "TP" | "ENTRY" | "ALERT"; label?: string }[];
   height?: number;
+  mode?: "candles" | "line" | "bar";
+  showSma?: boolean;
 };
 
-export function CandlestickChart({ candles, markers = [], height = 420 }: Props) {
+export function CandlestickChart({ candles, markers = [], height = 420, mode = "candles", showSma = false }: Props) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [w, setW] = React.useState(900);
   React.useEffect(() => {
@@ -34,6 +36,26 @@ export function CandlestickChart({ candles, markers = [], height = 420 }: Props)
 
   // Y-axis grid lines (5 ticks)
   const ticks = Array.from({ length: 5 }, (_, i) => min + (range * i) / 4);
+  const linePath = candles
+    .map((c, i) => {
+      const x = padL + i * step + step / 2;
+      const y = yOf(c.c);
+      return `${i === 0 ? "M" : "L"}${x} ${y}`;
+    })
+    .join(" ");
+
+  const smaPeriod = 20;
+  const smaPath = candles
+    .map((_, i) => {
+      if (i < smaPeriod - 1) return null;
+      const window = candles.slice(i - smaPeriod + 1, i + 1);
+      const avg = window.reduce((sum, b) => sum + b.c, 0) / smaPeriod;
+      const x = padL + i * step + step / 2;
+      const y = yOf(avg);
+      return `${i === smaPeriod - 1 ? "M" : "L"}${x} ${y}`;
+    })
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div ref={ref} className="relative w-full">
@@ -59,29 +81,54 @@ export function CandlestickChart({ candles, markers = [], height = 420 }: Props)
           );
         })}
 
-        {/* candles */}
-        {candles.map((c, i) => {
-          const x = padL + i * step + (step - cw) / 2;
-          const openY = yOf(c.o);
-          const closeY = yOf(c.c);
-          const highY = yOf(c.h);
-          const lowY = yOf(c.l);
-          const up = c.c >= c.o;
-          const color = up ? "#19c37d" : "#ef4457";
-          return (
-            <g key={i}>
-              <line x1={x + cw / 2} x2={x + cw / 2} y1={highY} y2={lowY} stroke={color} strokeWidth={1} />
-              <rect
-                x={x}
-                y={Math.min(openY, closeY)}
-                width={cw}
-                height={Math.max(1, Math.abs(closeY - openY))}
-                fill={color}
-                opacity={up ? 0.9 : 0.85}
-              />
-            </g>
-          );
-        })}
+        {/* candles / line */}
+        {mode === "candles" ? (
+          candles.map((c, i) => {
+            const x = padL + i * step + (step - cw) / 2;
+            const openY = yOf(c.o);
+            const closeY = yOf(c.c);
+            const highY = yOf(c.h);
+            const lowY = yOf(c.l);
+            const up = c.c >= c.o;
+            const color = up ? "#19c37d" : "#ef4457";
+            return (
+              <g key={i}>
+                <line x1={x + cw / 2} x2={x + cw / 2} y1={highY} y2={lowY} stroke={color} strokeWidth={1} />
+                <rect
+                  x={x}
+                  y={Math.min(openY, closeY)}
+                  width={cw}
+                  height={Math.max(1, Math.abs(closeY - openY))}
+                  fill={color}
+                  opacity={up ? 0.9 : 0.85}
+                />
+              </g>
+            );
+          })
+        ) : mode === "line" ? (
+          <path d={linePath} fill="none" stroke="#5aa2ff" strokeWidth={1.5} />
+        ) : (
+          candles.map((c, i) => {
+            const x = padL + i * step + step / 2;
+            const openY = yOf(c.o);
+            const closeY = yOf(c.c);
+            const highY = yOf(c.h);
+            const lowY = yOf(c.l);
+            const up = c.c >= c.o;
+            const color = up ? "#19c37d" : "#ef4457";
+            return (
+              <g key={i}>
+                <line x1={x} x2={x} y1={highY} y2={lowY} stroke={color} strokeWidth={1} />
+                <line x1={x - Math.max(2, cw * 0.5)} x2={x} y1={openY} y2={openY} stroke={color} strokeWidth={1} />
+                <line x1={x} x2={x + Math.max(2, cw * 0.5)} y1={closeY} y2={closeY} stroke={color} strokeWidth={1} />
+              </g>
+            );
+          })
+        )}
+
+        {showSma && smaPath && (
+          <path d={smaPath} fill="none" stroke="#f5a524" strokeWidth={1.2} strokeDasharray="3 2" />
+        )}
 
         {/* markers (SL/TP/Entry) */}
         {markers.map((m, i) => {

@@ -20,9 +20,9 @@ const config: Config = {
         fg: "#d7e1f2",
         fgdim: "#95a3bd",
         brand: {
-          400: "#3ea7ff",
-          500: "#1e8eff",
-          600: "#1475db",
+          400: "#f05050",
+          500: "#e02020",
+          600: "#b81a1a",
         },
         good: "#19c37d",
         warn: "#f5a524",

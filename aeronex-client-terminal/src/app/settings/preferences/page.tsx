@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/components/shell/shell-context";
 import { apiGet, apiPatch, ApiError } from "@/lib/api-client";
+import { useTheme } from "@/components/theme-provider";
 
 type Prefs = {
   density: "compact" | "comfortable";
@@ -35,6 +36,7 @@ type UserProfile = {
 
 export default function Page() {
   const { positionMode, setPositionMode, oneClickTrading, setOneClickTrading } = useShell();
+  const { theme, setTheme } = useTheme();
   const [prefs, setPrefs] = React.useState<Prefs>(DEFAULTS);
   const [saved, setSaved] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
@@ -45,7 +47,11 @@ export default function Page() {
     apiGet<UserProfile>("/api/me")
       .then((profile) => {
         if (profile.preferences) {
-          setPrefs({ ...DEFAULTS, ...profile.preferences });
+          const next = { ...DEFAULTS, ...profile.preferences };
+          setPrefs(next);
+          setTheme(next.theme);
+        } else {
+          setPrefs((p) => ({ ...p, theme }));
         }
         setLoading(false);
       })
@@ -56,13 +62,19 @@ export default function Page() {
             typeof window !== "undefined"
               ? window.localStorage.getItem(STORAGE_KEY)
               : null;
-          if (raw) setPrefs({ ...DEFAULTS, ...(JSON.parse(raw) as Partial<Prefs>) });
+          if (raw) {
+            const next = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Prefs>) };
+            setPrefs(next);
+            setTheme(next.theme);
+          } else {
+            setPrefs((p) => ({ ...p, theme }));
+          }
         } catch {
           /* ignore */
         }
         setLoading(false);
       });
-  }, []);
+  }, [setTheme, theme]);
 
   const save = async () => {
     // Save to localStorage as cache
@@ -85,7 +97,10 @@ export default function Page() {
     }
   };
 
-  const toggle = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v }));
+  const toggle = <K extends keyof Prefs>(k: K, v: Prefs[K]) => {
+    setPrefs((p) => ({ ...p, [k]: v }));
+    if (k === "theme") setTheme(v as Prefs["theme"]);
+  };
 
   return (
     <div className="space-y-3 p-4">

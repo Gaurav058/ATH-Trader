@@ -57,6 +57,18 @@ export async function POST(req: Request) {
   if (!acct || acct.tenantId !== ctx.tenantId) return json400("Account not in tenant scope");
   if (acct.status !== "ACTIVE") return json400("Account not active");
 
+  if (ctx.realm === "CLIENT") {
+    const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true } });
+    if (!user?.email) return json400("Unable to resolve client identity");
+    const ownerClient = await prisma.client.findUnique({
+      where: { id: acct.clientId },
+      select: { email: true },
+    });
+    if (!ownerClient || ownerClient.email.toLowerCase() !== user.email.toLowerCase()) {
+      return json400("Account does not belong to the authenticated client");
+    }
+  }
+
   // Snap openPrice from the Quote book when the client didn't send one.
   let openPrice = parsed.data.openPrice;
   if (openPrice == null) {

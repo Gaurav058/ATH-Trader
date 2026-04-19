@@ -114,7 +114,13 @@ export default function KycPage() {
           <CardBody className="space-y-3 text-xs">
             <div>
               <label className="mb-1 block text-fgdim">Target tier</label>
-              <select value={tier} onChange={(e) => setTier(e.target.value as "BASIC" | "FULL")} className="rounded border border-line bg-ink-900 p-1">
+              <select
+                title="Select KYC target tier"
+                aria-label="Select KYC target tier"
+                value={tier}
+                onChange={(e) => setTier(e.target.value as "BASIC" | "FULL")}
+                className="rounded border border-line bg-ink-900 p-1"
+              >
                 <option value="BASIC">BASIC — deposits & light trading</option>
                 <option value="FULL">FULL — full product access & higher limits</option>
               </select>
@@ -127,7 +133,13 @@ export default function KycPage() {
               </div>
               {docs.map((d, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <select value={d.kind} onChange={(e) => updateDoc(i, { kind: e.target.value })} className="rounded border border-line bg-ink-900 p-1">
+                  <select
+                    title="Select document type"
+                    aria-label="Select document type"
+                    value={d.kind}
+                    onChange={(e) => updateDoc(i, { kind: e.target.value })}
+                    className="rounded border border-line bg-ink-900 p-1"
+                  >
                     {DOC_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
                   </select>
                   <label className="flex-1 cursor-pointer rounded border border-dashed border-line bg-ink-900 p-1.5 text-center text-fgdim hover:border-brand-400 hover:text-fg transition-colors">

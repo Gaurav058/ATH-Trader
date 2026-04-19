@@ -7,6 +7,9 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+// Fixed TOTP secret for all seed accounts — use in Google Authenticator / Authy / 1Password
+const SEED_TOTP_SECRET = "JBSWY3DPEHPK3PXP";
+
 async function main() {
   const pw = await bcrypt.hash("aeronex123", 10);
 
@@ -100,8 +103,17 @@ async function main() {
   const mkUser = (email: string, name: string, realm: Realm, role: Role, tenantId: string | null) =>
     prisma.user.upsert({
       where: { email },
-      update: {},
-      create: { email, name, passwordHash: pw, realm, role, tenantId },
+      update: {
+        twoFactorEnabled: true,
+        twoFactorSecret: SEED_TOTP_SECRET,
+        twoFactorEnrolledAt: new Date(),
+      },
+      create: {
+        email, name, passwordHash: pw, realm, role, tenantId,
+        twoFactorEnabled: true,
+        twoFactorSecret: SEED_TOTP_SECRET,
+        twoFactorEnrolledAt: new Date(),
+      },
     });
 
   await mkUser("admin@aeronex.io",       "N. Osei",   "INFRAOS", "PROVIDER_ADMIN", null);
@@ -470,10 +482,12 @@ async function main() {
   }
 
   console.log("✓ Seeded AeroNex ecosystem");
-  console.log("  Login with:");
-  console.log("    admin@aeronex.io / aeronex123     (InfraOS · PROVIDER_ADMIN)");
-  console.log("    admin@halcyonfx.com / aeronex123  (Broker · BROKER_ADMIN · BRK-1001)");
-  console.log("    trader@example.com / aeronex123   (Client · TRADER · BRK-1001)");
+  console.log("  Login with (password: aeronex123 | 2FA enabled):");
+  console.log("    admin@aeronex.io       (InfraOS · PROVIDER_ADMIN)");
+  console.log("    admin@halcyonfx.com    (Broker · BROKER_ADMIN · BRK-1001)");
+  console.log("    trader@example.com     (Client · TRADER · BRK-1001)");
+  console.log("  TOTP Secret (all accounts): " + SEED_TOTP_SECRET);
+  console.log("  Add to authenticator app manually or use otpauth://totp/AeroNex:seed?secret=" + SEED_TOTP_SECRET);
 }
 
 main()

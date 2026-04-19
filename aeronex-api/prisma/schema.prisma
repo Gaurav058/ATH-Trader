@@ -54,6 +54,7 @@ model User {
   twoFactorPending String?    // Base32 secret staged during enrolment, promoted on verify
   twoFactorEnrolledAt DateTime?
   agreementSigned Boolean @default(false)
+  termsAcceptedAt DateTime?               // when user accepted T&C during registration
   preferences     Json?   // client UI preferences (theme, layout, etc.)
   notificationPreferences Json? // notification channel preferences
   lastLoginAt   DateTime?

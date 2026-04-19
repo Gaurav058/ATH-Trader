@@ -72,7 +72,7 @@ export function AIHelpDrawer() {
           <span className="text-xs font-semibold">AI Help Assistant</span>
           <Badge tone="brand">Help · Neutral</Badge>
         </div>
-        <button onClick={() => setHelpOpen(false)} className="text-fgdim hover:text-fg">
+        <button title="Close AI Help" aria-label="Close AI Help" onClick={() => setHelpOpen(false)} className="text-fgdim hover:text-fg">
           <X className="h-3.5 w-3.5" />
         </button>
       </div>

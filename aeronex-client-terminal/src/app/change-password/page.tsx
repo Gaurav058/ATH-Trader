@@ -3,6 +3,7 @@
 import React from "react";
 import { apiPost } from "@/lib/api-client";
 import { useRouter } from "next/navigation";
+import { useSession } from "@/lib/session";
 
 /**
  * /change-password
@@ -13,6 +14,7 @@ import { useRouter } from "next/navigation";
  */
 export default function ChangePasswordPage() {
   const router = useRouter();
+  const { refresh } = useSession();
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
@@ -40,9 +42,10 @@ export default function ChangePasswordPage() {
     setLoading(true);
     try {
       await apiPost("/api/me/change-password", { currentPassword, newPassword });
+      await refresh();
       setSuccess(true);
       // Redirect to dashboard after a brief success message
-      setTimeout(() => router.push("/"), 1500);
+      setTimeout(() => router.replace("/"), 1200);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message ?? "Failed to change password.";
       setError(msg);
@@ -66,11 +69,13 @@ export default function ChangePasswordPage() {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-fgdim">
+              <label htmlFor="current-password" className="mb-1 block text-xs font-medium text-fgdim">
                 Current / Temporary Password
               </label>
               <input
+                id="current-password"
                 type="password"
+                title="Current or temporary password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
@@ -80,11 +85,13 @@ export default function ChangePasswordPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-fgdim">
+              <label htmlFor="new-password" className="mb-1 block text-xs font-medium text-fgdim">
                 New Password
               </label>
               <input
+                id="new-password"
                 type="password"
+                title="New password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
@@ -94,11 +101,13 @@ export default function ChangePasswordPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-fgdim">
+              <label htmlFor="confirm-password" className="mb-1 block text-xs font-medium text-fgdim">
                 Confirm New Password
               </label>
               <input
+                id="confirm-password"
                 type="password"
+                title="Confirm new password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required

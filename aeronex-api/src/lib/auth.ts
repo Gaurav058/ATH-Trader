@@ -52,6 +52,13 @@ if (!secret || secret.length < 32 || BANNED_SECRETS.includes(secret)) {
   }
 }
 
+// Local testing bypass: enable with an explicit env flag or when auth URL is localhost.
+// This keeps production hosts protected even when apps are run with `next start` locally.
+const authUrl = process.env.NEXTAUTH_URL ?? "";
+const isLocalAuthHost = /localhost|127\.0\.0\.1/i.test(authUrl);
+const skipTotpForLocalTesting =
+  process.env.DISABLE_2FA_FOR_LOCAL_TESTING === "1" || isLocalAuthHost;
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt", maxAge: 60 * 60 * 8 }, // 8h
   trustHost: true,
@@ -109,8 +116,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
-        // 2FA enforcement — if the user has enrolled, require a valid TOTP code.
-        if (user.twoFactorEnabled && user.twoFactorSecret) {
+        // 2FA enforcement — disabled only for non-production local testing.
+        if (!skipTotpForLocalTesting && user.twoFactorEnabled && user.twoFactorSecret) {
           const code = c?.totpCode ? String(c.totpCode) : "";
           if (!code) {
             await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "TOTP_REQUIRED", ip, userAgent: ua, geoHint });

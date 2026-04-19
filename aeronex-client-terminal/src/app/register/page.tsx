@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiPost } from "@/lib/api-client";
-import { Eye, EyeOff, CheckCircle2, Loader2, ArrowRight, Shield } from "lucide-react";
+import { Eye, EyeOff, CheckCircle2, Loader2, ArrowRight } from "lucide-react";
 
 type RegResponse = { message: string; clientId: string; clientCode: string };
 
@@ -14,6 +14,15 @@ const COUNTRIES = [
   "Malaysia", "Indonesia", "Thailand", "Philippines", "Pakistan",
   "Saudi Arabia", "Qatar", "Kuwait", "Bahrain", "Oman",
   "Egypt", "Kenya", "Ghana", "Brazil", "Japan",
+];
+
+const MARKET_TAPE = [
+  "EURUSD 1.08241 +0.12%",
+  "XAUUSD 2388.22 +0.37%",
+  "NAS100 18642.5 +0.55%",
+  "BTCUSD 68422.4 -0.18%",
+  "USOIL 83.44 +0.21%",
+  "GBPJPY 192.311 +0.09%",
 ];
 
 export default function RegisterPage() {
@@ -61,7 +70,7 @@ export default function RegisterPage() {
         country,
         phone: phone.trim() || undefined,
         password,
-        agreeTerms: true,
+        agreeTerms,
       });
       setRegResult(res);
       setStep(3);
@@ -73,16 +82,30 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900 p-4">
-      <div className="w-full max-w-md">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-ink-900 p-4 md:p-6">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(224,32,32,0.2),transparent_56%),radial-gradient(ellipse_at_bottom,rgba(148,163,184,0.15),transparent_62%)]" />
+      <div className="pointer-events-none absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] [background-size:52px_52px]" />
+      <div className="relative z-10 mx-auto w-full max-w-2xl">
 
         {/* Logo & header */}
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-brand-400 to-brand-600">
-            <Shield className="h-5 w-5 text-white" />
-          </div>
+          <img
+            src="/aeronex-logo.svg?v=2"
+            alt="AeroNex Technologies"
+            className="mx-auto mb-2 h-24 w-auto drop-shadow-[0_0_20px_rgba(224,32,32,0.28)] md:h-28"
+          />
           <h1 className="text-lg font-semibold text-fg">Create Your Trading Account</h1>
           <p className="mt-1 text-xs text-fgdim">Start trading on 200+ instruments with AeroNex</p>
+        </div>
+
+        <div className="mb-4 overflow-hidden rounded border border-line/80 bg-ink-900/70">
+          <div className="market-tape-track whitespace-nowrap py-1 text-2xs font-mono text-fgdim">
+            {[...MARKET_TAPE, ...MARKET_TAPE].map((item, idx) => (
+              <span key={`${item}-${idx}`} className="mx-2 inline-block">
+                <span className="text-brand-400">•</span> {item}
+              </span>
+            ))}
+          </div>
         </div>
 
         {/* Step indicator */}
@@ -104,7 +127,7 @@ export default function RegisterPage() {
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="rounded-lg border border-ink-600 bg-ink-800 p-6">
+          <div className="rounded-xl border border-line/90 bg-ink-800/85 p-7 shadow-[0_0_48px_rgba(224,32,32,0.14)] backdrop-blur-sm">
 
             {/* ─── STEP 1: Personal Info ─── */}
             {step === 1 && (

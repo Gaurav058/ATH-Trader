@@ -4,24 +4,43 @@ import { X, Info, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
-import { symbols } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import { apiPost, apiGet, ApiError } from "@/lib/api-client";
 import type { Account as ApiAccount } from "@/lib/api-types";
 
 type TicketState = "idle" | "submitting" | "success" | "error";
+type QuoteRow = { symbol: string; bid: number; ask: number };
 
-export function TradeTicket({ symbol, onClose }: { symbol: string; onClose: () => void }) {
+export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; onClose: () => void; initialSide?: "BUY" | "SELL" }) {
   const { account } = useShell();
-  const s = symbols.find((x) => x.symbol === symbol)!;
-  const [side, setSide] = React.useState<"BUY" | "SELL">("BUY");
+  const [quote, setQuote] = React.useState<QuoteRow | null>(null);
+  const [side, setSide] = React.useState<"BUY" | "SELL">(initialSide ?? "BUY");
   const [type, setType] = React.useState<"MARKET" | "LIMIT" | "STOP">("MARKET");
   const [volume, setVolume] = React.useState("0.10");
-  const [price, setPrice] = React.useState(s.ask.toString());
+  const [price, setPrice] = React.useState("");
   const [sl, setSl] = React.useState("");
   const [tp, setTp] = React.useState("");
   const [state, setState] = React.useState<TicketState>("idle");
   const [errorMsg, setErrorMsg] = React.useState("");
+
+  // Fetch live quote for this symbol on mount and when symbol changes
+  React.useEffect(() => {
+    apiGet<QuoteRow[]>(`/api/quotes?symbols=${symbol}`)
+      .then((rows) => {
+        const q = rows.find((r) => r.symbol === symbol) ?? rows[0] ?? null;
+        setQuote(q);
+        if (q) setPrice(initialSide === "SELL" ? q.bid.toString() : q.ask.toString());
+      })
+      .catch(() => { /* offline — price stays blank */ });
+  }, [symbol, initialSide]);
+
+  React.useEffect(() => {
+    if (!quote) return;
+    if (initialSide) {
+      setSide(initialSide);
+      setPrice(initialSide === "BUY" ? quote.ask.toString() : quote.bid.toString());
+    }
+  }, [initialSide, quote]);
 
   // Resolve the real accountId — shell context holds the display ID (e.g. "100234"),
   // but we need the Prisma UUID. Fetch accounts once and match.
@@ -56,7 +75,9 @@ export function TradeTicket({ symbol, onClose }: { symbol: string; onClose: () =
       // For MARKET orders: send openPrice from current bid/ask so the API doesn't need to look it up
       // For LIMIT/STOP orders: send the user-entered price
       if (type === "MARKET") {
-        body.openPrice = side === "BUY" ? s.ask : s.bid;
+        const marketPrice = side === "BUY" ? (quote?.ask ?? parseFloat(price)) : (quote?.bid ?? parseFloat(price));
+        if (isNaN(marketPrice)) throw new Error("Unable to determine market price — quote unavailable");
+        body.openPrice = marketPrice;
       } else {
         const limitPrice = parseFloat(price);
         if (isNaN(limitPrice)) throw new Error("Invalid price for limit/stop order");
@@ -67,6 +88,9 @@ export function TradeTicket({ symbol, onClose }: { symbol: string; onClose: () =
       if (tp) body.tp = parseFloat(tp);
 
       await apiPost("/api/trades", body);
+
+      // Notify bottom-tabs to refetch trade data
+      window.dispatchEvent(new CustomEvent("trades-created"));
 
       setState("success");
       setTimeout(() => onClose(), 1500);
@@ -83,7 +107,7 @@ export function TradeTicket({ symbol, onClose }: { symbol: string; onClose: () =
           <span className="text-xs font-semibold">New Order</span>
           <Badge tone="brand">{symbol}</Badge>
         </div>
-        <button onClick={onClose} className="text-fgdim hover:text-fg"><X className="h-3.5 w-3.5" /></button>
+        <button title="Close ticket" aria-label="Close ticket" onClick={onClose} className="text-fgdim hover:text-fg"><X className="h-3.5 w-3.5" /></button>
       </div>
       <div className="space-y-3 p-3 text-xs">
         {state === "success" ? (
@@ -96,24 +120,24 @@ export function TradeTicket({ symbol, onClose }: { symbol: string; onClose: () =
           <>
             <div className="grid grid-cols-2 gap-2">
               <button
-                onClick={() => { setSide("SELL"); setPrice(s.bid.toString()); }}
+                onClick={() => { setSide("SELL"); if (quote) setPrice(quote.bid.toString()); }}
                 className={cn(
                   "rounded border px-3 py-2 text-left",
                   side === "SELL" ? "border-bad bg-bad/10 text-bad" : "border-line bg-ink-700"
                 )}
               >
                 <div className="text-2xs uppercase tracking-wider text-fgdim">Sell · Bid</div>
-                <div className="mono-tab text-lg font-semibold">{s.bid}</div>
+                <div className="mono-tab text-lg font-semibold">{quote?.bid ?? "—"}</div>
               </button>
               <button
-                onClick={() => { setSide("BUY"); setPrice(s.ask.toString()); }}
+                onClick={() => { setSide("BUY"); if (quote) setPrice(quote.ask.toString()); }}
                 className={cn(
                   "rounded border px-3 py-2 text-left",
                   side === "BUY" ? "border-good bg-good/10 text-good" : "border-line bg-ink-700"
                 )}
               >
                 <div className="text-2xs uppercase tracking-wider text-fgdim">Buy · Ask</div>
-                <div className="mono-tab text-lg font-semibold">{s.ask}</div>
+                <div className="mono-tab text-lg font-semibold">{quote?.ask ?? "—"}</div>
               </button>
             </div>
 

@@ -68,31 +68,31 @@ export function UtilityHeader() {
   };
 
   return (
-    <header className="flex items-center gap-3 border-b border-line bg-ink-900 py-2.5 px-4 text-xs">
+    <header className="flex min-h-[56px] items-center gap-3 border-b border-line bg-gradient-to-r from-ink-900 via-ink-800 to-ink-900 px-4 py-2 text-sm shadow-panel">
       <div className="flex items-center gap-3">
         {branding.logoUrl ? (
           <img
             src={branding.logoUrl}
             alt={branding.name}
-            className="h-5 w-5 rounded-sm object-contain"
+            className="h-6 w-6 rounded-sm object-contain"
           />
         ) : (
-          <div className="h-4 w-4 rounded-sm bg-gradient-to-br from-brand-400 to-brand-600" />
+          <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_18px_rgba(224,32,32,0.35)]" />
         )}
-        <span className="font-semibold tracking-wide">{branding.name}</span>
-        <span className="text-fgdim">·</span>
-        <span className="text-fgdim">{branding.subtitle}</span>
+        <span className="text-base font-semibold tracking-[0.04em] text-fg">{branding.name}</span>
+        <span className="hidden text-fgdim md:inline">·</span>
+        <span className="hidden rounded border border-line/70 bg-ink-700/70 px-1.5 py-0.5 text-xs text-fgdim md:inline">{branding.subtitle}</span>
       </div>
 
       <Badge tone={env === "LIVE" ? "bad" : env === "DEMO" ? "info" : "warn"}>{env}</Badge>
       <span className="text-fgdim">Tenant:</span>
       <span className="font-mono text-fg">aeronex-prime-01</span>
 
-      <div className="mx-3 flex h-6 flex-1 items-center gap-2 rounded border border-line bg-ink-700 px-2">
+      <div className="mx-2 flex h-8 flex-1 items-center gap-2 rounded border border-line bg-ink-700 px-2">
         <Search className="h-3.5 w-3.5 text-fgdim" />
         <input
           placeholder="Command or search — accounts, trades, clients, actions…"
-          className="flex-1 bg-transparent text-xs text-fg placeholder:text-fgdim/70 focus:outline-none"
+          className="flex-1 bg-transparent text-sm text-fg placeholder:text-fgdim/70 focus:outline-none"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           onKeyDown={handleSearchKeyDown}
