@@ -16,7 +16,7 @@ export function CardHeader({ title, subtitle, right }: { title: React.ReactNode;
   return (
     <div className="flex items-center justify-between border-b border-line/70 px-4 py-2.5">
       <div>
-        <div className="text-xs font-semibold tracking-wide text-fg">{title}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-widest text-muted">{title}</div>
         {subtitle && <div className="mt-0.5 text-2xs text-fgdim/80">{subtitle}</div>}
       </div>
       {right}

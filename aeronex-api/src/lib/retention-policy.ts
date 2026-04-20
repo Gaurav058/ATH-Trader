@@ -36,7 +36,8 @@ export type RetainableEntity = keyof typeof RETENTION_PERIODS;
  * @param createdAt - When the record was created
  * @returns { retained: true, expiresAt } if within retention, { retained: false } if expired
  */
-export function isRetained(
+/** @internal — Not currently imported anywhere; kept for future retention checks. */
+function isRetained(
   entity: RetainableEntity,
   createdAt: Date
 ): { retained: boolean; expiresAt: Date; remainingDays: number } {

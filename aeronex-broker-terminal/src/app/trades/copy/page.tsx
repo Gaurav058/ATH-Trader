@@ -24,7 +24,8 @@ export default function Page() {
   const { data: activeCopyTrades } = useApi<(ApiTrade & { account?: { client?: { name: string } | null } | null })[]>("/api/trades?status=OPEN");
 
   // Determine if copy trading is enabled
-  const copyTradingEnabled = featuresData?.COPY_TRADING ?? state === "ENABLED";
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _copyTradingEnabled = featuresData?.COPY_TRADING ?? state === "ENABLED";
 
   // Filter for active copy positions (master trades)
   const masterPositions = (activeCopyTrades ?? []).filter(t => t.id?.startsWith("M-"));

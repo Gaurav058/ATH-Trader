@@ -5,7 +5,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiGet, apiPost, ApiError, getCsrfToken } from "@/lib/api-client";
 import { ShieldCheck, CreditCard, Banknote, Landmark, Bitcoin } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -62,7 +62,7 @@ export default function Page() {
           const uploadRes = await fetch("/api/uploads", {
             method: "POST",
             credentials: "include",
-            headers: { "x-csrf-token": "1" },
+            headers: { "x-csrf-token": getCsrfToken() || "" },
             body: formData,
           });
           if (!uploadRes.ok) {

@@ -46,10 +46,17 @@ const DEALER_QUEUES = [
   { q: "L4 Escalation", sla: "< 5m",covers: "All orders flagged by anomaly engine" },
 ];
 
-type PolicyResponse = { rules?: any[] };
+interface PolicyRule {
+  id: string;
+  name: string;
+  enabled: boolean;
+}
+
+type PolicyResponse = { rules?: PolicyRule[] };
 
 export default function Page() {
-  const { data: apiData } = useApi<PolicyResponse>("/api/risk/policy");
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { data: _apiData } = useApi<PolicyResponse>("/api/risk/policy");
 
   /* ── Interactive toggle state ── */
   const [templates, setTemplates] = React.useState<PolicyTemplate[]>(DEFAULT_TEMPLATES);

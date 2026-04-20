@@ -45,6 +45,42 @@ export async function GET(req: Request) {
     if (m.marked) bucket.marked++; else bucket.unmarked++;
   }
 
+  // Fetch account-level balance/margin fields required by AccountStrip
+  let balance = 0;
+  let equity = 0;
+  let freeMargin = 0;
+  let marginLevel: number | null = null;
+  let marginUsed = 0;
+
+  if (accountId) {
+    const acct = await prisma.account.findUnique({
+      where: { id: accountId },
+      select: { balance: true, equity: true, freeMargin: true, marginLevel: true },
+    });
+    if (acct) {
+      balance = Number(acct.balance);
+      equity = Number(acct.equity);
+      freeMargin = Number(acct.freeMargin);
+      marginLevel = acct.marginLevel != null ? Number(acct.marginLevel) : null;
+      marginUsed = equity - freeMargin;
+    }
+  } else {
+    // Aggregate across all accessible accounts for the client scope
+    const accountIds = [...new Set(trades.map((t) => t.accountId))];
+    if (accountIds.length > 0) {
+      const accounts = await prisma.account.findMany({
+        where: { id: { in: accountIds } },
+        select: { balance: true, equity: true, freeMargin: true },
+      });
+      for (const a of accounts) {
+        balance += Number(a.balance);
+        equity += Number(a.equity);
+        freeMargin += Number(a.freeMargin);
+      }
+      marginUsed = equity - freeMargin;
+    }
+  }
+
   return json({
     trades: trades.map((t) => ({
       id: t.id,
@@ -55,5 +91,12 @@ export async function GET(req: Request) {
     })),
     totalPnl,
     byAccount,
+    // Account-level metrics for AccountStrip display
+    balance,
+    equity,
+    freeMargin,
+    marginLevel,
+    marginUsed,
+    positions: trades.length,
   });
 }

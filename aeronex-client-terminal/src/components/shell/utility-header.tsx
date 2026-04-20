@@ -4,6 +4,7 @@ import { useShell } from "./shell-context";
 import { useApi } from "@/lib/use-api";
 import { toAccount } from "@/lib/adapters";
 import { useSession } from "@/lib/session";
+import { apiGet } from "@/lib/api-client";
 import type { Account as ApiAccount } from "@/lib/api-types";
 import type { Account } from "@/types";
 import React from "react";
@@ -17,7 +18,7 @@ interface BrandingConfig {
 
 export function UtilityHeader() {
   const router = useRouter();
-  const { account, setAccount, setHelpOpen } = useShell();
+  const { account, setAccount } = useShell();
   const { user } = useSession();
   const { data: apiAccounts } = useApi<ApiAccount[]>("/api/accounts");
   const { data: notices } = useApi<{ id: string; readAt?: string | null }[]>("/api/notices");
@@ -39,7 +40,7 @@ export function UtilityHeader() {
 
   const getRoleLabel = (role: string | undefined): string => {
     if (!role) return "Client";
-    const roleMap: Record<string, string> = { CLIENT_TRADER: "Trader", CLIENT_ADMIN: "Admin", CLIENT_SUPPORT: "Support" };
+    const roleMap: Record<string, string> = { TRADER: "Trader", CLIENT_TRADER: "Trader", CLIENT_ADMIN: "Admin", CLIENT_SUPPORT: "Support" };
     return roleMap[role] || "Client";
   };
 
@@ -56,8 +57,7 @@ export function UtilityHeader() {
   const [branding, setBranding] = React.useState<BrandingConfig>({ name: "ATH", subtitle: "Client Terminal", logoUrl: "" });
 
   React.useEffect(() => {
-    fetch("/api/config/branding", { credentials: "include" })
-      .then(res => res.ok ? res.json() : null)
+    apiGet<BrandingConfig>("/api/config/branding")
       .then(data => {
         if (data && data.name) setBranding({ name: data.name, subtitle: data.subtitle || "Client Terminal", logoUrl: data.logoUrl || "" });
         else { try { const stored = localStorage.getItem("aeronex.branding"); if (stored) setBranding(JSON.parse(stored)); } catch {} }
@@ -77,11 +77,9 @@ export function UtilityHeader() {
   }, [router]);
 
   const navItems = [
-    { label: "Dashboard", path: "/dashboard" },
-    { label: "Analytics", path: "/analytics" },
+    { label: "Dashboard", path: "/accounts/performance" },
     { label: "WebTerminal", path: "/", active: true },
-    { label: "News", path: "/news" },
-    { label: "Funds", path: "/funds" },
+    { label: "Funds", path: "/funds/deposit" },
     { label: "Support", path: "/support" },
   ];
 
@@ -90,7 +88,7 @@ export function UtilityHeader() {
       className="flex items-stretch gap-0 overflow-hidden border-b"
       style={{
         paddingLeft: 14,
-        background: "var(--bg-1)",
+        background: "var(--bg-0)",
         borderColor: "var(--line)",
       }}
     >
@@ -106,8 +104,8 @@ export function UtilityHeader() {
         >
           A
         </div>
-        <span className="text-[13px] font-bold" style={{ color: "var(--fg-0)" }}>{branding.name}</span>
-        <span className="text-[11px] font-medium ml-0.5" style={{ color: "var(--fg-2)" }}>{branding.subtitle}</span>
+        <span className="text-[12.5px] font-bold tracking-[-0.01em]" style={{ color: "var(--fg-0)" }}>{branding.name}</span>
+        <span className="text-[10px] font-medium ml-0.5" style={{ color: "var(--fg-3)" }}>{branding.subtitle}</span>
       </div>
 
       {/* Nav Tabs */}
@@ -149,8 +147,8 @@ export function UtilityHeader() {
 
             {/* Equity display */}
             <div className="hidden md:flex flex-col items-end leading-none gap-0.5">
-              <span style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--fg-3)" }}>Equity</span>
-              <span className="font-mono text-[13px] font-semibold" style={{ color: "var(--fg-0)", fontVariantNumeric: "tabular-nums" }}>
+              <span style={{ fontSize: 9, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--fg-3)" }}>Equity</span>
+              <span className="font-mono text-[12.5px] font-semibold" style={{ color: "var(--fg-0)", fontVariantNumeric: "tabular-nums" }}>
                 ${a.equity.toLocaleString()}
               </span>
             </div>
@@ -195,8 +193,8 @@ export function UtilityHeader() {
           <div
             className="w-6 h-6 rounded-full grid place-items-center text-[10px] font-bold"
             style={{
-              background: "linear-gradient(135deg, #3a4250, #1a1f26)",
-              color: "var(--fg-0)",
+              background: "linear-gradient(135deg, #2a3040, #151a22)",
+              color: "var(--fg-1)",
             }}
           >
             {getInitials(user?.name, user?.email)}

@@ -375,7 +375,7 @@ export function CommandMenu() {
 
   return (
     <>
-      <nav ref={ref} role="menubar" aria-label="Main terminal menu" className="relative z-[120] flex h-full items-center overflow-x-auto px-2 text-[11px]" style={{ background: "var(--bg-1)", borderBottom: "1px solid var(--line)", color: "var(--fg-1)" }}>
+      <nav ref={ref} role="menubar" aria-label="Main terminal menu" className="relative z-[120] flex h-full items-center overflow-x-auto px-2 text-[10.5px]" style={{ background: "var(--bg-1)", borderBottom: "1px solid var(--line)", color: "var(--fg-2)" }}>
         {menuNames.map((name, menuIdx) => (
           <div key={name} className="relative">
             <button

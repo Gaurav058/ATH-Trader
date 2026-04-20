@@ -3,6 +3,16 @@ import * as React from "react";
 import type { Environment } from "@/types";
 import { ShellEnvContext } from "@/lib/shell-env";
 
+export type NavMode = "collapsed" | "compact" | "standard" | "wide";
+const NAV_STORAGE_KEY = "aeronex.infraos.navMode";
+const NAV_WIDTHS: Record<NavMode, number> = {
+  collapsed: 56,
+  compact: 160,
+  standard: 240,
+  wide: 320,
+};
+export { NAV_WIDTHS };
+
 type Role = "PROVIDER_ADMIN" | "SUPPORT" | "SECURITY" | "BILLING" | "READ_ONLY";
 
 type DrawerEntity =
@@ -29,9 +39,19 @@ type ShellState = {
   setCmdOpen: (v: boolean) => void;
   ribbonPinned: boolean;
   setRibbonPinned: (v: boolean) => void;
+  navMode: NavMode;
+  setNavMode: (m: NavMode) => void;
+  cycleNavMode: () => void;
 };
 
 const Ctx = React.createContext<ShellState | null>(null);
+
+function readNavMode(): NavMode {
+  if (typeof window === "undefined") return "standard";
+  const v = localStorage.getItem(NAV_STORAGE_KEY);
+  if (v === "collapsed" || v === "compact" || v === "standard" || v === "wide") return v;
+  return "standard";
+}
 
 export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [env, setEnv] = React.useState<Environment>("PROD");
@@ -41,10 +61,25 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [drawerEntity, setDrawerEntity] = React.useState<DrawerEntity>(null);
   const [cmdOpen, setCmdOpen] = React.useState(false);
   const [ribbonPinned, setRibbonPinned] = React.useState(false);
+  const [navMode, setNavModeState] = React.useState<NavMode>(readNavMode);
 
   const openEntity = React.useCallback((e: DrawerEntity) => {
     setDrawerEntity(e);
     setDrawerOpen(Boolean(e));
+  }, []);
+
+  const setNavMode = React.useCallback((m: NavMode) => {
+    setNavModeState(m);
+    localStorage.setItem(NAV_STORAGE_KEY, m);
+  }, []);
+
+  const cycleNavMode = React.useCallback(() => {
+    const order: NavMode[] = ["collapsed", "compact", "standard", "wide"];
+    setNavModeState((prev) => {
+      const next = order[(order.indexOf(prev) + 1) % order.length];
+      localStorage.setItem(NAV_STORAGE_KEY, next);
+      return next;
+    });
   }, []);
 
   return (
@@ -52,7 +87,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
       <Ctx.Provider value={{
         env, setEnv, role, setRole, pinnedTenant, setPinnedTenant,
         drawerOpen, setDrawerOpen, drawerEntity, openEntity, cmdOpen, setCmdOpen,
-        ribbonPinned, setRibbonPinned,
+        ribbonPinned, setRibbonPinned, navMode, setNavMode, cycleNavMode,
       }}>
         {children}
       </Ctx.Provider>

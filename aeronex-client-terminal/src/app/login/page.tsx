@@ -40,6 +40,7 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [clientId, setClientId] = useState("");
   const [password, setPassword] = useState("");
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [totpCode, setTotpCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,35 +72,35 @@ function LoginForm() {
       <div className="relative z-10 flex h-full items-center justify-center pb-24 md:pb-28">
         <form
           onSubmit={submit}
-          className="w-full max-w-lg space-y-4 rounded-xl border border-line/90 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(224,32,32,0.14)] backdrop-blur-sm"
+          className="w-full max-w-lg space-y-4 rounded-xl border border-line/80 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(224,32,32,0.10)] backdrop-blur-sm panel-glow"
         >
           {/* Brand header */}
           <div className="mb-2 flex flex-col items-center text-center">
             <img
               src="/aeronex-logo.svg?v=2"
               alt="AeroNex Technologies"
-              className="mb-2 h-20 w-auto drop-shadow-[0_0_20px_rgba(224,32,32,0.28)] md:h-24"
+              className="mb-2 h-20 w-auto drop-shadow-[0_0_16px_rgba(224,32,32,0.22)] md:h-24"
             />
-            <div className="text-xs uppercase tracking-widest text-fgdim">Sign in to</div>
+            <div className="text-[9px] font-medium uppercase tracking-[0.18em] text-muted">Sign in to</div>
             <div className="text-xl font-bold text-fg">{PORTAL_LABEL[EXPECTED_REALM]}</div>
-            <div className="mt-1 rounded border border-line/70 bg-ink-700/60 px-2 py-0.5 text-2xs text-fgdim">Realm · {EXPECTED_REALM}</div>
+            <div className="mt-1 rounded border border-line/60 bg-ink-700/50 px-2 py-0.5 text-2xs text-muted">Realm · {EXPECTED_REALM}</div>
           </div>
 
           {LOCAL_2FA_DISABLED && (
-            <div className="rounded border border-brand-500/30 bg-brand-500/10 px-3 py-2 text-xs text-fgdim">
+            <div className="rounded border border-brand-500/30 bg-brand-500/10 px-3 py-2 text-xs text-muted">
               2FA is disabled for local testing. Production builds will enforce it again.
             </div>
           )}
 
           {EXPECTED_REALM === "CLIENT" && (
-            <div className="flex overflow-hidden rounded border border-ink-500 text-xs">
+            <div className="flex overflow-hidden rounded border border-line text-xs">
               <button
                 type="button"
                 onClick={() => { setLoginMethod("email"); setError(null); }}
                 className={`flex-1 py-2 font-medium transition-colors ${
                   loginMethod === "email"
                     ? "bg-brand-600 text-white"
-                    : "bg-ink-900 text-fgdim hover:text-fg"
+                    : "bg-ink-900 text-muted hover:text-fg"
                 }`}
               >
                 Email Login
@@ -110,7 +111,7 @@ function LoginForm() {
                 className={`flex-1 py-2 font-medium transition-colors ${
                   loginMethod === "clientId"
                     ? "bg-brand-600 text-white"
-                    : "bg-ink-900 text-fgdim hover:text-fg"
+                    : "bg-ink-900 text-muted hover:text-fg"
                 }`}
               >
                 Client ID Login
@@ -119,7 +120,7 @@ function LoginForm() {
           )}
 
           {loginMethod === "email" ? (
-            <label className="block text-xs text-fgdim">
+            <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
               Email
               <input
                 type="email"
@@ -127,12 +128,12 @@ function LoginForm() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="your@email.com"
-                className="mt-1 block w-full rounded border border-ink-500 bg-ink-900 px-3 py-2 text-sm text-fg outline-none focus:border-brand-500 placeholder:text-ink-400"
+                className="mt-1 block w-full rounded border border-line bg-ink-900 px-3 py-2 text-sm text-fg outline-none input-premium placeholder:text-muted"
                 autoFocus
               />
             </label>
           ) : (
-            <label className="block text-xs text-fgdim">
+            <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
               Client ID
               <input
                 type="text"
@@ -140,21 +141,21 @@ function LoginForm() {
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value.toUpperCase())}
                 placeholder="CL-0001"
-                className="mt-1 block w-full rounded border border-ink-500 bg-ink-900 px-3 py-2 text-sm font-mono tracking-wider text-fg outline-none focus:border-brand-500 placeholder:text-ink-400"
+                className="mt-1 block w-full rounded border border-line bg-ink-900 px-3 py-2 text-sm font-mono tracking-wider text-fg outline-none input-premium placeholder:text-muted"
                 autoFocus
               />
-              <span className="mt-1 text-2xs text-ink-400">Your Client ID was provided during registration</span>
+              <span className="mt-1 text-2xs text-muted">Your Client ID was provided during registration</span>
             </label>
           )}
 
-          <label className="block text-xs text-fgdim">
+          <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
             Password
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 block w-full rounded border border-ink-500 bg-ink-900 px-3 py-2 text-sm text-fg outline-none focus:border-brand-500"
+              className="mt-1 block w-full rounded border border-line bg-ink-900 px-3 py-2 text-sm text-fg outline-none input-premium"
             />
           </label>
 
@@ -163,13 +164,13 @@ function LoginForm() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded bg-brand-600 px-3 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-50"
+            className="w-full rounded bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-500 disabled:opacity-50"
           >
             {busy ? "Signing in…" : "Sign in"}
           </button>
 
           {EXPECTED_REALM === "CLIENT" && (
-            <div className="border-t border-ink-600 pt-3 text-center text-xs text-fgdim">
+            <div className="border-t border-line pt-3 text-center text-xs text-muted">
               Don&apos;t have an account?{" "}
               <Link href="/register" className="font-medium text-brand-400 hover:underline">
                 Register now
@@ -178,7 +179,7 @@ function LoginForm() {
           )}
 
           {process.env.NEXT_PUBLIC_DEMO_MODE === "1" && (
-            <div className="border-t border-ink-600 pt-3 text-xs text-fgdim">
+            <div className="border-t border-line pt-3 text-xs text-muted">
               Demo mode active — see deployment docs for test credentials.
             </div>
           )}
@@ -186,7 +187,7 @@ function LoginForm() {
       </div>
 
       <div className="auth-footer-tape rounded-xl">
-        <div className="market-tape-track whitespace-nowrap py-3 text-sm font-mono text-fgdim md:py-4 md:text-base">
+        <div className="market-tape-track whitespace-nowrap py-3 text-sm font-mono text-muted md:py-4 md:text-base">
           {[...MARKET_TAPE, ...MARKET_TAPE, ...MARKET_TAPE].map((item, idx) => (
             <span key={`${item}-${idx}`} className="mx-4 inline-block md:mx-6">
               <span className="mr-2 text-brand-400">●</span>{item}

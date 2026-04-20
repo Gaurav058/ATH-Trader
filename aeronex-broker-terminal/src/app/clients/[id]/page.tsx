@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
-import { Input } from "@/components/ui/input";
 import { Plus, Copy, Eye, EyeOff, Key } from "lucide-react";
 
 type Account = {

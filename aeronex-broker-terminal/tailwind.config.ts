@@ -6,19 +6,21 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // AeroNex institutional palette — dark operator shell
+        // AeroNex institutional palette — premium dark operator shell
         ink: {
-          900: "#0a0e14",
-          800: "#0f1620",
-          700: "#141c28",
-          600: "#1b2433",
-          500: "#26324a",
-          400: "#3a4a67",
+          900: "#080a0e",
+          800: "#0d1017",
+          700: "#131820",
+          600: "#1a2029",
+          500: "#222a34",
+          400: "#2e3744",
         },
-        line: "#1f2a3d",
-        muted: "#6b7d99",
-        fg: "#d7e1f2",
-        fgdim: "#95a3bd",
+        line: "#1a1f2e",
+        "line-2": "#242d3c",
+        muted: "#434b56",
+        fg: "#e4e7eb",
+        fgdim: "#6b7380",
+        "fg-1": "#adb5bf",
         brand: {
           400: "#f05050",
           500: "#e02020",
@@ -38,7 +40,8 @@ const config: Config = {
       },
       boxShadow: {
         panel:
-          "0 1px 0 0 rgba(255,255,255,0.03) inset, 0 1px 2px rgba(0,0,0,0.6)",
+          "0 1px 0 0 rgba(255,255,255,0.025) inset, 0 1px 2px rgba(0,0,0,0.6)",
+        drop: "0 2px 8px rgba(0,0,0,0.4)",
       },
       borderRadius: {
         panel: "8px",

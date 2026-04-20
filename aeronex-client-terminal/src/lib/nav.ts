@@ -2,7 +2,7 @@ import type { ComponentType } from "react";
 import {
   CandlestickChart, Eye, ListOrdered, ClipboardList, FileClock, Copy, PieChart,
   CreditCard, Gauge, Sliders, ShieldAlert,
-  ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, Receipt,
+  ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, Receipt, BarChart3,
   LifeBuoy, Ticket as TicketIcon, MessageSquare,
   UserCircle2, Lock, Settings2, BadgeCheck, Bell, KeyRound,
 } from "lucide-react";
@@ -39,7 +39,7 @@ export const NAV: NavGroup[] = [
       { label: "Withdraw",            href: "/funds/withdraw", icon: ArrowUpFromLine },
       { label: "Internal Transfer",   href: "/funds/transfer", icon: ArrowLeftRight },
       { label: "Transaction History", href: "/funds/history",  icon: Receipt },
-      { label: "Reports",             href: "/funds/reports",  icon: Receipt },
+      { label: "Reports",             href: "/funds/reports",  icon: BarChart3 },
     ],
   },
   {

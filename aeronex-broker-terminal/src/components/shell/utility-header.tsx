@@ -51,11 +51,11 @@ export function UtilityHeader() {
     try {
       const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
       if (response.ok) {
-        const results = await response.json();
-        console.log("Search results:", results);
+        await response.json();
+        // results available for future search UI
       }
-    } catch (e) {
-      console.error("Search failed:", e);
+    } catch {
+      // Search failed — silently degrade
     } finally {
       setIsSearching(false);
     }
@@ -68,7 +68,7 @@ export function UtilityHeader() {
   };
 
   return (
-    <header className="flex min-h-[56px] items-center gap-3 border-b border-line bg-gradient-to-r from-ink-900 via-ink-800 to-ink-900 px-4 py-2 text-sm shadow-panel">
+    <header className="flex min-h-[56px] items-center gap-3 border-b border-line bg-ink-900 px-4 py-2 text-sm shadow-panel">
       <div className="flex items-center gap-3">
         {branding.logoUrl ? (
           <img
@@ -77,11 +77,11 @@ export function UtilityHeader() {
             className="h-6 w-6 rounded-sm object-contain"
           />
         ) : (
-          <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_18px_rgba(224,32,32,0.35)]" />
+          <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_14px_rgba(224,32,32,0.3)]" />
         )}
-        <span className="text-base font-semibold tracking-[0.04em] text-fg">{branding.name}</span>
-        <span className="hidden text-fgdim md:inline">·</span>
-        <span className="hidden rounded border border-line/70 bg-ink-700/70 px-1.5 py-0.5 text-xs text-fgdim md:inline">{branding.subtitle}</span>
+        <span className="text-[13px] font-semibold tracking-[0.06em] text-fg">{branding.name}</span>
+        <span className="hidden text-muted md:inline">·</span>
+        <span className="hidden rounded border border-line/60 bg-ink-700/60 px-1.5 py-0.5 text-2xs text-muted md:inline">{branding.subtitle}</span>
       </div>
 
       <Badge tone={env === "LIVE" ? "bad" : env === "DEMO" ? "info" : "warn"}>{env}</Badge>
@@ -123,12 +123,12 @@ export function UtilityHeader() {
       </button>
 
       <div className="flex items-center gap-2">
-        <div className="h-6 w-6 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-center text-2xs font-semibold leading-6 text-white">
+        <div className="h-6 w-6 rounded-full bg-gradient-to-br from-ink-500 to-ink-600 text-center text-2xs font-semibold leading-6 text-fg-1">
           AT
         </div>
         <div className="flex flex-col leading-tight">
-          <span className="text-fg">admin.arya</span>
-          <span className="text-2xs text-fgdim">{role}</span>
+          <span className="text-fg-1">admin.arya</span>
+          <span className="text-2xs text-muted">{role}</span>
         </div>
       </div>
     </header>

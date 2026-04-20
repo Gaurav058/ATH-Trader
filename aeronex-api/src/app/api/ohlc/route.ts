@@ -7,11 +7,11 @@ import { prisma } from "@/lib/prisma";
  * Quote row + a seeded random walk — fine for charting + backtests until a
  * real historical feed is wired in.
  *
- *   tf ∈ { 1m, 5m, 15m, 1h, 4h, 1d }
+ *   tf ∈ { 1m, 5m, 15m, 1h, 4h, 1d, 1w }
  *   limit ≤ 1000 (default 200)
  */
 const TF_SECONDS: Record<string, number> = {
-  "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400,
+  "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800,
 };
 
 export async function GET(req: Request) {

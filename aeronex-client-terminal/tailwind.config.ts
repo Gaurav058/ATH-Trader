@@ -6,21 +6,21 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // ATH terminal palette — mapped from design prototype
+        // ATH terminal palette — premium dark theme
         ink: {
-          900: "#0b0d10",  // --bg-0: app background
-          800: "#101317",  // --bg-1: panel
-          700: "#161a1f",  // --bg-2: panel header / input
-          600: "#1d2228",  // --bg-3: hover
-          500: "#252b33",  // --bg-4: active
-          400: "#3a4a67",
+          900: "#080a0e",  // --bg-0: shell / deepest
+          800: "#0d1017",  // --bg-1: panel body
+          700: "#131820",  // --bg-2: input / raised
+          600: "#1a2029",  // --bg-3: hover
+          500: "#222a34",  // --bg-4: active
+          400: "#2e3744",
         },
-        line: "#21262d",
-        "line-2": "#2b3139",
-        muted: "#5b636c",
-        fg: "#e6e8eb",
-        fgdim: "#8a9199",
-        "fg-1": "#c2c7cd",
+        line: "#1a1f2e",
+        "line-2": "#242d3c",
+        muted: "#434b56",
+        fg: "#e4e7eb",
+        fgdim: "#6b7380",
+        "fg-1": "#adb5bf",
         brand: {
           400: "#f05050",
           500: "#e02020",

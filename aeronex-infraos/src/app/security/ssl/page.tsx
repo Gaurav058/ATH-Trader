@@ -44,7 +44,13 @@ const CERTS: Cert[] = [
 function daysLeft(iso: string) { return Math.round((new Date(iso).getTime() - Date.now()) / 86_400_000); }
 function tone(d: number) { return d < 14 ? "bad" : d < 45 ? "warn" : "good"; }
 
-type ServiceResponse = { services?: any[] };
+interface SslServiceInfo {
+  host?: string;
+  issuer?: string;
+  status?: string;
+}
+
+type ServiceResponse = { services?: SslServiceInfo[] };
 
 export default function Page() {
   // Fetch SSL/cert status info from /api/services

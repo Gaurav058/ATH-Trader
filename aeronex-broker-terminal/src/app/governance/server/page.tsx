@@ -18,12 +18,31 @@ type Notification = {
   severity: "info" | "warn" | "critical";
 };
 
+interface TenantInfo {
+  plan?: string;
+  nextRenewal?: string;
+  modulesActive?: number;
+  integrations?: number;
+  region?: string;
+  security?: string;
+  compliance?: string;
+}
+
+interface ApiInvoice {
+  id: string;
+  date?: string;
+  createdAt?: string;
+  amount?: number;
+  total?: number;
+  status?: string;
+}
+
 export default function Page() {
   const [autoRenew, setAutoRenew] = React.useState(true);
 
   // Fetch tenant and invoice data from API
-  const { data: tenants } = useApi<any[]>("/api/tenants");
-  const { data: apiInvoices } = useApi<any[]>("/api/invoices");
+  const { data: tenants } = useApi<TenantInfo[]>("/api/tenants");
+  const { data: apiInvoices } = useApi<ApiInvoice[]>("/api/invoices");
 
   // Extract current tenant context
   const tenant = tenants?.[0];
@@ -58,11 +77,11 @@ export default function Page() {
   }
 
   // Map API invoice data to display format
-  const invoices: Invoice[] = (apiInvoices ?? []).slice(0, 5).map((inv: any) => ({
+  const invoices: Invoice[] = (apiInvoices ?? []).slice(0, 5).map((inv) => ({
     id: inv.id,
-    date: new Date(inv.date ?? inv.createdAt).toISOString().slice(0, 10),
+    date: new Date(inv.date ?? inv.createdAt ?? Date.now()).toISOString().slice(0, 10),
     amount: `$${Number(inv.amount ?? inv.total ?? 0).toLocaleString()}`,
-    status: inv.status ?? "PENDING",
+    status: (inv.status ?? "PENDING") as Invoice["status"],
   }));
 
   const statusTone = (severity: string): "good" | "warn" | "bad" | "info" | "neutral" => {

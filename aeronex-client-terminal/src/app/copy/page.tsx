@@ -71,9 +71,9 @@ export default function Page() {
                   </div>
                   <div className="text-right">
                     <Badge
-                      tone={trade.profit && trade.profit > 0 ? "good" : "bad"}
+                      tone={trade.pnl && trade.pnl > 0 ? "good" : "bad"}
                     >
-                      {trade.profit ? `$${trade.profit.toFixed(2)}` : "—"}
+                      {trade.pnl ? `$${Number(trade.pnl).toFixed(2)}` : "—"}
                     </Badge>
                   </div>
                 </div>

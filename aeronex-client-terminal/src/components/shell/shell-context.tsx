@@ -1,12 +1,23 @@
 "use client";
 import * as React from "react";
+import { apiGet } from "@/lib/api-client";
+
+export type NavMode = "collapsed" | "compact" | "standard" | "wide";
+const NAV_STORAGE_KEY = "aeronex.client.navMode";
+const NAV_WIDTHS: Record<NavMode, number> = {
+  collapsed: 56,
+  compact: 160,
+  standard: 240,
+  wide: 320,
+};
+export { NAV_WIDTHS };
 
 type Ctx = {
   account: string;
   setAccount: (v: string) => void;
   activeSymbol: string;
   setActiveSymbol: (v: string) => void;
-  timeframe: "M1"|"M5"|"M15"|"H1"|"H4"|"D1"|"W1";
+  timeframe: "M1" | "M5" | "M15" | "H1" | "H4" | "D1" | "W1";
   setTimeframe: (v: Ctx["timeframe"]) => void;
   helpOpen: boolean;
   setHelpOpen: (v: boolean) => void;
@@ -14,9 +25,19 @@ type Ctx = {
   setOneClickTrading: (v: boolean) => void;
   /** Read-only — set by broker, not changeable by client */
   positionMode: "HEDGING" | "NETTING";
+  navMode: NavMode;
+  setNavMode: (m: NavMode) => void;
+  cycleNavMode: () => void;
 };
 
 const C = React.createContext<Ctx | null>(null);
+
+function readNavMode(): NavMode {
+  if (typeof window === "undefined") return "standard";
+  const v = localStorage.getItem(NAV_STORAGE_KEY);
+  if (v === "collapsed" || v === "compact" || v === "standard" || v === "wide") return v;
+  return "standard";
+}
 
 export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [account, setAccount] = React.useState("");
@@ -25,23 +46,61 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [helpOpen, setHelpOpen] = React.useState(false);
   const [oneClickTrading, setOneClickTrading] = React.useState(false);
   // positionMode is broker-controlled — read from account config, default HEDGING
-  const [positionMode, setPositionModeInternal] = React.useState<"HEDGING" | "NETTING">("HEDGING");
+  const [positionMode, setPositionModeInternal] = React.useState<
+    "HEDGING" | "NETTING"
+  >("HEDGING");
+  const [navMode, setNavModeState] = React.useState<NavMode>(readNavMode);
+
+  const setNavMode = React.useCallback((m: NavMode) => {
+    setNavModeState(m);
+    localStorage.setItem(NAV_STORAGE_KEY, m);
+  }, []);
+
+  const cycleNavMode = React.useCallback(() => {
+    const order: NavMode[] = ["collapsed", "compact", "standard", "wide"];
+    setNavModeState((prev) => {
+      const next = order[(order.indexOf(prev) + 1) % order.length];
+      localStorage.setItem(NAV_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
 
   // Fetch positionMode from the selected account's broker configuration
   React.useEffect(() => {
     if (!account) return;
-    fetch(`/api/accounts/${account}`)
-      .then((r) => r.ok ? r.json() : null)
+    apiGet<{ positionMode?: string }>(`/api/accounts/${account}`)
       .then((data) => {
-        if (data?.positionMode === "NETTING" || data?.positionMode === "HEDGING") {
+        if (
+          data?.positionMode === "NETTING" ||
+          data?.positionMode === "HEDGING"
+        ) {
           setPositionModeInternal(data.positionMode);
         }
       })
-      .catch(() => { /* keep default */ });
+      .catch(() => {
+        /* keep default */
+      });
   }, [account]);
 
   return (
-    <C.Provider value={{ account, setAccount, activeSymbol, setActiveSymbol, timeframe, setTimeframe, helpOpen, setHelpOpen, oneClickTrading, setOneClickTrading, positionMode }}>
+    <C.Provider
+      value={{
+        account,
+        setAccount,
+        activeSymbol,
+        setActiveSymbol,
+        timeframe,
+        setTimeframe,
+        helpOpen,
+        setHelpOpen,
+        oneClickTrading,
+        setOneClickTrading,
+        positionMode,
+        navMode,
+        setNavMode,
+        cycleNavMode,
+      }}
+    >
       {children}
     </C.Provider>
   );

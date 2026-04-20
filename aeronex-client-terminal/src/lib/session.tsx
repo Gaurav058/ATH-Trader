@@ -43,7 +43,7 @@ const DEMO_USER: SessionUser = {
   email: "trader@example.com",
   name: "Demo Trader",
   realm: "CLIENT",
-  role: "CLIENT_TRADER",
+  role: "TRADER",
   tenantId: "tenant-halcyon",
   tenant: { id: "tenant-halcyon", name: "Halcyon FX (Demo)" },
 };

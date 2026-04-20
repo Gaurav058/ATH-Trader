@@ -52,63 +52,59 @@ export default function ChangePasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg p-4">
-      <div className="w-full max-w-md rounded-lg border border-ink-600 bg-ink-800 p-8 shadow-xl">
-        <h1 className="mb-2 text-xl font-semibold text-fg">Change Your Password</h1>
-        <p className="mb-6 text-sm text-fgdim">
-          Your password was recently reset by an administrator. Please set a new password to continue.
-        </p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-900 p-4 md:p-6">
+      <div className="w-full max-w-md space-y-4 rounded-xl border border-line/80 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(224,32,32,0.10)] backdrop-blur-sm panel-glow">
+        <div className="mb-2 flex flex-col items-center text-center">
+          <div className="text-xl font-bold text-fg">Change Your Password</div>
+          <p className="mt-1 text-xs text-muted">
+            Your password was recently reset by an administrator. Please set a new password to continue.
+          </p>
+        </div>
 
         {success ? (
-          <div className="rounded bg-green-900/40 border border-green-700 p-4 text-green-300 text-sm">
+          <div className="rounded border border-good/40 bg-good/10 px-3 py-2 text-sm text-good">
             Password changed successfully. Redirecting to dashboard...
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-fgdim">
-                Current / Temporary Password
-              </label>
+            <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
+              Current / Temporary Password
               <input
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
-                className="w-full rounded border border-ink-600 bg-ink-700 px-3 py-2 text-sm text-fg focus:border-accent focus:outline-none"
+                className="mt-1 block w-full rounded border border-line bg-ink-900 px-3 py-2 text-sm text-fg outline-none input-premium"
                 autoFocus
               />
-            </div>
+            </label>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-fgdim">
-                New Password
-              </label>
+            <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
+              New Password
               <input
                 type="password"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
                 minLength={8}
-                className="w-full rounded border border-ink-600 bg-ink-700 px-3 py-2 text-sm text-fg focus:border-accent focus:outline-none"
+                className="mt-1 block w-full rounded border border-line bg-ink-900 px-3 py-2 text-sm text-fg outline-none input-premium"
               />
-            </div>
+            </label>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-fgdim">
-                Confirm New Password
-              </label>
+            <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
+              Confirm New Password
               <input
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 minLength={8}
-                className="w-full rounded border border-ink-600 bg-ink-700 px-3 py-2 text-sm text-fg focus:border-accent focus:outline-none"
+                className="mt-1 block w-full rounded border border-line bg-ink-900 px-3 py-2 text-sm text-fg outline-none input-premium"
               />
-            </div>
+            </label>
 
             {error && (
-              <div className="rounded bg-red-900/40 border border-red-700 p-3 text-red-300 text-xs">
+              <div className="rounded border border-bad/40 bg-bad/10 px-3 py-2 text-xs text-bad">
                 {error}
               </div>
             )}
@@ -116,7 +112,7 @@ export default function ChangePasswordPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded bg-accent px-4 py-2 text-sm font-medium text-bg hover:bg-accent/90 disabled:opacity-50"
+              className="w-full rounded bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-500 disabled:opacity-50"
             >
               {loading ? "Changing..." : "Change Password"}
             </button>

@@ -95,11 +95,11 @@ export default function RegisterPage() {
             className="mx-auto mb-2 h-24 w-auto drop-shadow-[0_0_20px_rgba(224,32,32,0.28)] md:h-28"
           />
           <h1 className="text-lg font-semibold text-fg">Create Your Trading Account</h1>
-          <p className="mt-1 text-xs text-fgdim">Start trading on 200+ instruments with AeroNex</p>
+          <p className="mt-1 text-xs text-muted">Start trading on 200+ instruments with AeroNex</p>
         </div>
 
         <div className="mb-4 overflow-hidden rounded border border-line/80 bg-ink-900/70">
-          <div className="market-tape-track whitespace-nowrap py-1 text-2xs font-mono text-fgdim">
+          <div className="market-tape-track whitespace-nowrap py-1 text-2xs font-mono text-muted">
             {[...MARKET_TAPE, ...MARKET_TAPE].map((item, idx) => (
               <span key={`${item}-${idx}`} className="mx-2 inline-block">
                 <span className="text-brand-400">•</span> {item}
@@ -115,19 +115,19 @@ export default function RegisterPage() {
               <div className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold transition-colors ${
                 step >= s
                   ? "bg-brand-500 text-white"
-                  : "border border-ink-500 text-fgdim"
+                  : "border border-line text-muted"
               }`}>
                 {step > s ? <CheckCircle2 className="h-4 w-4" /> : s}
               </div>
               {s < 3 && (
-                <div className={`h-px w-12 transition-colors ${step > s ? "bg-brand-500" : "bg-ink-600"}`} />
+                <div className={`h-px w-12 transition-colors ${step > s ? "bg-brand-500" : "bg-line"}`} />
               )}
             </div>
           ))}
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="rounded-xl border border-line/90 bg-ink-800/85 p-7 shadow-[0_0_48px_rgba(224,32,32,0.14)] backdrop-blur-sm">
+          <div className="rounded-xl border border-line/80 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(224,32,32,0.14)] backdrop-blur-sm panel-glow">
 
             {/* ─── STEP 1: Personal Info ─── */}
             {step === 1 && (
@@ -135,7 +135,7 @@ export default function RegisterPage() {
                 <div className="text-sm font-medium text-fg">Personal Information</div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="block text-xs text-fgdim">
+                  <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
                     First Name *
                     <input
                       type="text"
@@ -143,11 +143,11 @@ export default function RegisterPage() {
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
                       placeholder="John"
-                      className="mt-1 block w-full rounded border border-ink-500 bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none focus:border-brand-500 placeholder:text-ink-400"
+                      className="mt-1 block w-full rounded border border-line bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none input-premium placeholder:text-muted"
                       autoFocus
                     />
                   </label>
-                  <label className="block text-xs text-fgdim">
+                  <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
                     Last Name *
                     <input
                       type="text"
@@ -155,12 +155,12 @@ export default function RegisterPage() {
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
                       placeholder="Doe"
-                      className="mt-1 block w-full rounded border border-ink-500 bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none focus:border-brand-500 placeholder:text-ink-400"
+                      className="mt-1 block w-full rounded border border-line bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none input-premium placeholder:text-muted"
                     />
                   </label>
                 </div>
 
-                <label className="block text-xs text-fgdim">
+                <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
                   Email Address *
                   <input
                     type="email"
@@ -168,17 +168,17 @@ export default function RegisterPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="john@example.com"
-                    className="mt-1 block w-full rounded border border-ink-500 bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none focus:border-brand-500 placeholder:text-ink-400"
+                    className="mt-1 block w-full rounded border border-line bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none input-premium placeholder:text-muted"
                   />
                 </label>
 
-                <label className="block text-xs text-fgdim">
+                <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
                   Country of Residence *
                   <select
                     required
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
-                    className="mt-1 block w-full rounded border border-ink-500 bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none focus:border-brand-500"
+                    className="mt-1 block w-full rounded border border-line bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none input-premium"
                   >
                     <option value="">Select country</option>
                     {COUNTRIES.map((c) => (
@@ -187,14 +187,14 @@ export default function RegisterPage() {
                   </select>
                 </label>
 
-                <label className="block text-xs text-fgdim">
-                  Phone Number <span className="text-ink-400">(optional)</span>
+                <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
+                  Phone Number <span className="text-muted">(optional)</span>
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="+1 234 567 8901"
-                    className="mt-1 block w-full rounded border border-ink-500 bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none focus:border-brand-500 placeholder:text-ink-400"
+                    className="mt-1 block w-full rounded border border-line bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none input-premium placeholder:text-muted"
                   />
                 </label>
 
@@ -214,8 +214,8 @@ export default function RegisterPage() {
               <div className="space-y-4">
                 <div className="text-sm font-medium text-fg">Security & Agreement</div>
 
-                <label className="block text-xs text-fgdim">
-                  Password * <span className="text-ink-400">(min. 6 characters)</span>
+                <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
+                  Password * <span className="text-muted">(min. 6 characters)</span>
                   <div className="relative mt-1">
                     <input
                       type={showPassword ? "text" : "password"}
@@ -224,13 +224,13 @@ export default function RegisterPage() {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Create a strong password"
-                      className="block w-full rounded border border-ink-500 bg-ink-900 px-2.5 py-2 pr-9 text-sm text-fg outline-none focus:border-brand-500 placeholder:text-ink-400"
+                      className="block w-full rounded border border-line bg-ink-900 px-2.5 py-2 pr-9 text-sm text-fg outline-none input-premium placeholder:text-muted"
                       autoFocus
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-fgdim hover:text-fg"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted hover:text-fg"
                     >
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
@@ -256,11 +256,11 @@ export default function RegisterPage() {
                         />
                       ))}
                     </div>
-                    <div className="text-2xs text-fgdim">{strength.label}</div>
+                    <div className="text-2xs text-muted">{strength.label}</div>
                   </div>
                 )}
 
-                <label className="block text-xs text-fgdim">
+                <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
                   Confirm Password *
                   <input
                     type="password"
@@ -268,10 +268,10 @@ export default function RegisterPage() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter your password"
-                    className={`mt-1 block w-full rounded border bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none focus:border-brand-500 placeholder:text-ink-400 ${
+                    className={`mt-1 block w-full rounded border bg-ink-900 px-2.5 py-2 text-sm text-fg outline-none input-premium placeholder:text-muted ${
                       confirmPassword && confirmPassword !== password
                         ? "border-bad"
-                        : "border-ink-500"
+                        : "border-line"
                     }`}
                   />
                   {confirmPassword && confirmPassword !== password && (
@@ -279,19 +279,19 @@ export default function RegisterPage() {
                   )}
                 </label>
 
-                <div className="rounded border border-ink-600 bg-ink-900 p-3 text-xs text-fgdim leading-relaxed">
+                <div className="rounded border border-line bg-ink-900 p-3 text-xs text-muted leading-relaxed">
                   <div className="mb-2 text-xs font-medium text-fg">Risk Disclosure</div>
                   CFDs are complex instruments and come with a high risk of losing money rapidly
                   due to leverage. You should consider whether you understand how CFDs work and
                   whether you can afford to take the high risk of losing your money.
                 </div>
 
-                <label className="flex items-start gap-2 text-xs text-fgdim cursor-pointer">
+                <label className="flex items-start gap-2 text-xs text-muted cursor-pointer">
                   <input
                     type="checkbox"
                     checked={agreeTerms}
                     onChange={(e) => setAgreeTerms(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-ink-500 bg-ink-900 accent-brand-500"
+                    className="mt-0.5 h-4 w-4 rounded border-line bg-ink-900 accent-brand-500"
                   />
                   <span>
                     I agree to the <span className="text-brand-400">Terms of Service</span>,{" "}
@@ -310,7 +310,7 @@ export default function RegisterPage() {
                   <button
                     type="button"
                     onClick={() => { setStep(1); setError(null); }}
-                    className="rounded border border-ink-500 px-4 py-2 text-xs text-fgdim hover:bg-ink-700"
+                    className="rounded border border-line px-4 py-2 text-xs text-muted hover:bg-ink-700"
                   >
                     Back
                   </button>
@@ -337,25 +337,25 @@ export default function RegisterPage() {
                 </div>
                 <div>
                   <div className="text-base font-semibold text-fg">Account Created Successfully</div>
-                  <p className="mt-1 text-xs text-fgdim">Welcome to AeroNex Trading</p>
+                  <p className="mt-1 text-xs text-muted">Welcome to AeroNex Trading</p>
                 </div>
 
-                <div className="rounded border border-ink-600 bg-ink-900 p-4 text-left text-xs">
+                <div className="rounded border border-line bg-ink-900 p-4 text-left text-xs">
                   <div className="space-y-2">
                     <div className="flex justify-between">
-                      <span className="text-fgdim">Client ID</span>
+                      <span className="text-muted">Client ID</span>
                       <span className="font-mono text-fg">{regResult.clientCode}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-fgdim">Email</span>
+                      <span className="text-muted">Email</span>
                       <span className="text-fg">{email}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-fgdim">Name</span>
+                      <span className="text-muted">Name</span>
                       <span className="text-fg">{firstName} {lastName}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-fgdim">Country</span>
+                      <span className="text-muted">Country</span>
                       <span className="text-fg">{country}</span>
                     </div>
                   </div>
@@ -386,7 +386,7 @@ export default function RegisterPage() {
 
         {/* Footer link */}
         {step !== 3 && (
-          <div className="mt-4 text-center text-xs text-fgdim">
+          <div className="mt-4 text-center text-xs text-muted">
             Already have an account?{" "}
             <Link href="/login" className="text-brand-400 hover:underline">
               Sign in

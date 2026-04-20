@@ -195,6 +195,13 @@ export default function Page() {
         </div>
       )}
 
+      {saved && (
+        <div className="rounded border border-good/40 bg-good/10 px-3 py-2 text-xs text-good">Configuration saved successfully.</div>
+      )}
+      {saveError && (
+        <div className="rounded border border-bad/40 bg-bad/10 px-3 py-2 text-xs text-bad">{saveError}</div>
+      )}
+
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={testConnection} disabled={testing || !isConfigured}>
           {testing ? "Testing..." : "Test Connection"}

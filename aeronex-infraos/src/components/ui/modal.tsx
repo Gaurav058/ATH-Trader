@@ -20,14 +20,14 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 backdrop-blur-sm p-6 pt-24" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/70 backdrop-blur-sm p-6 pt-24" onClick={onClose}>
       <div
-        className="w-full rounded-lg border border-line bg-ink-800 shadow-2xl animate-slide-up"
+        className="w-full rounded-lg border border-line bg-ink-800 shadow-drop animate-slide-up panel-glow"
         style={{ maxWidth: width }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-          <div className="text-sm font-medium text-fg">{title}</div>
+          <div className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-1">{title}</div>
           <button onClick={onClose} className="text-fgdim hover:text-fg"><X className="h-4 w-4" /></button>
         </div>
         <div className="p-4">{children}</div>

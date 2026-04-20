@@ -25,9 +25,7 @@ export function useFeature(key: string): FeatureState {
   return ctx.map[key] ?? "DISABLED";
 }
 
-export function useFeatureMap() {
-  return React.useContext(FeatureCtx);
-}
+// useFeatureMap removed — was exported but never imported anywhere
 
 export function FeatureGate({
   feature,

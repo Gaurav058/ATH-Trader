@@ -158,7 +158,7 @@ export default function Page() {
             <label className="block text-xs uppercase tracking-wider text-fgdim mb-1">Type</label>
             <select
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as any)}
+              onChange={(e) => setTypeFilter(e.target.value as "DEPOSIT" | "TRANSFER" | "WITHDRAWAL" | "ALL")}
               className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg focus:border-brand-500 focus:outline-none"
             >
               <option value="ALL">All Types</option>

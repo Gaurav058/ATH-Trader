@@ -28,18 +28,18 @@ export function RightDrawer() {
   }
 
   return (
-    <aside className="flex w-[400px] shrink-0 flex-col border-l border-line bg-ink-900">
+    <aside className="flex w-[400px] shrink-0 flex-col border-l border-line bg-ink-900 panel-glow">
       {toast && <div className="border-b border-line bg-good/10 px-3 py-1.5 text-xs text-good">{toast}</div>}
       <div className="flex items-center justify-between border-b border-line bg-ink-800 px-3 py-2">
         <div className="flex items-center gap-2 text-xs">
-          <span className="font-semibold">{drawerEntity?.title ?? "Preview"}</span>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-1">{drawerEntity?.title ?? "Preview"}</span>
           {drawerEntity?.kind && <Badge tone="brand">{drawerEntity.kind}</Badge>}
         </div>
         <div className="flex gap-1">
-          <Button variant="ghost" size="sm" onClick={() => { setPinned(!pinned); setToast(pinned ? "Drawer unpinned" : "Drawer pinned"); }}>
+          <Button variant="ghost" size="sm" onClick={() => { setPinned(!pinned); setToast(pinned ? "Drawer unpinned" : "Drawer pinned"); }} aria-label={pinned ? "Unpin drawer" : "Pin drawer"}>
             <Pin className={`h-3 w-3 ${pinned ? "text-brand-400" : ""}`} />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setDrawerOpen(false)}>
+          <Button variant="ghost" size="sm" onClick={() => setDrawerOpen(false)} aria-label="Close drawer">
             <X className="h-3 w-3" />
           </Button>
         </div>
@@ -53,7 +53,7 @@ export function RightDrawer() {
         {drawerEntity && (
           <div className="space-y-4">
             <section>
-              <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">
+              <div className="mb-1 text-[9px] font-semibold uppercase tracking-widest text-muted">
                 Summary
               </div>
               <div className="rounded border border-line bg-ink-800 p-2">

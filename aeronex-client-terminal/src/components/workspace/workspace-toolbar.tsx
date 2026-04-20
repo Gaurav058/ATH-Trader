@@ -4,10 +4,10 @@
  */
 import * as React from "react";
 import {
-  TrendingUp, TrendingDown, CandlestickChart, LineChart as LineIcon,
-  BarChart2, Clock, Crosshair, AlarmCheck, SlidersHorizontal,
-  ZoomIn, ZoomOut, Target, BarChart3, Settings2, Plus, X,
-  ChevronDown, Activity, MousePointer, Pencil, Maximize2, RotateCw, HelpCircle,
+  CandlestickChart, LineChart as LineIcon,
+  BarChart2, Clock, Crosshair, AlarmCheck,
+  ZoomIn, ZoomOut, Target, Settings2, Plus, X,
+  ChevronDown, Activity, Pencil, Maximize2, RotateCw, HelpCircle,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useShell } from "@/components/shell/shell-context";
@@ -86,15 +86,20 @@ export function WorkspaceToolbar() {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const [ping, setPing] = React.useState<number | null>(null);
 
-  // Poll API health every 10s for real latency
+  // Poll API health every 10s for real latency — broadcast to StatusBar
   React.useEffect(() => {
     const check = async () => {
       const start = performance.now();
       try {
         const res = await fetch("/api/health", { cache: "no-store" });
-        if (res.ok) setPing(Math.round(performance.now() - start));
-        else setPing(null);
-      } catch { setPing(null); }
+        const elapsed = Math.round(performance.now() - start);
+        const ok = res.ok;
+        setPing(ok ? elapsed : null);
+        window.dispatchEvent(new CustomEvent("health-ping", { detail: { ping: ok ? elapsed : null, ok } }));
+      } catch {
+        setPing(null);
+        window.dispatchEvent(new CustomEvent("health-ping", { detail: { ping: null, ok: false } }));
+      }
     };
     check();
     const t = setInterval(check, 10_000);
@@ -157,7 +162,7 @@ export function WorkspaceToolbar() {
     <div
       ref={rootRef}
       className="relative flex items-center gap-[3px] overflow-hidden px-2"
-      style={{ background: "var(--bg-1)", borderBottom: "1px solid var(--line)" }}
+      style={{ background: "var(--bg-1)", borderBottom: "1px solid var(--line)", boxShadow: "var(--panel-glow)" }}
     >
       {pinnedItems.map((item) => {
         const Icon = item.icon;

@@ -6,12 +6,15 @@ import { Input } from "@/components/ui/input";
 import { apiPost, apiGet, ApiError } from "@/lib/api-client";
 import type { Account as ApiAccount } from "@/lib/api-types";
 
-const SYMBOLS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "NAS100", "BTCUSD", "ETHUSD", "WTI"];
+const FALLBACK_SYMBOLS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "NAS100", "BTCUSD", "ETHUSD", "WTI"];
+
+interface ApiSymbolItem { code: string; displayName: string }
 
 export function OrderTicketDialog({
   open, onClose, onFilled,
 }: { open: boolean; onClose: () => void; onFilled: () => void }) {
   const [accounts, setAccounts] = React.useState<ApiAccount[]>([]);
+  const [symbols, setSymbols] = React.useState<string[]>(FALLBACK_SYMBOLS);
   const [accountId, setAccountId] = React.useState("");
   const [symbol, setSymbol] = React.useState("EURUSD");
   const [side, setSide] = React.useState<"BUY" | "SELL">("BUY");
@@ -26,6 +29,9 @@ export function OrderTicketDialog({
       setAccounts(a);
       if (a[0]) setAccountId(a[0].id);
     }).catch(() => { /* no-op */ });
+    void apiGet<ApiSymbolItem[]>("/api/symbols").then((s) => {
+      if (s.length) setSymbols(s.map((x) => x.code));
+    }).catch(() => { /* keep fallback */ });
   }, [open]);
 
   async function submit(e: React.FormEvent) {
@@ -66,7 +72,7 @@ export function OrderTicketDialog({
             aria-label="Select symbol"
             className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
             value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-            {SYMBOLS.map((s) => <option key={s}>{s}</option>)}
+            {symbols.map((s) => <option key={s}>{s}</option>)}
           </select>
         </Row>
         <div className="grid grid-cols-2 gap-3">

@@ -7,16 +7,16 @@ import { tenants as mockTenants, feedProviders as mockFeeds, lps as mockLps, sym
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/use-api";
-import type { Tenant, FeedProvider, LiquidityProvider, SupportTicket } from "@/lib/api-types";
+import type { Tenant, FeedProvider, SupportTicket } from "@/lib/api-types";
 
 export function RightDrawer() {
   const { drawerOpen, setDrawerOpen, drawerEntity } = useShell();
   if (!drawerOpen || !drawerEntity) return null;
   return (
-    <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-line bg-ink-900 text-xs">
+    <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-line bg-ink-900 panel-glow text-xs">
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
-        <div className="font-semibold">Context Preview</div>
-        <button onClick={() => setDrawerOpen(false)} className="rounded p-1 hover:bg-ink-800"><X className="h-3.5 w-3.5" /></button>
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-fg-1">Context Preview</div>
+        <button onClick={() => setDrawerOpen(false)} className="rounded p-1 hover:bg-ink-800" aria-label="Close drawer"><X className="h-3.5 w-3.5" /></button>
       </div>
       <div className="flex-1 overflow-y-auto p-3">
         <DrawerBody entity={drawerEntity} />

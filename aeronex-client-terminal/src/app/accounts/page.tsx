@@ -43,7 +43,7 @@ export default function Page() {
       {!loading && accounts.length === 0 && (
         <Card>
           <CardBody className="p-6 text-center">
-            <div className="text-fgdim text-sm mb-3">You don't have any trading accounts yet.</div>
+            <div className="text-fgdim text-sm mb-3">You don&apos;t have any trading accounts yet.</div>
             <Button variant="brand" onClick={() => setNewAccOpen(true)}>
               <Plus className="w-4 h-4 mr-1" />Request Your First Account
             </Button>
@@ -53,7 +53,7 @@ export default function Page() {
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {accounts.map((a) => (
-          <AccountCard key={a.id} account={a} onOpen={() => { setAccount(a.id); router.push("/"); }} />
+          <AccountCard key={a.id} account={a} onOpen={() => { setAccount(a.id); router.push("/terminal"); }} />
         ))}
       </div>
 

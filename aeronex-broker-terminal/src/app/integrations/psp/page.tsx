@@ -44,7 +44,7 @@ const CATEGORY_LABELS: Record<PSP["category"], string> = {
 };
 
 export default function Page() {
-  const { data: apiPsps } = useApi<any[]>("/api/config/psp");
+  const { data: apiPsps } = useApi<PSP[]>("/api/config/psp");
   const [psps, setPsps] = React.useState<PSP[]>(SEED);
   const [selectedPsp, setSelectedPsp] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
@@ -130,7 +130,7 @@ export default function Page() {
         pspCode: pspData.pspCode,
       });
       setTestResult(
-        (result as any).success
+        (result as { success?: boolean }).success
           ? "✓ Connection successful"
           : "✗ Connection failed"
       );

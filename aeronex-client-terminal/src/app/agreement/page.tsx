@@ -78,26 +78,26 @@ export default function AgreementPage() {
             <CheckCircle2 className="h-8 w-8 text-good" />
           </div>
           <h1 className="text-lg font-semibold text-fg">Agreement Signed</h1>
-          <p className="mt-2 text-sm text-fgdim">You can now start trading on AeroNex</p>
+          <p className="mt-2 text-sm text-muted">You can now start trading on AeroNex</p>
 
-          <div className="mt-6 rounded border border-ink-600 bg-ink-800 p-4 text-left">
+          <div className="mt-6 rounded border border-line/80 bg-ink-800/82 panel-glow p-4 text-left">
             <div className="space-y-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-fgdim">Signed by</span>
+                <span className="text-muted">Signed by</span>
                 <span className="font-mono font-medium text-fg">{signedData.name}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-fgdim">Date & Time</span>
+                <span className="text-muted">Date & Time</span>
                 <span className="font-mono text-fg">{signedData.date}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-fgdim">IP Address</span>
+                <span className="text-muted">IP Address</span>
                 <span className="font-mono text-fg">{signedData.ip}</span>
               </div>
             </div>
           </div>
 
-          <p className="mt-4 text-2xs text-fgdim">Redirecting to dashboard…</p>
+          <p className="mt-4 text-2xs text-muted">Redirecting to dashboard…</p>
         </div>
       </div>
     );
@@ -113,24 +113,24 @@ export default function AgreementPage() {
             </div>
             <h1 className="text-lg font-semibold text-fg">Trader Agreement</h1>
           </div>
-          <p className="text-xs text-fgdim">Please read and accept the agreement below to continue trading</p>
+          <p className="text-xs text-muted">Please read and accept the agreement below to continue trading</p>
         </div>
 
         <form onSubmit={handleSign} className="flex flex-col gap-3 flex-1 min-h-0">
           {/* Agreement text box */}
-          <div className="flex-1 min-h-0 flex flex-col rounded border border-ink-600 bg-ink-800 overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col rounded border border-line/80 bg-ink-800/82 panel-glow overflow-hidden">
             <div
               ref={scrollRef}
               onScroll={handleScroll}
-              className="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-fgdim leading-relaxed"
+              className="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-muted leading-relaxed"
             >
               <div>
                 <h2 className="font-semibold text-fg mb-2">Section 1: Terms of Service</h2>
                 <p className="mb-2">
-                  AeroNex Limited ("Broker") provides access to Contracts for Difference (CFDs) on foreign exchange pairs, metals, indices, and cryptocurrencies. CFDs are leveraged products that allow you to trade on margin. By entering into any CFD transaction with the Broker, you acknowledge that you have full understanding of the risks associated with such trading.
+                  AeroNex Limited (&quot;Broker&quot;) provides access to Contracts for Difference (CFDs) on foreign exchange pairs, metals, indices, and cryptocurrencies. CFDs are leveraged products that allow you to trade on margin. By entering into any CFD transaction with the Broker, you acknowledge that you have full understanding of the risks associated with such trading.
                 </p>
                 <p className="mb-2">
-                  The Client agrees to trade CFDs solely through the Broker's designated platforms and shall not exceed any position size limits established by the Broker. All orders must comply with applicable regulations in the Client's jurisdiction of residence. The Broker reserves the right to refuse orders or close positions in violation of risk management policies.
+                  The Client agrees to trade CFDs solely through the Broker&apos;s designated platforms and shall not exceed any position size limits established by the Broker. All orders must comply with applicable regulations in the Client&apos;s jurisdiction of residence. The Broker reserves the right to refuse orders or close positions in violation of risk management policies.
                 </p>
                 <p>
                   The Client understands that the Broker acts as a counterparty to all CFD transactions and does not guarantee execution at any specific price. Slippage may occur during volatile market conditions, and the Client accepts this risk as an inherent part of leveraged trading.
@@ -140,7 +140,7 @@ export default function AgreementPage() {
               <div>
                 <h2 className="font-semibold text-fg mb-2">Section 2: Client Obligations</h2>
                 <p className="mb-2">
-                  The Client is obligated to maintain a minimum account balance as specified by the Broker. Margin requirements must be met at all times. The Client's account may be subject to margin calls, and failure to deposit additional funds may result in forced position closure at the Broker's discretion.
+                  The Client is obligated to maintain a minimum account balance as specified by the Broker. Margin requirements must be met at all times. The Client&apos;s account may be subject to margin calls, and failure to deposit additional funds may result in forced position closure at the Broker&apos;s discretion.
                 </p>
                 <p>
                   The Client must complete full Know Your Customer (KYC) verification before executing any trades. This includes providing proof of identity, proof of address, and source of funds documentation. The Broker reserves the right to suspend trading privileges until all KYC requirements are satisfied. The Client further agrees to keep all account information current and notify the Broker of any material changes to personal or financial circumstances.
@@ -166,14 +166,14 @@ export default function AgreementPage() {
                   Past performance is not indicative of future results. Market conditions can change rapidly and without warning. Geopolitical events, central bank announcements, and economic data releases can cause significant price gaps and slippage. Stop-loss orders do not guarantee execution at the specified price.
                 </p>
                 <p>
-                  If the Broker's hedge cannot keep pace with your positions during highly volatile market conditions, you may be exposed to additional losses. The Broker is not liable for losses resulting from market gaps, platform technical failures, or force majeure events beyond the Broker's reasonable control. You trade entirely at your own risk and must use appropriate risk management tools.
+                  If the Broker&apos;s hedge cannot keep pace with your positions during highly volatile market conditions, you may be exposed to additional losses. The Broker is not liable for losses resulting from market gaps, platform technical failures, or force majeure events beyond the Broker&apos;s reasonable control. You trade entirely at your own risk and must use appropriate risk management tools.
                 </p>
               </div>
             </div>
 
             {/* Progress bar */}
-            <div className="border-t border-ink-600 bg-ink-900 px-4 py-2">
-              <div className="flex items-center justify-between text-2xs text-fgdim mb-1">
+            <div className="border-t border-line bg-ink-900 px-4 py-2">
+              <div className="flex items-center justify-between text-2xs text-muted mb-1">
                 <span>Read {scrollProgress}% of agreement</span>
                 {scrollProgress >= 90 && <span className="text-good">✓ Fully read</span>}
               </div>
@@ -187,33 +187,33 @@ export default function AgreementPage() {
           </div>
 
           {/* Checkboxes */}
-          <div className="space-y-2 rounded border border-ink-600 bg-ink-800 p-3">
-            <label className="flex items-start gap-2 text-xs text-fgdim cursor-pointer hover:text-fg transition-colors">
+          <div className="space-y-2 rounded border border-line/80 bg-ink-800/82 panel-glow p-3">
+            <label className="flex items-start gap-2 text-xs text-muted cursor-pointer hover:text-fg transition-colors">
               <input
                 type="checkbox"
                 checked={agreeAgreement}
                 onChange={(e) => setAgreeAgreement(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-ink-500 bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line bg-ink-900 accent-brand-500 flex-shrink-0"
               />
               <span>I have read and agree to the Trader Agreement and Risk Disclosure</span>
             </label>
 
-            <label className="flex items-start gap-2 text-xs text-fgdim cursor-pointer hover:text-fg transition-colors">
+            <label className="flex items-start gap-2 text-xs text-muted cursor-pointer hover:text-fg transition-colors">
               <input
                 type="checkbox"
                 checked={agreeAge}
                 onChange={(e) => setAgreeAge(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-ink-500 bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line bg-ink-900 accent-brand-500 flex-shrink-0"
               />
               <span>I confirm I am over 18 years of age</span>
             </label>
 
-            <label className="flex items-start gap-2 text-xs text-fgdim cursor-pointer hover:text-fg transition-colors">
+            <label className="flex items-start gap-2 text-xs text-muted cursor-pointer hover:text-fg transition-colors">
               <input
                 type="checkbox"
                 checked={agreeCFDRisk}
                 onChange={(e) => setAgreeCFDRisk(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-ink-500 bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line bg-ink-900 accent-brand-500 flex-shrink-0"
               />
               <span>I understand CFDs are complex instruments with high risk of rapid money loss</span>
             </label>

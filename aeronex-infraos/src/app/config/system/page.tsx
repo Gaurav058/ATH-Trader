@@ -12,15 +12,18 @@ interface EffectiveConfig {
   key: string;
   effectiveValue: string;
   effectiveTier: string;
-  allTiers: Array<{
-    id: string;
-    tier: string;
-    value: string;
-    tenantId: string | null;
-    region: string | null;
-    environment: string | null;
-  }>;
+  allTiers: ConfigTierEntry[];
 }
+
+type ConfigTierEntry = {
+  id: string;
+  tier: string;
+  value: string;
+  tenantId: string | null;
+  region: string | null;
+  environment: string | null;
+  key?: string;
+};
 
 const TIERS = [
   { level: 1, key: "GLOBAL",      name: "Global Defaults",     owner: "PROVIDER_ADMIN", desc: "Baseline values shipped with the platform" },
@@ -47,8 +50,8 @@ export default function Page() {
   });
   const [isSaving, setIsSaving] = React.useState(false);
 
-  const handleEditStart = (entry: any, tier: any) => {
-    setEditingId(entry.id);
+  const handleEditStart = (_entry: EffectiveConfig, tier: ConfigTierEntry) => {
+    setEditingId(tier.id);
     setEditValue(tier.value);
   };
 
@@ -56,7 +59,7 @@ export default function Page() {
     setIsSaving(true);
     try {
       // Find the entry being edited to get context
-      let foundEntry: any = null;
+      let foundEntry: ConfigTierEntry | null = null;
       for (const cfg of configs || []) {
         const entry = cfg.allTiers.find((e) => e.id === entryId);
         if (entry) {

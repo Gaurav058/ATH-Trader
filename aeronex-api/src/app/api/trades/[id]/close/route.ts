@@ -70,7 +70,7 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
     });
     return tx.trade.update({
       where: { id },
-      data: { status: "CLOSED", closedAt: new Date(), pnl },
+      data: { status: "CLOSED", closedAt: new Date(), pnl, closePrice },
     });
   }).catch((e: Error) => ({ _error: e.message }));
   if ("_error" in result) return json400(result._error);
