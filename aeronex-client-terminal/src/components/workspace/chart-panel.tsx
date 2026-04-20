@@ -6,8 +6,6 @@ import {
 } from "lucide-react";
 import { CandlestickChart } from "@/components/chart/candlestick-chart";
 import { useShell } from "@/components/shell/shell-context";
-import { cn } from "@/lib/cn";
-import { Button } from "@/components/ui/button";
 import { TradeTicket } from "./trade-ticket";
 import { useSSE } from "@/lib/use-sse";
 import { useApi } from "@/lib/use-api";
@@ -16,7 +14,16 @@ import type { Candle, ChartAnnotation, ChartPoint } from "@/types";
 type QuoteTick = { symbol: string; bid: number; ask: number; t: number };
 type WindowLayout = "single" | "tile" | "cascade";
 
-const TIMEFRAMES = ["M1","M5","M15","H1","H4","D1","W1"] as const;
+// Helper for control button styling
+const cBtn = (active: boolean) => ({
+  borderRadius: 4,
+  padding: "2px 6px",
+  fontSize: 10,
+  background: active ? "var(--accent-dim)" : "transparent",
+  color: active ? "var(--accent)" : "var(--fg-2)",
+  border: active ? "1px solid oklch(0.72 0.17 45 / .35)" : "1px solid transparent",
+  cursor: "pointer" as const,
+});
 
 // Map UI timeframe labels to API tf parameter values
 const TF_MAP: Record<string, string> = {
@@ -106,6 +113,21 @@ export function ChartPanel() {
       setWindowLayout(layout);
       setMaximizedTicket(null);
     };
+    const onChartDraw = () => {
+      setDrawingTool((t) => {
+        const tools: DrawingTool[] = ["trendline", "hline", "rect", "fib", "pointer"];
+        const idx = tools.indexOf(t);
+        return idx >= 0 && idx < tools.length - 1 ? tools[idx + 1] : tools[0];
+      });
+    };
+    const onChartFullscreen = () => {
+      const el = document.querySelector("[data-chart-root]");
+      if (el && document.fullscreenElement !== el) {
+        el.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    };
     const onWindowMax = () => {
       setMaximizedTicket(activeSymbol);
     };
@@ -123,6 +145,8 @@ export function ChartPanel() {
     window.addEventListener("chart-tf", onChartTf as EventListener);
     window.addEventListener("open-trade-calculator", onOpenCalc as EventListener);
     window.addEventListener("open-alert-manager", onOpenAlerts as EventListener);
+    window.addEventListener("chart-draw", onChartDraw as EventListener);
+    window.addEventListener("chart-fullscreen", onChartFullscreen as EventListener);
     window.addEventListener("window-layout", onWindowLayout as EventListener);
     window.addEventListener("window-maximize-active", onWindowMax as EventListener);
     window.addEventListener("window-restore-all", onWindowRestore as EventListener);
@@ -137,6 +161,8 @@ export function ChartPanel() {
       window.removeEventListener("chart-tf", onChartTf as EventListener);
       window.removeEventListener("open-trade-calculator", onOpenCalc as EventListener);
       window.removeEventListener("open-alert-manager", onOpenAlerts as EventListener);
+      window.removeEventListener("chart-draw", onChartDraw as EventListener);
+      window.removeEventListener("chart-fullscreen", onChartFullscreen as EventListener);
       window.removeEventListener("window-layout", onWindowLayout as EventListener);
       window.removeEventListener("window-maximize-active", onWindowMax as EventListener);
       window.removeEventListener("window-restore-all", onWindowRestore as EventListener);
@@ -275,38 +301,83 @@ export function ChartPanel() {
     const isActive = symbol === activeSymbol;
     const compact = windowLayout !== "single" && !maximizedTicket;
     const chartHeight = compact ? 230 : 460;
-    const cascadeSlotClass = [
-      "left-2 top-2 z-30 h-[calc(100%-14px)] w-[calc(100%-14px)]",
-      "left-8 top-7 z-40 h-[calc(100%-24px)] w-[calc(100%-24px)]",
-      "left-14 top-12 z-50 h-[calc(100%-34px)] w-[calc(100%-34px)]",
-      "left-20 top-16 z-[60] h-[calc(100%-42px)] w-[calc(100%-42px)]",
-    ][index] ?? "left-2 top-2 z-30 h-[calc(100%-14px)] w-[calc(100%-14px)]";
+    const cascadePositions = [
+      { left: 8, top: 8, zIndex: 30 },
+      { left: 32, top: 28, zIndex: 40 },
+      { left: 56, top: 48, zIndex: 50 },
+      { left: 80, top: 64, zIndex: 60 },
+    ];
+    const cascadePos = cascadePositions[index] ?? cascadePositions[0];
 
-    const cardClass =
-      windowLayout === "tile"
-        ? "relative overflow-hidden rounded border border-line bg-ink-900"
-        : windowLayout === "cascade"
-        ? cn("absolute overflow-hidden rounded border border-line bg-ink-900 shadow-xl", cascadeSlotClass)
-        : "relative h-full overflow-hidden";
+    const cardStyle = windowLayout === "cascade"
+      ? {
+          position: "absolute" as const,
+          overflow: "hidden",
+          borderRadius: 4,
+          border: "1px solid var(--line)",
+          background: "var(--bg-0)",
+          boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)",
+          left: cascadePos.left,
+          top: cascadePos.top,
+          zIndex: cascadePos.zIndex,
+          height: `calc(100% - ${14 + (cascadePos.left - 8)}px)`,
+          width: `calc(100% - ${14 + (cascadePos.left - 8)}px)`,
+        }
+      : windowLayout === "tile"
+      ? {
+          position: "relative" as const,
+          overflow: "hidden",
+          borderRadius: 4,
+          border: "1px solid var(--line)",
+          background: "var(--bg-0)",
+        }
+      : {
+          position: "relative" as const,
+          height: "100%",
+          overflow: "hidden",
+        };
 
     return (
-      <div
-        key={symbol}
-        className={cardClass}
-      >
+      <div key={symbol} style={cardStyle}>
         {(windowLayout !== "single" || maximizedTicket) && (
-          <div className={cn("flex items-center justify-between border-b border-line px-2 py-1 text-2xs", isActive ? "bg-ink-700 text-fg" : "bg-ink-800 text-fgdim")}>
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderBottom: "1px solid var(--line)",
+            padding: "4px 8px",
+            fontSize: 10,
+            background: isActive ? "var(--bg-2)" : "var(--bg-1)",
+            color: isActive ? "var(--fg-0)" : "var(--fg-2)",
+          }}>
             <button
               onClick={() => setActiveSymbol(symbol)}
-              className="font-semibold hover:text-fg"
+              style={{
+                fontWeight: 600,
+                background: "transparent",
+                border: "none",
+                color: "inherit",
+                cursor: "pointer",
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = "var(--fg-0)")}
+              onMouseLeave={(e) => (e.currentTarget.style.color = isActive ? "var(--fg-0)" : "var(--fg-2)")}
               title="Activate chart"
             >
               {symbol} {timeframe}
             </button>
-            <div className="flex items-center gap-1">
+            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
               <button
                 onClick={() => { setActiveSymbol(symbol); setMaximizedTicket(symbol); }}
-                className="rounded px-1 hover:bg-ink-600 hover:text-fg"
+                style={{
+                  borderRadius: 4,
+                  padding: 4,
+                  background: "transparent",
+                  border: "none",
+                  color: "inherit",
+                  cursor: "pointer",
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-3)"; e.currentTarget.style.color = "var(--fg-0)"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = isActive ? "var(--fg-0)" : "var(--fg-2)"; }}
                 title="Maximize"
               >
                 □
@@ -314,7 +385,16 @@ export function ChartPanel() {
               {maximizedTicket && (
                 <button
                   onClick={() => setMaximizedTicket(null)}
-                  className="rounded px-1 hover:bg-ink-600 hover:text-fg"
+                  style={{
+                    borderRadius: 4,
+                    padding: 4,
+                    background: "transparent",
+                    border: "none",
+                    color: "inherit",
+                    cursor: "pointer",
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-3)"; e.currentTarget.style.color = "var(--fg-0)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = isActive ? "var(--fg-0)" : "var(--fg-2)"; }}
                   title="Restore"
                 >
                   ▣
@@ -338,38 +418,83 @@ export function ChartPanel() {
             showSma={showSma && isActive}
           />
         ) : (
-          <div className="flex h-full items-center justify-center text-xs text-fgdim">Loading chart data…</div>
+          <div style={{
+            display: "flex",
+            height: "100%",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 12,
+            color: "var(--fg-2)",
+          }}>
+            Loading chart data…
+          </div>
         )}
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div data-chart-root style={{ display: "flex", height: "100%", flexDirection: "column" }}>
       {/* Symbol tabs */}
-      <div className="flex items-center border-b border-line bg-ink-800">
+      <div style={{
+        display: "flex",
+        alignItems: "center",
+        borderBottom: "1px solid var(--line)",
+        background: "var(--bg-1)",
+      }}>
         {tickets.map((t) => (
           <button
             key={t}
             onClick={() => setActiveSymbol(t)}
-            className={cn(
-              "mono-tab flex items-center gap-2 border-r border-line px-3 py-1.5 text-xs",
-              t === activeSymbol ? "bg-ink-900 text-fg" : "text-fgdim hover:text-fg"
-            )}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              borderRight: "1px solid var(--line)",
+              padding: "6px 12px",
+              fontSize: 12,
+              background: t === activeSymbol ? "var(--bg-0)" : "transparent",
+              color: t === activeSymbol ? "var(--fg-0)" : "var(--fg-2)",
+              border: "none",
+              cursor: "pointer",
+              transition: "color 0.2s",
+            }}
+            onMouseEnter={(e) => {
+              if (t !== activeSymbol) e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              if (t !== activeSymbol) e.currentTarget.style.color = "var(--fg-2)";
+            }}
           >
             {t}
-            <span className="text-2xs text-fgdim">{timeframe}</span>
+            <span style={{ fontSize: 10, color: "var(--fg-2)" }}>{timeframe}</span>
             {tickets.length > 1 && (
               <span
                 onClick={(e) => closeTab(t, e)}
-                className="ml-1 rounded px-1 text-fgdim hover:bg-ink-700 hover:text-fg"
+                style={{
+                  marginLeft: 4,
+                  borderRadius: 4,
+                  padding: 4,
+                  color: "var(--fg-2)",
+                  cursor: "pointer",
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bg-2)"; e.currentTarget.style.color = "var(--fg-0)"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "var(--fg-2)"; }}
                 title="Close tab"
               >×</span>
             )}
           </button>
         ))}
         <button
-          className="px-2 text-fgdim hover:text-fg"
+          style={{
+            padding: "0 8px",
+            color: "var(--fg-2)",
+            background: "transparent",
+            border: "none",
+            cursor: "pointer",
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.color = "var(--fg-0)"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.color = "var(--fg-2)"; }}
           title="Add tab — pick next popular symbol"
           onClick={() => {
             const next = symbolsData?.find((s) => !tickets.includes(s.code));
@@ -379,89 +504,527 @@ export function ChartPanel() {
       </div>
 
       {/* Toolbar */}
-      <div className="flex items-center justify-between border-b border-line bg-ink-900 px-2 py-1">
-        <div className="flex items-center gap-2">
-          <div className="mono-tab flex items-baseline gap-2">
-            <span className="text-sm font-semibold">{activeSymbol}</span>
-            {symMeta && <span className="text-2xs text-fgdim">{symMeta.description}</span>}
-            <span className="text-bad">{live ? live.bid.toFixed(symMeta?.digits ?? 5) : "—"}</span>
-            <span className="text-good">{live ? live.ask.toFixed(symMeta?.digits ?? 5) : "—"}</span>
+      <div style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        borderBottom: "1px solid var(--line)",
+        background: "var(--bg-0)",
+        padding: "4px 8px",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+            <span style={{ fontSize: 14, fontWeight: 600 }}>{activeSymbol}</span>
+            {symMeta && <span style={{ fontSize: 10, color: "var(--fg-2)" }}>{symMeta.description}</span>}
+            <span style={{ color: "var(--sell)" }}>{live ? live.bid.toFixed(symMeta?.digits ?? 5) : "—"}</span>
+            <span style={{ color: "var(--buy)" }}>{live ? live.ask.toFixed(symMeta?.digits ?? 5) : "—"}</span>
             <span
-              className={cn(
-                "ml-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs",
-                sseStatus === "open" ? "bg-good/10 text-good" : sseStatus === "connecting" ? "bg-warn/10 text-warn" : "bg-bad/10 text-bad",
-              )}
+              style={{
+                marginLeft: 8,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                borderRadius: 4,
+                padding: "2px 6px",
+                fontSize: 10,
+                background:
+                  sseStatus === "open"
+                    ? "var(--buy-dim)"
+                    : sseStatus === "connecting"
+                    ? "var(--accent-dim)"
+                    : "var(--sell-dim)",
+                color:
+                  sseStatus === "open"
+                    ? "var(--buy)"
+                    : sseStatus === "connecting"
+                    ? "var(--accent)"
+                    : "var(--sell)",
+              }}
               title={`stream ${sseStatus}`}
             >
-              <span className={cn("h-1.5 w-1.5 rounded-full", sseStatus === "open" ? "bg-good" : sseStatus === "connecting" ? "bg-warn" : "bg-bad")} />
+              <span
+                style={{
+                  width: 6,
+                  height: 6,
+                  borderRadius: "50%",
+                  background:
+                    sseStatus === "open"
+                      ? "var(--buy)"
+                      : sseStatus === "connecting"
+                      ? "var(--accent)"
+                      : "var(--sell)",
+                }}
+              />
               {sseStatus === "open" ? "LIVE" : sseStatus === "connecting" ? "…" : "OFF"}
             </span>
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          {TIMEFRAMES.map((tf) => (
-            <button
-              key={tf}
-              onClick={() => setTimeframe(tf)}
-              className={cn(
-                "rounded border px-1.5 py-0.5 text-2xs",
-                timeframe === tf
-                  ? "border-brand-500/40 bg-brand-500/10 text-brand-400"
-                  : "border-line bg-ink-700 text-fgdim hover:text-fg"
-              )}
-            >
-              {tf}
-            </button>
-          ))}
-          <div className="mx-1 h-4 w-px bg-line" />
-          <button onClick={() => setChartMode("candles")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "candles" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Candles"><CandleIcon className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setChartMode("line")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "line" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Line"><LineChart className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setChartMode("bar")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "bar" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Bar"><BarChart2 className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Crosshair"><Crosshair className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool("trendline")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "trendline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Trendline"><PencilRuler className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool("pointer")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "pointer" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Pointer"><MousePointer2 className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool("hline")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "hline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Horizontal line">H-Line</button>
-          <button onClick={() => setDrawingTool("rect")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "rect" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Rectangle">Rect</button>
-          <button onClick={() => setDrawingTool("fib")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "fib" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Fibonacci retracement">Fib</button>
-          <button onClick={() => { setAnnotationsBySymbol((prev) => ({ ...prev, [activeSymbol]: [] })); setDraftAnnotation(null); setToast("Chart drawings cleared"); }} className="rounded px-1.5 py-0.5 text-2xs text-fgdim hover:bg-ink-700 hover:text-fg" title="Clear drawings">Clear</button>
-          <button onClick={zoomIn} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom in"><Plus className="h-3.5 w-3.5" /></button>
-          <button onClick={zoomOut} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom out"><Minus className="h-3.5 w-3.5" /></button>
-          <button onClick={() => { const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0); setAlertPrice(p > 0 ? p.toFixed(5) : ""); setAlertOpen(true); }} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Alert"><Bell className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setIndicatorOpen(true)} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", (showSma || showEma) ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Indicators"><Settings2 className="h-3.5 w-3.5" /></button>
-          <button onClick={enterFullscreen} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Full screen"><Maximize2 className="h-3.5 w-3.5" /></button>
-          <div className="mx-1 h-4 w-px bg-line" />
-          <Button variant="brand" size="sm" onClick={() => setTicketOpen(true)}>New Order</Button>
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <button onClick={() => setChartMode("candles")} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: chartMode === "candles" ? "var(--accent-dim)" : "transparent",
+            color: chartMode === "candles" ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (chartMode !== "candles") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (chartMode !== "candles") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Candles"><CandleIcon className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setChartMode("line")} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: chartMode === "line" ? "var(--accent-dim)" : "transparent",
+            color: chartMode === "line" ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (chartMode !== "line") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (chartMode !== "line") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Line"><LineChart className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setChartMode("bar")} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: chartMode === "bar" ? "var(--accent-dim)" : "transparent",
+            color: chartMode === "bar" ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (chartMode !== "bar") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (chartMode !== "bar") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Bar"><BarChart2 className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: drawingTool === "crosshair" ? "var(--accent-dim)" : "transparent",
+            color: drawingTool === "crosshair" ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (drawingTool !== "crosshair") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (drawingTool !== "crosshair") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Crosshair"><Crosshair className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setDrawingTool("trendline")} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: drawingTool === "trendline" ? "var(--accent-dim)" : "transparent",
+            color: drawingTool === "trendline" ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (drawingTool !== "trendline") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (drawingTool !== "trendline") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Trendline"><PencilRuler className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setDrawingTool("pointer")} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: drawingTool === "pointer" ? "var(--accent-dim)" : "transparent",
+            color: drawingTool === "pointer" ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (drawingTool !== "pointer") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (drawingTool !== "pointer") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Pointer"><MousePointer2 className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setDrawingTool("hline")} style={cBtn(drawingTool === "hline")}
+            onMouseEnter={(e) => {
+              if (drawingTool !== "hline") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (drawingTool !== "hline") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Horizontal line">H-Line</button>
+          <button onClick={() => setDrawingTool("rect")} style={cBtn(drawingTool === "rect")}
+            onMouseEnter={(e) => {
+              if (drawingTool !== "rect") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (drawingTool !== "rect") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Rectangle">Rect</button>
+          <button onClick={() => setDrawingTool("fib")} style={cBtn(drawingTool === "fib")}
+            onMouseEnter={(e) => {
+              if (drawingTool !== "fib") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (drawingTool !== "fib") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Fibonacci retracement">Fib</button>
+          <button onClick={() => { setAnnotationsBySymbol((prev) => ({ ...prev, [activeSymbol]: [] })); setDraftAnnotation(null); setToast("Chart drawings cleared"); }} style={{
+            borderRadius: 4,
+            padding: "2px 6px",
+            fontSize: 10,
+            background: "transparent",
+            color: "var(--fg-2)",
+            border: "none",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--bg-2)";
+              e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = "var(--fg-2)";
+            }}
+            title="Clear drawings">Clear</button>
+          <button onClick={zoomIn} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: "transparent",
+            color: "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--bg-2)";
+              e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = "var(--fg-2)";
+            }}
+            title="Zoom in"><Plus className="h-3.5 w-3.5" /></button>
+          <button onClick={zoomOut} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: "transparent",
+            color: "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--bg-2)";
+              e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = "var(--fg-2)";
+            }}
+            title="Zoom out"><Minus className="h-3.5 w-3.5" /></button>
+          <button onClick={() => { const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0); setAlertPrice(p > 0 ? p.toFixed(5) : ""); setAlertOpen(true); }} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: "transparent",
+            color: "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--bg-2)";
+              e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = "var(--fg-2)";
+            }}
+            title="Alert"><Bell className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setIndicatorOpen(true)} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: (showSma || showEma) ? "var(--accent-dim)" : "transparent",
+            color: (showSma || showEma) ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (!showSma && !showEma) {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (!showSma && !showEma) {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Indicators"><Settings2 className="h-3.5 w-3.5" /></button>
+          <button onClick={enterFullscreen} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: "transparent",
+            color: "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--bg-2)";
+              e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = "var(--fg-2)";
+            }}
+            title="Full screen"><Maximize2 className="h-3.5 w-3.5" /></button>
+          <div style={{ margin: "0 4px", width: 1, height: 16, background: "var(--line)" }} />
+          <button style={{
+            borderRadius: 4,
+            padding: "2px 8px",
+            fontSize: 12,
+            fontWeight: 600,
+            background: "var(--accent)",
+            color: "white",
+            border: "none",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.opacity = "0.9";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.opacity = "1";
+            }}
+            onClick={() => setTicketOpen(true)}>New Order</button>
         </div>
       </div>
 
       {/* Chart windows */}
-      <div className={cn("relative flex-1 overflow-hidden", drawingTool !== "pointer" && "cursor-crosshair")}>
-        <div className="absolute right-2 top-2 z-30 flex flex-col gap-1 rounded border border-line bg-ink-800/95 p-1 shadow-lg">
-          <button onClick={zoomIn} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom in"><Plus className="h-3.5 w-3.5" /></button>
-          <button onClick={zoomOut} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom out"><Minus className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Crosshair"><Crosshair className="h-3.5 w-3.5" /></button>
-          <button onClick={() => { const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0); setAlertPrice(p > 0 ? p.toFixed(5) : ""); setAlertOpen(true); }} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Alert"><Bell className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setIndicatorOpen(true)} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", (showSma || showEma) ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Indicator"><Settings2 className="h-3.5 w-3.5" /></button>
+      <div style={{
+        position: "relative",
+        flex: 1,
+        overflow: "hidden",
+        cursor: drawingTool !== "pointer" ? "crosshair" : "default",
+      }}>
+        <div style={{
+          position: "absolute",
+          right: 8,
+          top: 8,
+          zIndex: 30,
+          display: "flex",
+          flexDirection: "column",
+          gap: 4,
+          borderRadius: 4,
+          border: "1px solid var(--line)",
+          background: "var(--bg-1)",
+          opacity: 0.95,
+          padding: 4,
+          boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)",
+        }}>
+          <button onClick={zoomIn} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: "transparent",
+            color: "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--bg-2)";
+              e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = "var(--fg-2)";
+            }}
+            title="Zoom in"><Plus className="h-3.5 w-3.5" /></button>
+          <button onClick={zoomOut} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: "transparent",
+            color: "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--bg-2)";
+              e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = "var(--fg-2)";
+            }}
+            title="Zoom out"><Minus className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: drawingTool === "crosshair" ? "var(--accent-dim)" : "transparent",
+            color: drawingTool === "crosshair" ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (drawingTool !== "crosshair") {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (drawingTool !== "crosshair") {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Crosshair"><Crosshair className="h-3.5 w-3.5" /></button>
+          <button onClick={() => { const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0); setAlertPrice(p > 0 ? p.toFixed(5) : ""); setAlertOpen(true); }} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: "transparent",
+            color: "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = "var(--bg-2)";
+              e.currentTarget.style.color = "var(--fg-0)";
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = "transparent";
+              e.currentTarget.style.color = "var(--fg-2)";
+            }}
+            title="Alert"><Bell className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setIndicatorOpen(true)} style={{
+            borderRadius: 4,
+            padding: 4,
+            border: "none",
+            background: (showSma || showEma) ? "var(--accent-dim)" : "transparent",
+            color: (showSma || showEma) ? "var(--accent)" : "var(--fg-2)",
+            cursor: "pointer",
+          }}
+            onMouseEnter={(e) => {
+              if (!showSma && !showEma) {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (!showSma && !showEma) {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }
+            }}
+            title="Indicator"><Settings2 className="h-3.5 w-3.5" /></button>
         </div>
 
         {windowLayout === "tile" && !maximizedTicket ? (
-          <div className="grid h-full grid-cols-1 gap-2 p-2 md:grid-cols-2">
+          <div style={{
+            display: "grid",
+            height: "100%",
+            gridTemplateColumns: "repeat(auto-fit, minmax(50%, 1fr))",
+            gap: 8,
+            padding: 8,
+          }}>
             {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
           </div>
         ) : windowLayout === "cascade" && !maximizedTicket ? (
-          <div className="relative h-full p-2">
+          <div style={{
+            position: "relative",
+            height: "100%",
+            padding: 8,
+          }}>
             {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
           </div>
         ) : (
           renderChartWindow(visibleWindowSymbols[0], 0)
         )}
         {toast && (
-          <div className="absolute left-3 top-3 rounded border border-line bg-ink-800 px-2 py-1 text-2xs text-fg">
+          <div style={{
+            position: "absolute",
+            left: 12,
+            top: 12,
+            borderRadius: 4,
+            border: "1px solid var(--line)",
+            background: "var(--bg-1)",
+            padding: "4px 8px",
+            fontSize: 10,
+            color: "var(--fg-0)",
+          }}>
             {toast}
           </div>
         )}
         {drawingTool !== "pointer" && (
-          <div className="pointer-events-none absolute bottom-2 right-2 rounded border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-brand-300">
+          <div style={{
+            pointerEvents: "none",
+            position: "absolute",
+            bottom: 8,
+            right: 8,
+            borderRadius: 4,
+            border: "1px solid oklch(0.72 0.17 45 / .35)",
+            background: "var(--accent-dim)",
+            padding: "2px 8px",
+            fontSize: 10,
+            fontWeight: 600,
+            textTransform: "uppercase",
+            letterSpacing: "0.05em",
+            color: "var(--accent)",
+          }}>
             {drawingTool} tool active — click on chart to place
           </div>
         )}
@@ -470,60 +1033,197 @@ export function ChartPanel() {
       {ticketOpen && <TradeTicket symbol={activeSymbol} initialSide={ticketSide} onClose={() => setTicketOpen(false)} />}
 
       {calcOpen && (
-        <div className="absolute right-4 top-20 z-20 w-72 rounded border border-line bg-ink-800 shadow-2xl">
-          <div className="flex items-center justify-between border-b border-line bg-ink-700 px-3 py-2 text-xs font-semibold">
+        <div style={{
+          position: "absolute",
+          right: 16,
+          top: 80,
+          zIndex: 20,
+          width: 288,
+          borderRadius: 4,
+          border: "1px solid var(--line)",
+          background: "var(--bg-1)",
+          boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
+        }}>
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderBottom: "1px solid var(--line)",
+            background: "var(--bg-2)",
+            padding: "8px 12px",
+            fontSize: 12,
+            fontWeight: 600,
+          }}>
             <span>Trade Calculator</span>
-            <button className="text-fgdim hover:text-fg" onClick={() => setCalcOpen(false)}>×</button>
+            <button style={{
+              color: "var(--fg-2)",
+              background: "transparent",
+              border: "none",
+              cursor: "pointer",
+            }}
+              onMouseEnter={(e) => { e.currentTarget.style.color = "var(--fg-0)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = "var(--fg-2)"; }}
+              onClick={() => setCalcOpen(false)}>×</button>
           </div>
-          <div className="space-y-2 p-3 text-xs">
-            <label className="block">
-              <span className="text-fgdim">Volume (lots)</span>
-              <input value={calcVolume} onChange={(e) => setCalcVolume(e.target.value)} className="mt-1 w-full rounded border border-line bg-ink-700 px-2 py-1" />
+          <div style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            padding: 12,
+            fontSize: 12,
+          }}>
+            <label style={{ display: "block" }}>
+              <span style={{ color: "var(--fg-2)" }}>Volume (lots)</span>
+              <input value={calcVolume} onChange={(e) => setCalcVolume(e.target.value)} style={{
+                marginTop: 4,
+                width: "100%",
+                borderRadius: 4,
+                border: "1px solid var(--line)",
+                background: "var(--bg-2)",
+                padding: "4px 8px",
+                color: "var(--fg-0)",
+              }} />
             </label>
-            <label className="block">
-              <span className="text-fgdim">Leverage</span>
-              <input value={calcLeverage} onChange={(e) => setCalcLeverage(e.target.value)} className="mt-1 w-full rounded border border-line bg-ink-700 px-2 py-1" />
+            <label style={{ display: "block" }}>
+              <span style={{ color: "var(--fg-2)" }}>Leverage</span>
+              <input value={calcLeverage} onChange={(e) => setCalcLeverage(e.target.value)} style={{
+                marginTop: 4,
+                width: "100%",
+                borderRadius: 4,
+                border: "1px solid var(--line)",
+                background: "var(--bg-2)",
+                padding: "4px 8px",
+                color: "var(--fg-0)",
+              }} />
             </label>
-            <div className="rounded border border-line bg-ink-900 px-2 py-2 text-fgdim">
-              Est. Margin: <span className="mono-tab text-fg">${((Number(calcVolume) || 0) * 100000 / Math.max(Number(calcLeverage) || 1, 1)).toFixed(2)}</span>
+            <div style={{
+              borderRadius: 4,
+              border: "1px solid var(--line)",
+              background: "var(--bg-0)",
+              padding: "8px",
+              color: "var(--fg-2)",
+            }}>
+              Est. Margin: <span style={{ color: "var(--fg-0)" }}>${((Number(calcVolume) || 0) * 100000 / Math.max(Number(calcLeverage) || 1, 1)).toFixed(2)}</span>
             </div>
           </div>
         </div>
       )}
 
       {alertOpen && (
-        <div className="absolute right-4 top-56 z-20 w-80 rounded border border-line bg-ink-800 shadow-2xl">
-          <div className="flex items-center justify-between border-b border-line bg-ink-700 px-3 py-2 text-xs font-semibold">
+        <div style={{
+          position: "absolute",
+          right: 16,
+          top: 224,
+          zIndex: 20,
+          width: 320,
+          borderRadius: 4,
+          border: "1px solid var(--line)",
+          background: "var(--bg-1)",
+          boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
+        }}>
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderBottom: "1px solid var(--line)",
+            background: "var(--bg-2)",
+            padding: "8px 12px",
+            fontSize: 12,
+            fontWeight: 600,
+          }}>
             <span>Alert Manager</span>
-            <button className="text-fgdim hover:text-fg" onClick={() => setAlertOpen(false)}>×</button>
+            <button style={{
+              color: "var(--fg-2)",
+              background: "transparent",
+              border: "none",
+              cursor: "pointer",
+            }}
+              onMouseEnter={(e) => { e.currentTarget.style.color = "var(--fg-0)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = "var(--fg-2)"; }}
+              onClick={() => setAlertOpen(false)}>×</button>
           </div>
-          <div className="space-y-2 border-b border-line p-2 text-xs">
-            <label className="block">
-              <span className="text-fgdim">Price</span>
+          <div style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            borderBottom: "1px solid var(--line)",
+            padding: 8,
+            fontSize: 12,
+          }}>
+            <label style={{ display: "block" }}>
+              <span style={{ color: "var(--fg-2)" }}>Price</span>
               <input
                 value={alertPrice}
                 onChange={(e) => setAlertPrice(e.target.value)}
                 placeholder="Enter alert price"
-                className="mt-1 w-full rounded border border-line bg-ink-700 px-2 py-1"
+                style={{
+                  marginTop: 4,
+                  width: "100%",
+                  borderRadius: 4,
+                  border: "1px solid var(--line)",
+                  background: "var(--bg-2)",
+                  padding: "4px 8px",
+                  color: "var(--fg-0)",
+                }}
               />
             </label>
             <button
               onClick={() => addAlert(alertPrice)}
-              className="w-full rounded border border-brand-500/40 bg-brand-500/10 px-2 py-1 text-brand-300 hover:bg-brand-500/20"
+              style={{
+                width: "100%",
+                borderRadius: 4,
+                border: "1px solid oklch(0.72 0.17 45 / .35)",
+                background: "var(--accent-dim)",
+                padding: "4px 8px",
+                color: "var(--accent)",
+                cursor: "pointer",
+                fontSize: 12,
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "oklch(0.72 0.17 45 / .15)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "var(--accent-dim)"; }}
             >
               Add Price Alert
             </button>
           </div>
-          <div className="max-h-48 overflow-auto p-2 text-xs">
+          <div style={{
+            maxHeight: 192,
+            overflow: "auto",
+            padding: 8,
+            fontSize: 12,
+          }}>
             {alertMarkers.length === 0 ? (
-              <div className="px-2 py-3 text-fgdim">No alerts set. Use toolbar bell to add one.</div>
+              <div style={{
+                padding: "12px 8px",
+                color: "var(--fg-2)",
+              }}>No alerts set. Use toolbar bell to add one.</div>
             ) : (
-              <ul className="space-y-1">
+              <ul style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 4,
+                listStyle: "none",
+              }}>
                 {alertMarkers.map((m, i) => (
-                  <li key={`${m.price}-${i}`} className="flex items-center justify-between rounded border border-line/70 bg-ink-900 px-2 py-1">
+                  <li key={`${m.price}-${i}`} style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    borderRadius: 4,
+                    border: "1px solid oklch(0.25 0.005 250 / .25)",
+                    background: "var(--bg-0)",
+                    padding: "4px 8px",
+                  }}>
                     <span>{m.label ?? activeSymbol} @ {m.price.toFixed(5)}</span>
                     <button
-                      className="text-bad hover:underline"
+                      style={{
+                        color: "var(--sell)",
+                        background: "transparent",
+                        border: "none",
+                        cursor: "pointer",
+                        textDecoration: "underline",
+                      }}
+                      onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.8"; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
                       onClick={() => setAlertMarkers((prev) => prev.filter((_, idx) => idx !== i))}
                     >
                       Remove
@@ -537,26 +1237,100 @@ export function ChartPanel() {
       )}
 
       {indicatorOpen && (
-        <div className="absolute right-4 top-32 z-20 w-80 rounded border border-line bg-ink-800 shadow-2xl">
-          <div className="flex items-center justify-between border-b border-line bg-ink-700 px-3 py-2 text-xs font-semibold">
+        <div style={{
+          position: "absolute",
+          right: 16,
+          top: 128,
+          zIndex: 20,
+          width: 320,
+          borderRadius: 4,
+          border: "1px solid var(--line)",
+          background: "var(--bg-1)",
+          boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
+        }}>
+          <div style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderBottom: "1px solid var(--line)",
+            background: "var(--bg-2)",
+            padding: "8px 12px",
+            fontSize: 12,
+            fontWeight: 600,
+          }}>
             <span>Indicator Selector</span>
-            <button className="text-fgdim hover:text-fg" onClick={() => setIndicatorOpen(false)}>×</button>
+            <button style={{
+              color: "var(--fg-2)",
+              background: "transparent",
+              border: "none",
+              cursor: "pointer",
+            }}
+              onMouseEnter={(e) => { e.currentTarget.style.color = "var(--fg-0)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = "var(--fg-2)"; }}
+              onClick={() => setIndicatorOpen(false)}>×</button>
           </div>
-          <div className="space-y-2 p-3 text-xs">
-            <label className="flex items-center justify-between rounded border border-line bg-ink-900 px-2 py-2">
+          <div style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 8,
+            padding: 12,
+            fontSize: 12,
+          }}>
+            <label style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              borderRadius: 4,
+              border: "1px solid var(--line)",
+              background: "var(--bg-0)",
+              padding: "8px",
+            }}>
               <span>Simple Moving Average (SMA)</span>
               <input type="checkbox" checked={showSma} onChange={(e) => setShowSma(e.target.checked)} />
             </label>
-            <label className="flex items-center justify-between rounded border border-line/60 bg-ink-900/60 px-2 py-2 text-fgdim" title="Not enabled in this phase">
+            <label style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              borderRadius: 4,
+              border: "1px solid oklch(0.25 0.005 250 / .2)",
+              background: "rgba(0, 0, 0, 0.3)",
+              padding: "8px",
+              color: "var(--fg-2)",
+            }} title="Not enabled in this phase">
               <span>Exponential Moving Average (EMA)</span>
               <input type="checkbox" checked={showEma} onChange={(e) => setShowEma(e.target.checked)} disabled />
             </label>
-            <div className="rounded border border-line/60 bg-ink-900/60 px-2 py-1 text-2xs text-fgdim">
+            <div style={{
+              borderRadius: 4,
+              border: "1px solid oklch(0.25 0.005 250 / .2)",
+              background: "rgba(0, 0, 0, 0.3)",
+              padding: "4px 8px",
+              fontSize: 10,
+              color: "var(--fg-2)",
+            }}>
               EMA is not enabled in this phase.
             </div>
             <button
               onClick={() => setIndicatorOpen(false)}
-              className="w-full rounded border border-line px-2 py-1 text-fgdim hover:bg-ink-700 hover:text-fg"
+              style={{
+                width: "100%",
+                borderRadius: 4,
+                border: "1px solid var(--line)",
+                padding: "4px 8px",
+                color: "var(--fg-2)",
+                background: "transparent",
+                cursor: "pointer",
+                fontSize: 12,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.background = "var(--bg-2)";
+                e.currentTarget.style.color = "var(--fg-0)";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.background = "transparent";
+                e.currentTarget.style.color = "var(--fg-2)";
+              }}
             >
               Done
             </button>

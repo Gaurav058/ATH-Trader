@@ -1,7 +1,6 @@
 "use client";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/cn";
 import { useShell } from "./shell-context";
 
 type MenuItem = {
@@ -376,7 +375,7 @@ export function CommandMenu() {
 
   return (
     <>
-      <nav ref={ref} role="menubar" aria-label="Main terminal menu" className="relative z-[120] flex min-h-[36px] items-center overflow-x-auto border-b border-line bg-ink-800 px-2 text-xs md:px-3">
+      <nav ref={ref} role="menubar" aria-label="Main terminal menu" className="relative z-[120] flex h-full items-center overflow-x-auto px-2 text-[11px]" style={{ background: "var(--bg-1)", borderBottom: "1px solid var(--line)", color: "var(--fg-1)" }}>
         {menuNames.map((name, menuIdx) => (
           <div key={name} className="relative">
             <button
@@ -390,17 +389,24 @@ export function CommandMenu() {
                 e.preventDefault();
                 setOpen((prev) => (prev === name ? null : name));
               }}
-              onMouseEnter={() => {
+              onMouseEnter={(e) => {
                 if (open) {
                   setOpen(name);
                   setActiveIndex(0);
+                } else {
+                  (e.currentTarget as HTMLButtonElement).style.background = "var(--bg-3)";
+                  (e.currentTarget as HTMLButtonElement).style.color = "var(--fg-0)";
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (open !== name) {
+                  (e.currentTarget as HTMLButtonElement).style.background = "";
+                  (e.currentTarget as HTMLButtonElement).style.color = "";
                 }
               }}
               onKeyDown={(e) => onMenuButtonKeyDown(e, name)}
-              className={cn(
-                "whitespace-nowrap rounded-sm px-2.5 py-2 outline-none hover:bg-ink-600 focus-visible:bg-ink-600 focus-visible:ring-1 focus-visible:ring-brand-500/40 md:px-3",
-                open === name && "bg-ink-600 text-fg"
-              )}
+              className="whitespace-nowrap px-2.5 py-1 h-full grid place-items-center outline-none cursor-default"
+              style={open === name ? { background: "var(--bg-3)", color: "var(--fg-0)" } : undefined}
             >
               {name}
             </button>
@@ -409,7 +415,8 @@ export function CommandMenu() {
                 id={`menu-${name.toLowerCase()}`}
                 role="menu"
                 aria-label={name}
-                className="absolute left-0 top-full z-50 min-w-[220px] rounded border border-line bg-ink-800 py-1 shadow-xl"
+                className="absolute left-0 top-full z-50 min-w-[220px] rounded py-1 shadow-xl"
+                style={{ background: "var(--bg-1)", border: "1px solid var(--line)" }}
               >
                 {MENUS[name].map((item, i) => (
                   <button
@@ -418,20 +425,41 @@ export function CommandMenu() {
                     role="menuitem"
                     disabled={item.disabled}
                     onClick={() => exec(item)}
-                    onMouseEnter={() => setActiveIndex(i)}
-                    onFocus={() => setActiveIndex(i)}
+                    onMouseEnter={(e) => {
+                      setActiveIndex(i);
+                      if (!item.disabled && i !== activeIndex) {
+                        (e.currentTarget as HTMLButtonElement).style.background = "var(--bg-3)";
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (i !== activeIndex) {
+                        (e.currentTarget as HTMLButtonElement).style.background = "";
+                      }
+                    }}
+                    onFocus={(e) => {
+                      if (!item.disabled) {
+                        (e.currentTarget as HTMLButtonElement).style.background = "var(--bg-3)";
+                        setActiveIndex(i);
+                      }
+                    }}
+                    onBlur={(e) => {
+                      if (i !== activeIndex) {
+                        (e.currentTarget as HTMLButtonElement).style.background = "";
+                      }
+                    }}
                     onKeyDown={(e) => onMenuItemKeyDown(e, name, i)}
                     title={item.disabledReason}
-                    className={cn(
-                      "flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-sm outline-none",
-                      i === activeIndex && !item.disabled && "bg-ink-600",
-                      item.disabled
-                        ? "cursor-not-allowed text-fgdim/60"
-                        : "text-fg hover:bg-ink-600 focus-visible:bg-ink-600"
-                    )}
+                    className="flex w-full items-center justify-between gap-4 px-3 py-2 text-left text-sm outline-none"
+                    style={
+                      i === activeIndex && !item.disabled
+                        ? { background: "var(--bg-3)", color: "var(--fg-0)" }
+                        : item.disabled
+                          ? { cursor: "not-allowed", color: "var(--fg-3)" }
+                          : { color: "var(--fg-0)" }
+                    }
                   >
                     <span>{item.label}</span>
-                    {item.shortcut && <span className="text-2xs text-fgdim">{item.shortcut}</span>}
+                    {item.shortcut && <span style={{ fontSize: "10px", color: "var(--fg-2)" }}>{item.shortcut}</span>}
                   </button>
                 ))}
               </div>
@@ -440,7 +468,7 @@ export function CommandMenu() {
         ))}
       </nav>
       {toast && (
-        <div className="fixed bottom-4 right-4 z-[200] animate-in fade-in slide-in-from-bottom-2 rounded border border-line bg-ink-700 px-4 py-2 text-xs text-fg shadow-xl">
+        <div className="fixed bottom-4 right-4 z-[200] animate-in fade-in slide-in-from-bottom-2 rounded px-4 py-2 text-xs shadow-xl" style={{ background: "var(--bg-2)", border: "1px solid var(--line)", color: "var(--fg-0)" }}>
           {toast}
         </div>
       )}

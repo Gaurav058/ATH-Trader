@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/cn";
 import { useApi } from "@/lib/use-api";
 import { toAccount } from "@/lib/adapters";
 import { useSession } from "@/lib/session";
@@ -170,10 +169,11 @@ export function NavigatorPanel() {
     const hasChildren = !!node.children?.length;
     const isOpen = expanded.has(node.id);
     const isFav = favourites.includes(node.label);
-    const indentClass =
-      depth <= 0 ? "pl-1.5" :
-      depth === 1 ? "pl-4" :
-      depth === 2 ? "pl-7" : "pl-10";
+    const paddingLeft =
+      depth <= 0 ? 6 :
+      depth === 1 ? 16 :
+      depth === 2 ? 28 : 40;
+    const [isHovered, setIsHovered] = React.useState(false);
     return (
       <div key={node.id}>
         <button
@@ -183,19 +183,52 @@ export function NavigatorPanel() {
             e.preventDefault();
             setCtx({ accountId: node.accountId });
           }}
-          className={cn("flex w-full items-center gap-1 px-1 py-0.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg", indentClass)}
+          onMouseEnter={() => setIsHovered(true)}
+          onMouseLeave={() => setIsHovered(false)}
+          className="tree node"
+          style={{
+            display: "flex",
+            width: "100%",
+            alignItems: "center",
+            gap: "4px",
+            paddingLeft: `${paddingLeft}px`,
+            paddingRight: "4px",
+            paddingTop: "2px",
+            paddingBottom: "2px",
+            textAlign: "left",
+            color: "var(--fg-2)",
+            backgroundColor: isHovered ? "var(--bg-2)" : "transparent",
+            border: "none",
+            cursor: "pointer",
+            fontSize: "12px",
+            transition: "background-color 0.15s ease",
+          }}
         >
-          <span className="inline-flex w-3 items-center justify-center text-2xs text-fgdim">
+          <span
+            style={{
+              display: "inline-flex",
+              width: "12px",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: "10px",
+              color: "var(--fg-2)",
+            }}
+          >
             {hasChildren ? (isOpen ? "-" : "+") : "•"}
           </span>
-          <span className="truncate">{node.label}</span>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{node.label}</span>
           {!hasChildren && (
             <span
               onClick={(e) => {
                 e.stopPropagation();
                 toggleFavourite(node.label);
               }}
-              className={cn("ml-auto text-2xs", isFav ? "text-warn" : "text-fgdim/60")}
+              style={{
+                marginLeft: "auto",
+                fontSize: "10px",
+                color: isFav ? "var(--accent)" : "var(--fg-3)",
+                cursor: "pointer",
+              }}
               title={isFav ? "Remove from favourites" : "Add to favourites"}
             >
               ★
@@ -209,91 +242,140 @@ export function NavigatorPanel() {
     );
   }
 
+  const [ctxHoveredBtn, setCtxHoveredBtn] = React.useState<string | null>(null);
+
   return (
-    <section className="relative flex min-h-0 flex-col border-t border-line bg-ink-900">
-      <div className="border-b border-line bg-ink-800 px-2 py-1 text-xs font-semibold">Navigator</div>
-      <div className="flex-1 overflow-auto p-1.5 text-xs">
+    <section className="panel" style={{ position: "relative", display: "flex", minHeight: 0, flexDirection: "column", borderTop: "1px solid var(--line)", background: "var(--bg-0)" }}>
+      <div className="p-head" style={{ borderBottom: "1px solid var(--line)", background: "var(--bg-1)", paddingLeft: "8px", paddingRight: "8px", paddingTop: "4px", paddingBottom: "4px", fontSize: "12px", fontWeight: "600" }}>Navigator</div>
+      <div style={{ flex: 1, overflow: "auto", padding: "6px", fontSize: "12px" }}>
         {tab === "Common" && (
-          <div className="rounded border border-line/70 bg-ink-800/60 py-1">
+          <div style={{ borderRadius: "4px", border: "1px solid oklch(0.25 0.005 250 / .25)", background: "oklch(0.06 0.01 250 / .6)", paddingTop: "4px", paddingBottom: "4px" }}>
             {TREE.map((group) => renderNode(group))}
           </div>
         )}
         {tab === "Favourites" && (
-          <div className="rounded border border-line/70 bg-ink-800/60 p-1">
+          <div style={{ borderRadius: "4px", border: "1px solid oklch(0.25 0.005 250 / .25)", background: "oklch(0.06 0.01 250 / .6)", padding: "4px" }}>
             {favourites.length === 0 ? (
-              <div className="px-2 py-3 text-2xs text-fgdim">No favourites yet.</div>
+              <div style={{ paddingLeft: "8px", paddingRight: "8px", paddingTop: "12px", paddingBottom: "12px", fontSize: "10px", color: "var(--fg-2)" }}>No favourites yet.</div>
             ) : (
-              favourites.map((fav) => (
-                <div key={fav} className="flex w-full items-center justify-between px-2 py-1 text-fgdim hover:bg-ink-700 hover:text-fg">
-                  <button
-                    onClick={() => setToast(`Opened favourite: ${fav}`)}
-                    className="flex-1 text-left"
+              favourites.map((fav) => {
+                const [favHovered, setFavHovered] = React.useState(false);
+                return (
+                  <div
+                    key={fav}
+                    style={{
+                      display: "flex",
+                      width: "100%",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingLeft: "8px",
+                      paddingRight: "8px",
+                      paddingTop: "4px",
+                      paddingBottom: "4px",
+                      color: "var(--fg-2)",
+                      backgroundColor: favHovered ? "var(--bg-2)" : "transparent",
+                      transition: "background-color 0.15s ease",
+                    }}
+                    onMouseEnter={() => setFavHovered(true)}
+                    onMouseLeave={() => setFavHovered(false)}
                   >
-                    {fav}
-                  </button>
-                  <button
-                    onClick={() => setFavourites((prev) => prev.filter((x) => x !== fav))}
-                    className="ml-2 text-warn hover:text-bad"
-                    title="Remove from favourites"
-                  >
-                    ★
-                  </button>
-                </div>
-              ))
+                    <button
+                      onClick={() => setToast(`Opened favourite: ${fav}`)}
+                      style={{ flex: 1, textAlign: "left", background: "none", border: "none", color: "var(--fg-2)", cursor: "pointer", fontSize: "12px" }}
+                    >
+                      {fav}
+                    </button>
+                    <button
+                      onClick={() => setFavourites((prev) => prev.filter((x) => x !== fav))}
+                      style={{
+                        marginLeft: "8px",
+                        color: "var(--accent)",
+                        background: "none",
+                        border: "none",
+                        cursor: "pointer",
+                        fontSize: "12px",
+                      }}
+                      title="Remove from favourites"
+                    >
+                      ★
+                    </button>
+                  </div>
+                );
+              })
             )}
           </div>
         )}
       </div>
-      <div className="flex border-t border-line bg-ink-800 text-2xs">
+      <div style={{ display: "flex", borderTop: "1px solid var(--line)", background: "var(--bg-1)", fontSize: "10px" }}>
         {(["Common", "Favourites"] as NavTab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={cn(
-              "border-r border-line px-3 py-1.5",
-              tab === t ? "bg-ink-900 text-fg" : "text-fgdim hover:text-fg"
-            )}
+            style={{
+              borderRight: "1px solid var(--line)",
+              paddingLeft: "12px",
+              paddingRight: "12px",
+              paddingTop: "6px",
+              paddingBottom: "6px",
+              background: tab === t ? "var(--bg-0)" : "transparent",
+              color: tab === t ? "var(--fg-0)" : "var(--fg-2)",
+              border: "none",
+              cursor: "pointer",
+              fontSize: "10px",
+              transition: "all 0.15s ease",
+            }}
+            onMouseEnter={(e) => {
+              if (tab !== t) {
+                (e.currentTarget as HTMLButtonElement).style.color = "var(--fg-0)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (tab !== t) {
+                (e.currentTarget as HTMLButtonElement).style.color = "var(--fg-2)";
+              }
+            }}
           >
             {t}
           </button>
         ))}
       </div>
       {ctx && (
-        <div className="absolute right-2 top-12 z-[220] min-w-[210px] rounded border border-line bg-ink-800 py-1 text-xs shadow-2xl" onClick={(e) => e.stopPropagation()}>
-          <button
-            onClick={() => { router.push("/accounts/new"); setCtx(null); setToast("Opening new account form…"); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Open an Account
-          </button>
-          <button
-            onClick={() => { openAccountAction("login", ctx.accountId); setCtx(null); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Login to Trade Account
-          </button>
-          <button
-            onClick={() => { openAccountAction("changePassword", ctx.accountId); setCtx(null); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Change Password
-          </button>
-          <button
-            onClick={() => { openAccountAction("delete", ctx.accountId); setCtx(null); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Delete Account
-          </button>
-          <button
-            onClick={() => { openAccountAction("registerVps", ctx.accountId); setCtx(null); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Register a Virtual Server
-          </button>
+        <div style={{ position: "absolute", right: "8px", top: "48px", zIndex: 220, minWidth: "210px", borderRadius: "4px", border: "1px solid var(--line)", background: "var(--bg-1)", paddingTop: "4px", paddingBottom: "4px", fontSize: "12px", boxShadow: "0 20px 25px -5px rgb(0 0 0 / 0.1)" }} onClick={(e) => e.stopPropagation()}>
+          {[
+            { label: "Open an Account", action: () => { router.push("/accounts/new"); setCtx(null); setToast("Opening new account form…"); } },
+            { label: "Login to Trade Account", action: () => { openAccountAction("login", ctx.accountId); setCtx(null); } },
+            { label: "Change Password", action: () => { openAccountAction("changePassword", ctx.accountId); setCtx(null); } },
+            { label: "Delete Account", action: () => { openAccountAction("delete", ctx.accountId); setCtx(null); } },
+            { label: "Register a Virtual Server", action: () => { openAccountAction("registerVps", ctx.accountId); setCtx(null); } },
+          ].map((item) => (
+            <button
+              key={item.label}
+              onClick={item.action}
+              onMouseEnter={() => setCtxHoveredBtn(item.label)}
+              onMouseLeave={() => setCtxHoveredBtn(null)}
+              style={{
+                display: "block",
+                width: "100%",
+                paddingLeft: "12px",
+                paddingRight: "12px",
+                paddingTop: "6px",
+                paddingBottom: "6px",
+                textAlign: "left",
+                color: "var(--fg-0)",
+                background: ctxHoveredBtn === item.label ? "var(--bg-2)" : "transparent",
+                border: "none",
+                cursor: "pointer",
+                fontSize: "12px",
+                transition: "background-color 0.15s ease",
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
       )}
       {toast && (
-        <div className="pointer-events-none absolute bottom-7 left-2 right-2 rounded border border-line bg-ink-700 px-2 py-1 text-2xs text-fg shadow-xl">
+        <div style={{ pointerEvents: "none", position: "absolute", bottom: "28px", left: "8px", right: "8px", borderRadius: "4px", border: "1px solid var(--line)", background: "var(--bg-2)", paddingLeft: "8px", paddingRight: "8px", paddingTop: "4px", paddingBottom: "4px", fontSize: "10px", color: "var(--fg-0)", boxShadow: "0 20px 25px -5px rgb(0 0 0 / 0.1)" }}>
           {toast}
         </div>
       )}

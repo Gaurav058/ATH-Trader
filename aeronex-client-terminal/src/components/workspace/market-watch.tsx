@@ -1,7 +1,6 @@
 "use client";
 import * as React from "react";
 import { Star, Search } from "lucide-react";
-import { cn } from "@/lib/cn";
 import { useShell } from "@/components/shell/shell-context";
 import { apiPost, apiGet } from "@/lib/api-client";
 import { useApi } from "@/lib/use-api";
@@ -30,6 +29,11 @@ const GROUP_LABELS: Record<string, string> = {
   COMMODITIES: "Commodities", EQUITY: "Equity",
 };
 
+const fmtPx = (n: number, digits: number) => {
+  if (n <= 0) return "—";
+  return n.toFixed(digits);
+};
+
 export function MarketWatch() {
   const { activeSymbol, setActiveSymbol, oneClickTrading, account } = useShell();
   const [q, setQ] = React.useState("");
@@ -52,15 +56,11 @@ export function MarketWatch() {
 
   React.useEffect(() => {
     const accts = accountsData ?? [];
-    if (accts.length === 0) {
-      setAccountId("");
-      return;
-    }
+    if (accts.length === 0) { setAccountId(""); return; }
     const match = accts.find((a) => a.id === account || a.id.includes(account));
     setAccountId(match?.id ?? accts[0]?.id ?? "");
   }, [account, accountsData]);
 
-  // Poll quotes every 3s
   React.useEffect(() => {
     if (!activeSymbols.length) return;
     const codes = activeSymbols.map((s) => s.code).join(",");
@@ -77,7 +77,7 @@ export function MarketWatch() {
           rows.forEach((r) => { m[r.symbol] = r; });
           return m;
         });
-      } catch { /* offline — keep stale */ }
+      } catch {}
     };
     poll();
     const t = setInterval(poll, QUOTE_POLL_MS);
@@ -94,13 +94,13 @@ export function MarketWatch() {
     });
   };
 
-  const displayGroups = ["All", "Fav", ...apiGroups.map((g) => GROUP_LABELS[g] ?? g)];
+  const displayGroups = ["All", "Favorites", ...apiGroups.map((g) => GROUP_LABELS[g] ?? g)];
 
   const rows: DisplayRow[] = activeSymbols
     .filter((s) => {
       const label = GROUP_LABELS[s.group] ?? s.group;
-      if (group === "Fav" && !favorites.has(s.code)) return false;
-      if (group !== "All" && group !== "Fav" && label !== group) return false;
+      if (group === "Favorites" && !favorites.has(s.code)) return false;
+      if (group !== "All" && group !== "Favorites" && label !== group) return false;
       if (!q) return true;
       return (s.code + s.description).toLowerCase().includes(q.toLowerCase());
     })
@@ -111,10 +111,8 @@ export function MarketWatch() {
       const ask  = q_?.ask ?? 0;
       const chg  = prev > 0 ? ((bid - prev) / prev) * 100 : 0;
       return {
-        symbol: s.code, name: s.description,
-        bid, ask, prevBid: prev, changePct: chg,
-        group: GROUP_LABELS[s.group] ?? s.group,
-        favorite: favorites.has(s.code),
+        symbol: s.code, name: s.description, bid, ask, prevBid: prev, changePct: chg,
+        group: GROUP_LABELS[s.group] ?? s.group, favorite: favorites.has(s.code),
         digits: s.digits ?? 5,
       };
     });
@@ -131,7 +129,7 @@ export function MarketWatch() {
       setPendingTrade({ symbol, side });
       await apiPost("/api/trades", { accountId, symbol, side, volume: oneClickVolume });
       window.dispatchEvent(new CustomEvent("trades-created"));
-      setToast(`✓ ${side} ${symbol} · ${oneClickVolume} lots`);
+      setToast(`${side} ${symbol} · ${oneClickVolume} lots`);
     } catch (e) {
       setToast(`Trade failed: ${e instanceof Error ? e.message : "error"}`);
     } finally {
@@ -145,120 +143,147 @@ export function MarketWatch() {
   };
 
   return (
-    <div className="flex h-full flex-col border-r border-line bg-ink-900">
-      <div className="border-b border-line bg-ink-800 p-2">
-        <div className="flex items-center gap-1 rounded border border-line bg-ink-700 px-2">
-          <Search className="h-3 w-3 text-fgdim" />
+    <div className="panel" style={{ minHeight: 0, height: "100%" }}>
+      {/* Panel header */}
+      <div className="p-head">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 11h10M3 9V5.5M6 9V3M9 9V6M12 9V4" />
+        </svg>
+        <span className="t">Market Watch</span>
+        <span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--fg-3)", marginLeft: 6 }}>{rows.length}</span>
+        <span className="sp" />
+      </div>
+
+      {/* Search */}
+      <div style={{ display: "flex", gap: 6, padding: "6px 8px", borderBottom: "1px solid var(--line)", flexShrink: 0 }}>
+        <div style={{ position: "relative", flex: 1 }}>
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search symbol…"
-            className="h-6 flex-1 bg-transparent text-xs focus:outline-none"
+            className="w-full rounded-[5px] text-[11.5px] font-medium"
+            style={{
+              height: 26, padding: "0 10px 0 30px",
+              background: "var(--bg-2)", border: "1px solid var(--line)",
+              color: "var(--fg-0)", outline: "none",
+            }}
           />
+          <span style={{ position: "absolute", left: 10, top: 7, color: "var(--fg-3)" }}>
+            <Search size={12} />
+          </span>
         </div>
-        <div className="mt-2 flex flex-wrap gap-1">
-          {displayGroups.map((g) => (
-            <button
-              key={g}
-              onClick={() => setGroup(g)}
-              className={cn(
-                "rounded border px-1.5 py-0.5 text-2xs",
-                group === g
-                  ? "border-brand-500/40 bg-brand-500/10 text-brand-400"
-                  : "border-line bg-ink-700 text-fgdim hover:text-fg"
-              )}
-            >
-              {g}
-            </button>
-          ))}
-        </div>
-        {oneClickTrading && (
-          <div className="mt-2 flex items-center gap-1.5">
-            <span className="text-2xs text-fgdim">Vol:</span>
-            <select
-              value={oneClickVolume}
-              onChange={(e) => updateVolume(parseFloat(e.target.value))}
-              className="h-5 rounded border border-line bg-ink-700 px-1 text-2xs text-fg focus:outline-none"
-              aria-label="One-click trade volume"
-            >
-              {VOLUME_OPTIONS.map((v) => (
-                <option key={v} value={v}>{v.toFixed(2)}</option>
-              ))}
-            </select>
-            <span className="text-2xs text-fgdim">lots</span>
-          </div>
-        )}
       </div>
 
-      <div className="flex-1 overflow-y-auto">
+      {/* Category tabs */}
+      <div style={{ display: "flex", gap: 3, padding: "5px 8px", borderBottom: "1px solid var(--line)", flexWrap: "wrap", flexShrink: 0 }}>
+        {displayGroups.map((g) => (
+          <button
+            key={g}
+            onClick={() => setGroup(g)}
+            style={{
+              height: 20, padding: "0 7px", borderRadius: 3,
+              fontSize: 10, letterSpacing: "0.02em",
+              background: group === g ? "var(--accent-dim)" : "var(--bg-2)",
+              color: group === g ? "var(--accent)" : "var(--fg-2)",
+              border: group === g ? "1px solid oklch(0.72 0.17 45 / .35)" : "1px solid var(--line)",
+              display: "inline-grid", placeItems: "center", cursor: "default",
+            }}
+          >
+            {g}
+          </button>
+        ))}
+      </div>
+
+      {/* Volume control (one-click mode) */}
+      {oneClickTrading && (
+        <div style={{ padding: "4px 8px", borderBottom: "1px solid var(--line)", display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+          <span style={{ fontSize: 10, color: "var(--fg-3)" }}>Vol:</span>
+          <select
+            value={oneClickVolume}
+            onChange={(e) => updateVolume(parseFloat(e.target.value))}
+            style={{
+              height: 20, borderRadius: 3, padding: "0 4px", fontSize: 10,
+              background: "var(--bg-2)", border: "1px solid var(--line)", color: "var(--fg-0)",
+              outline: "none",
+            }}
+            aria-label="One-click trade volume"
+          >
+            {VOLUME_OPTIONS.map((v) => (
+              <option key={v} value={v}>{v.toFixed(2)}</option>
+            ))}
+          </select>
+          <span style={{ fontSize: 10, color: "var(--fg-3)" }}>lots</span>
+        </div>
+      )}
+
+      {/* Table */}
+      <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
         {!symbolsData && (
-          <div className="p-4 text-center text-xs text-fgdim">Loading symbols…</div>
+          <div style={{ padding: 16, textAlign: "center", fontSize: 11, color: "var(--fg-3)" }}>Loading symbols…</div>
         )}
         {symbolsData && rows.length === 0 && (
-          <div className="p-4 text-center text-xs text-fgdim">No symbols match filter.</div>
+          <div style={{ padding: 16, textAlign: "center", fontSize: 11, color: "var(--fg-3)" }}>No symbols match filter.</div>
         )}
         {rows.length > 0 && (
-          <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-ink-700 text-2xs uppercase tracking-wider text-fgdim">
+          <table className="tbl">
+            <thead>
               <tr>
-                <th className="px-2 py-1 text-left">Symbol</th>
-                <th className="px-2 py-1 text-right">Bid</th>
-                <th className="px-2 py-1 text-right">Ask</th>
-                <th className="px-2 py-1 text-right">Chg%</th>
-                {oneClickTrading && <th className="px-2 py-1 text-right">Trade</th>}
+                <th style={{ textAlign: "left" }}>Symbol</th>
+                <th>Bid</th>
+                <th>Ask</th>
+                <th>%</th>
+                {oneClickTrading && <th>Trade</th>}
               </tr>
             </thead>
             <tbody>
               {rows.map((s) => {
-                const active = s.symbol === activeSymbol;
-                const digits = s.digits;
+                const isActive = s.symbol === activeSymbol;
+                const up = s.changePct >= 0;
                 return (
                   <tr
                     key={s.symbol}
                     onClick={() => !oneClickTrading && setActiveSymbol(s.symbol)}
-                    className={cn(
-                      "mono-tab border-b border-line/40 transition-colors",
-                      oneClickTrading ? "hover:bg-ink-700" : "cursor-pointer",
-                      active ? "bg-brand-500/10" : ""
-                    )}
+                    className={isActive ? "active" : ""}
+                    style={{ cursor: oneClickTrading ? "default" : "pointer" }}
                   >
-                    <td className="px-2 py-1.5">
-                      <div className="flex items-center gap-1">
+                    <td style={{ textAlign: "left" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
                         <button
                           onClick={(e) => { e.stopPropagation(); toggleFav(s.symbol); }}
-                          className="flex-shrink-0"
+                          style={{ color: s.favorite ? "var(--accent)" : "var(--fg-3)", fontSize: 10, flexShrink: 0 }}
                           title={s.favorite ? "Remove from favourites" : "Add to favourites"}
                         >
-                          <Star className={cn("h-3 w-3", s.favorite ? "text-warn" : "text-fgdim/40")}
-                            fill={s.favorite ? "#f5a524" : "transparent"} />
+                          <Star size={10} fill={s.favorite ? "currentColor" : "none"} />
                         </button>
-                        <div>
-                          <div className="font-semibold">{s.symbol}</div>
-                          <div className="text-2xs text-fgdim">{s.name}</div>
+                        <div style={{ minWidth: 0, overflow: "hidden" }}>
+                          <div style={{ fontFamily: "var(--ui)", fontWeight: 600, fontSize: 11, color: "var(--fg-0)", lineHeight: 1.15 }}>{s.symbol}</div>
+                          <div style={{ fontFamily: "var(--ui)", fontSize: 9.5, color: "var(--fg-3)", lineHeight: 1.15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="px-2 py-1.5 text-right text-bad">
-                      {s.bid > 0 ? s.bid.toFixed(digits) : "—"}
-                    </td>
-                    <td className="px-2 py-1.5 text-right text-good">
-                      {s.ask > 0 ? s.ask.toFixed(digits) : "—"}
-                    </td>
-                    <td className={cn("px-2 py-1.5 text-right", s.changePct >= 0 ? "text-good" : "text-bad")}>
-                      {s.bid > 0 ? `${s.changePct >= 0 ? "+" : ""}${s.changePct.toFixed(2)}%` : "—"}
+                    <td style={{ color: up ? "var(--buy)" : "var(--sell)" }}>{fmtPx(s.bid, s.digits)}</td>
+                    <td style={{ color: up ? "var(--buy)" : "var(--sell)" }}>{fmtPx(s.ask, s.digits)}</td>
+                    <td style={{ color: up ? "var(--buy)" : "var(--sell)" }}>
+                      {s.bid > 0 ? `${up ? "+" : ""}${s.changePct.toFixed(2)}%` : "—"}
                     </td>
                     {oneClickTrading && (
-                      <td className="px-2 py-1.5 text-right">
-                        <div className="flex justify-end gap-1">
+                      <td>
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: 4 }}>
                           <button
                             onClick={(e) => { e.stopPropagation(); executeTrade(s.symbol, "BUY"); }}
                             disabled={!!pendingTrade}
-                            className={cn("rounded bg-good/20 px-1.5 py-0.5 text-2xs text-good hover:bg-good/30", pendingTrade?.symbol === s.symbol && pendingTrade?.side === "BUY" && "animate-pulse")}
+                            style={{
+                              padding: "2px 6px", borderRadius: 4, fontSize: 10, fontWeight: 600,
+                              background: "var(--buy-dim)", color: "var(--buy)",
+                            }}
                           >{pendingTrade?.symbol === s.symbol && pendingTrade?.side === "BUY" ? "…" : "BUY"}</button>
                           <button
                             onClick={(e) => { e.stopPropagation(); executeTrade(s.symbol, "SELL"); }}
                             disabled={!!pendingTrade}
-                            className={cn("rounded bg-bad/20 px-1.5 py-0.5 text-2xs text-bad hover:bg-bad/30", pendingTrade?.symbol === s.symbol && pendingTrade?.side === "SELL" && "animate-pulse")}
+                            style={{
+                              padding: "2px 6px", borderRadius: 4, fontSize: 10, fontWeight: 600,
+                              background: "var(--sell-dim)", color: "var(--sell)",
+                            }}
                           >{pendingTrade?.symbol === s.symbol && pendingTrade?.side === "SELL" ? "…" : "SELL"}</button>
                         </div>
                       </td>
@@ -270,8 +295,10 @@ export function MarketWatch() {
           </table>
         )}
       </div>
+
+      {/* Toast */}
       {toast && (
-        <div className="border-t border-line bg-ink-800 px-2 py-1.5 text-2xs text-fgdim">
+        <div style={{ borderTop: "1px solid var(--line)", background: "var(--bg-2)", padding: "4px 8px", fontSize: 10, color: "var(--fg-2)" }}>
           {toast}
         </div>
       )}

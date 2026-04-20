@@ -3,7 +3,6 @@ import * as React from "react";
 import { X, Info, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/cn";
 import { useShell } from "@/components/shell/shell-context";
 import { apiPost, apiGet, ApiError } from "@/lib/api-client";
 import type { Account as ApiAccount } from "@/lib/api-types";
@@ -101,62 +100,77 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
   }
 
   return (
-    <div className="absolute right-4 top-20 z-20 w-80 rounded border border-line bg-ink-800 shadow-2xl">
-      <div className="flex items-center justify-between border-b border-line bg-ink-700 px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold">New Order</span>
+    <div style={{ position: "absolute", right: 16, top: 80, zIndex: 20, width: 320, borderRadius: 6, border: "1px solid var(--line)", background: "var(--bg-1)", boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.1)" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid var(--line)", background: "var(--bg-2)", padding: "8px 12px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>New Order</span>
           <Badge tone="brand">{symbol}</Badge>
         </div>
-        <button title="Close ticket" aria-label="Close ticket" onClick={onClose} className="text-fgdim hover:text-fg"><X className="h-3.5 w-3.5" /></button>
+        <button title="Close ticket" aria-label="Close ticket" onClick={onClose} style={{ color: "var(--fg-2)", cursor: "pointer", background: "none", border: "none", padding: 0 }}><X className="h-3.5 w-3.5" /></button>
       </div>
-      <div className="space-y-3 p-3 text-xs">
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 12, fontSize: 12 }}>
         {state === "success" ? (
-          <div className="flex flex-col items-center gap-2 py-6 text-center">
-            <CheckCircle2 className="h-8 w-8 text-good" />
-            <div className="font-semibold text-good">Order Placed</div>
-            <div className="text-fgdim">{side} {volume} {symbol} @ {type === "MARKET" ? "Market" : price}</div>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, paddingTop: 24, paddingBottom: 24, textAlign: "center" }}>
+            <CheckCircle2 className="h-8 w-8" style={{ color: "var(--buy)" }} />
+            <div style={{ fontWeight: 600, color: "var(--buy)" }}>Order Placed</div>
+            <div style={{ color: "var(--fg-2)" }}>{side} {volume} {symbol} @ {type === "MARKET" ? "Market" : price}</div>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 gap-2">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <button
                 onClick={() => { setSide("SELL"); if (quote) setPrice(quote.bid.toString()); }}
-                className={cn(
-                  "rounded border px-3 py-2 text-left",
-                  side === "SELL" ? "border-bad bg-bad/10 text-bad" : "border-line bg-ink-700"
-                )}
+                style={{
+                  borderRadius: 6,
+                  border: side === "SELL" ? "1px solid oklch(0.66 0.2 25 / .35)" : "1px solid var(--line)",
+                  background: side === "SELL" ? "var(--sell-dim)" : "var(--bg-2)",
+                  color: side === "SELL" ? "var(--sell)" : "var(--fg-2)",
+                  padding: "8px 12px",
+                  textAlign: "left",
+                  cursor: "pointer"
+                }}
               >
-                <div className="text-2xs uppercase tracking-wider text-fgdim">Sell · Bid</div>
-                <div className="mono-tab text-lg font-semibold">{quote?.bid ?? "—"}</div>
+                <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--fg-2)" }}>Sell · Bid</div>
+                <div style={{ fontSize: 18, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{quote?.bid ?? "—"}</div>
               </button>
               <button
                 onClick={() => { setSide("BUY"); if (quote) setPrice(quote.ask.toString()); }}
-                className={cn(
-                  "rounded border px-3 py-2 text-left",
-                  side === "BUY" ? "border-good bg-good/10 text-good" : "border-line bg-ink-700"
-                )}
+                style={{
+                  borderRadius: 6,
+                  border: side === "BUY" ? "1px solid oklch(0.72 0.17 145 / .35)" : "1px solid var(--line)",
+                  background: side === "BUY" ? "var(--buy-dim)" : "var(--bg-2)",
+                  color: side === "BUY" ? "var(--buy)" : "var(--fg-2)",
+                  padding: "8px 12px",
+                  textAlign: "left",
+                  cursor: "pointer"
+                }}
               >
-                <div className="text-2xs uppercase tracking-wider text-fgdim">Buy · Ask</div>
-                <div className="mono-tab text-lg font-semibold">{quote?.ask ?? "—"}</div>
+                <div style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--fg-2)" }}>Buy · Ask</div>
+                <div style={{ fontSize: 18, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{quote?.ask ?? "—"}</div>
               </button>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
               {(["MARKET","LIMIT","STOP"] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setType(t)}
-                  className={cn(
-                    "rounded border px-2 py-1 text-2xs",
-                    type === t ? "border-brand-500/40 bg-brand-500/10 text-brand-400" : "border-line bg-ink-700 text-fgdim"
-                  )}
+                  style={{
+                    borderRadius: 6,
+                    border: type === t ? "1px solid oklch(0.72 0.17 45 / .35)" : "1px solid var(--line)",
+                    background: type === t ? "var(--accent-dim)" : "var(--bg-2)",
+                    color: type === t ? "var(--accent)" : "var(--fg-2)",
+                    padding: "4px 8px",
+                    fontSize: 10,
+                    cursor: "pointer"
+                  }}
                 >
                   {t}
                 </button>
               ))}
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <Field label="Volume (lots)" value={volume} onChange={setVolume} />
               <Field label={type === "MARKET" ? "Price (live)" : "Price"} value={price} onChange={setPrice} disabled={type === "MARKET"} />
               <Field label="Stop Loss" value={sl} onChange={setSl} placeholder="—" />
@@ -164,20 +178,20 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
             </div>
 
             {state === "error" && (
-              <div className="flex items-start gap-1 rounded border border-bad/30 bg-bad/5 p-2 text-2xs text-bad">
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 4, borderRadius: 6, border: "1px solid oklch(0.66 0.2 25 / .3)", background: "var(--sell-dim)", padding: 8, fontSize: 10, color: "var(--sell)" }}>
+                <AlertTriangle style={{ marginTop: 2, width: 12, height: 12, flexShrink: 0 }} />
                 {errorMsg || "Order failed — please try again"}
               </div>
             )}
 
-            <div className="flex items-start gap-1 rounded border border-info/30 bg-info/5 p-2 text-2xs text-info">
-              <Info className="mt-0.5 h-3 w-3 shrink-0" />
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 4, borderRadius: 6, border: "1px solid oklch(0.72 0.11 200 / .3)", background: "var(--teal-dim)", padding: 8, fontSize: 10, color: "var(--teal)" }}>
+              <Info style={{ marginTop: 2, width: 12, height: 12, flexShrink: 0 }} />
               Trading involves risk. Validate SL/TP before submitting.
             </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-2xs text-fgdim">
-                Est. margin: <span className="mono-tab text-fg">${(Number(volume) * 200).toFixed(0)}</span>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <div style={{ fontSize: 10, color: "var(--fg-2)" }}>
+                Est. margin: <span style={{ fontVariantNumeric: "tabular-nums", color: "var(--fg-0)" }}>${(Number(volume) * 200).toFixed(0)}</span>
               </div>
               <Button
                 variant={side === "BUY" ? "brand" : "danger"}
@@ -202,17 +216,34 @@ function Field({
   disabled?: boolean; placeholder?: string;
 }) {
   return (
-    <label className="block">
-      <span className="text-2xs uppercase tracking-wider text-fgdim">{label}</span>
+    <label style={{ display: "block" }}>
+      <span style={{ fontSize: 10, textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--fg-2)" }}>{label}</span>
       <input
         value={value}
         disabled={disabled}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className={cn(
-          "mono-tab mt-0.5 h-7 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:border-brand-500 focus:outline-none",
-          disabled && "opacity-60"
-        )}
+        style={{
+          fontVariantNumeric: "tabular-nums",
+          marginTop: 4,
+          height: 28,
+          width: "100%",
+          borderRadius: 6,
+          border: "1px solid var(--line)",
+          background: "var(--bg-2)",
+          padding: "0 8px",
+          fontSize: 12,
+          color: "var(--fg-0)",
+          outline: "none",
+          opacity: disabled ? 0.6 : 1,
+          cursor: disabled ? "not-allowed" : "text"
+        }}
+        onFocus={(e) => {
+          e.currentTarget.style.borderColor = "var(--accent)";
+        }}
+        onBlur={(e) => {
+          e.currentTarget.style.borderColor = "var(--line)";
+        }}
       />
     </label>
   );

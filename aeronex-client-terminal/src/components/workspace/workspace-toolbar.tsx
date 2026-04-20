@@ -1,55 +1,56 @@
 "use client";
 /**
- * MT5-style configurable workspace toolbar.
- * Users can pin/unpin toolbar items via the ⚙ menu.
- * State is persisted in localStorage under "aeronex.toolbar".
+ * MT5-style configurable workspace toolbar — restyled to match terminal design v2.
  */
 import * as React from "react";
 import {
   TrendingUp, TrendingDown, CandlestickChart, LineChart as LineIcon,
   BarChart2, Clock, Crosshair, AlarmCheck, SlidersHorizontal,
   ZoomIn, ZoomOut, Target, BarChart3, Settings2, Plus, X,
-  ChevronDown,
+  ChevronDown, Activity, MousePointer, Pencil, Maximize2, RotateCw, HelpCircle,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useShell } from "@/components/shell/shell-context";
 
 type ToolbarItemId =
   | "buy" | "sell" | "newOrder" | "chartLine" | "chartCandle" | "chartBar"
-  | "tf1m" | "tf5m" | "tf15m" | "tf1h" | "tf4h" | "tf1d"
+  | "tf1m" | "tf5m" | "tf15m" | "tf30m" | "tf1h" | "tf4h" | "tf1d" | "tf1w" | "tfMN"
   | "zoomIn" | "zoomOut" | "crosshair" | "alert" | "indicator"
-  | "positions" | "orders" | "history";
+  | "draw" | "expand";
 
-type ToolbarItem = { id: ToolbarItemId; label: string; icon: React.ComponentType<{ className?: string }> };
+type ToolbarItem = { id: ToolbarItemId; label: string; icon: React.ComponentType<{ className?: string; size?: number }> };
 
 const ALL_ITEMS: ToolbarItem[] = [
-  { id: "buy",        label: "Buy",          icon: TrendingUp },
-  { id: "sell",       label: "Sell",         icon: TrendingDown },
-  { id: "newOrder",   label: "New Order",    icon: Target },
-  { id: "chartCandle",label: "Candle",       icon: CandlestickChart },
-  { id: "chartLine",  label: "Line",         icon: LineIcon },
-  { id: "chartBar",   label: "Bar",          icon: BarChart2 },
-  { id: "tf1m",       label: "M1",           icon: Clock },
-  { id: "tf5m",       label: "M5",           icon: Clock },
-  { id: "tf15m",      label: "M15",          icon: Clock },
-  { id: "tf1h",       label: "H1",           icon: Clock },
-  { id: "tf4h",       label: "H4",           icon: Clock },
-  { id: "tf1d",       label: "D1",           icon: Clock },
-  { id: "zoomIn",     label: "Zoom In",      icon: ZoomIn },
-  { id: "zoomOut",    label: "Zoom Out",     icon: ZoomOut },
-  { id: "crosshair",  label: "Crosshair",    icon: Crosshair },
-  { id: "alert",      label: "Alert",        icon: AlarmCheck },
-  { id: "indicator",  label: "Indicator",    icon: BarChart3 },
-  { id: "positions",  label: "Positions",    icon: SlidersHorizontal },
-  { id: "orders",     label: "Orders",       icon: BarChart3 },
-  { id: "history",    label: "History",      icon: Clock },
+  { id: "buy",         label: "Buy",          icon: Plus },
+  { id: "sell",        label: "Sell",         icon: Plus },
+  { id: "newOrder",    label: "New Order",    icon: Target },
+  { id: "chartCandle", label: "Candle",       icon: CandlestickChart },
+  { id: "chartLine",   label: "Line",         icon: LineIcon },
+  { id: "chartBar",    label: "Bars",         icon: BarChart2 },
+  { id: "tf1m",        label: "M1",           icon: Clock },
+  { id: "tf5m",        label: "M5",           icon: Clock },
+  { id: "tf15m",       label: "M15",          icon: Clock },
+  { id: "tf30m",       label: "M30",          icon: Clock },
+  { id: "tf1h",        label: "H1",           icon: Clock },
+  { id: "tf4h",        label: "H4",           icon: Clock },
+  { id: "tf1d",        label: "D1",           icon: Clock },
+  { id: "tf1w",        label: "W1",           icon: Clock },
+  { id: "tfMN",        label: "MN",           icon: Clock },
+  { id: "indicator",   label: "Indicator",    icon: Activity },
+  { id: "alert",       label: "Alert",        icon: AlarmCheck },
+  { id: "crosshair",   label: "Crosshair",    icon: Crosshair },
+  { id: "draw",        label: "Draw",         icon: Pencil },
+  { id: "zoomIn",      label: "Zoom",         icon: ZoomIn },
+  { id: "zoomOut",     label: "Out",          icon: ZoomOut },
+  { id: "expand",      label: "Expand",       icon: Maximize2 },
 ];
 
 const DEFAULT_PINNED: ToolbarItemId[] = [
   "buy", "sell", "newOrder",
-  "chartCandle", "chartLine",
-  "tf1m", "tf5m", "tf15m", "tf1h", "tf4h", "tf1d",
-  "zoomIn", "zoomOut", "crosshair", "indicator", "alert",
+  "chartCandle", "chartLine", "chartBar",
+  "tf1m", "tf5m", "tf15m", "tf30m", "tf1h", "tf4h", "tf1d", "tf1w", "tfMN",
+  "indicator", "alert", "crosshair", "draw",
+  "zoomIn", "zoomOut", "expand",
 ];
 
 const LS_KEY = "aeronex.toolbar";
@@ -70,20 +71,35 @@ function emit(name: string, detail?: unknown) {
   window.dispatchEvent(new CustomEvent(name, { detail }));
 }
 
-type TF = "1m" | "5m" | "15m" | "1h" | "4h" | "1d";
+type TF = "1m" | "5m" | "15m" | "30m" | "1h" | "4h" | "1d" | "1w" | "MN";
 type ChartType = "candle" | "line" | "bar";
 
-const TF_MAP: Record<ToolbarItemId, TF | undefined> = {
-  tf1m: "1m", tf5m: "5m", tf15m: "15m", tf1h: "1h", tf4h: "4h", tf1d: "1d",
-  buy: undefined, sell: undefined, newOrder: undefined,
-  chartLine: undefined, chartCandle: undefined, chartBar: undefined,
-  zoomIn: undefined, zoomOut: undefined, crosshair: undefined,
-  alert: undefined, indicator: undefined, positions: undefined, orders: undefined, history: undefined,
+const TF_MAP: Partial<Record<ToolbarItemId, TF>> = {
+  tf1m: "1m", tf5m: "5m", tf15m: "15m", tf30m: "30m", tf1h: "1h", tf4h: "4h", tf1d: "1d", tf1w: "1w", tfMN: "MN",
 };
+
+const tfItems: ToolbarItemId[] = ["tf1m", "tf5m", "tf15m", "tf30m", "tf1h", "tf4h", "tf1d", "tf1w", "tfMN"];
+const chartItems: ToolbarItemId[] = ["chartCandle", "chartLine", "chartBar"];
 
 export function WorkspaceToolbar() {
   const { timeframe } = useShell();
   const rootRef = React.useRef<HTMLDivElement>(null);
+  const [ping, setPing] = React.useState<number | null>(null);
+
+  // Poll API health every 10s for real latency
+  React.useEffect(() => {
+    const check = async () => {
+      const start = performance.now();
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        if (res.ok) setPing(Math.round(performance.now() - start));
+        else setPing(null);
+      } catch { setPing(null); }
+    };
+    check();
+    const t = setInterval(check, 10_000);
+    return () => clearInterval(t);
+  }, []);
   const [pinned, setPinned] = React.useState<ToolbarItemId[]>(DEFAULT_PINNED);
   const [customizeOpen, setCustomizeOpen] = React.useState(false);
   const [activeTf, setActiveTf] = React.useState<TF>("1h");
@@ -99,7 +115,7 @@ export function WorkspaceToolbar() {
   }, []);
 
   React.useEffect(() => {
-    const map: Record<string, TF> = { M1: "1m", M5: "5m", M15: "15m", H1: "1h", H4: "4h", D1: "1d", W1: "1d" };
+    const map: Record<string, TF> = { M1: "1m", M5: "5m", M15: "15m", H1: "1h", H4: "4h", D1: "1d", W1: "1w" };
     setActiveTf(map[timeframe] ?? "1h");
   }, [timeframe]);
 
@@ -123,74 +139,95 @@ export function WorkspaceToolbar() {
     else if (id === "crosshair")   emit("chart-crosshair");
     else if (id === "alert")       emit("chart-add-alert");
     else if (id === "indicator")   emit("chart-indicator");
-    else if (id === "positions")   emit("open-bottom-tab", "Positions");
-    else if (id === "orders")      emit("open-bottom-tab", "Orders");
-    else if (id === "history")     emit("open-bottom-tab", "History");
+    else if (id === "draw")        emit("chart-draw");
+    else if (id === "expand")      emit("chart-fullscreen");
     else {
       const tf = TF_MAP[id];
       if (tf) { setActiveTf(tf); emit("chart-tf", tf); }
     }
   };
 
-  const tfItems: ToolbarItemId[] = ["tf1m", "tf5m", "tf15m", "tf1h", "tf4h", "tf1d"];
-  const chartItems: ToolbarItemId[] = ["chartCandle", "chartLine", "chartBar"];
-
   const pinnedItems = ALL_ITEMS.filter((x) => pinned.includes(x.id));
 
+  const isGroupStart = (id: ToolbarItemId): boolean => {
+    return id === "chartCandle" || id === "tf1m" || id === "indicator" || id === "zoomIn";
+  };
+
   return (
-    <div ref={rootRef} className="relative flex min-h-[36px] flex-wrap items-center gap-px border-b border-line bg-ink-800/90 px-2">
+    <div
+      ref={rootRef}
+      className="relative flex items-center gap-[3px] overflow-hidden px-2"
+      style={{ background: "var(--bg-1)", borderBottom: "1px solid var(--line)" }}
+    >
       {pinnedItems.map((item) => {
         const Icon = item.icon;
         const isTf = tfItems.includes(item.id);
         const isChart = chartItems.includes(item.id);
-        const isActiveTf = isTf && activeTf === (TF_MAP[item.id] as TF);
+        const isActiveTf = isTf && activeTf === TF_MAP[item.id];
         const isActiveChart = isChart && activeChart === item.id.replace("chart", "").toLowerCase();
         const isBuy = item.id === "buy";
         const isSell = item.id === "sell";
+
         return (
           <React.Fragment key={item.id}>
-            {/* Separator: before tf group and chart group */}
-            {(item.id === "tf1m" || item.id === "chartCandle" || item.id === "zoomIn" || item.id === "positions") && (
-              <span className="mx-1 h-4 w-px bg-line/70" />
+            {isGroupStart(item.id) && (
+              <span className="mx-1.5 h-[18px] w-px" style={{ background: "var(--line)" }} />
             )}
-            <button
-              onClick={() => handleAction(item.id)}
-              title={item.label}
-              className={cn(
-                "flex h-7 items-center gap-1 rounded px-2 text-xs font-medium transition-colors",
-                isBuy  && "text-good hover:bg-good/10",
-                isSell && "text-bad hover:bg-bad/10",
-                !isBuy && !isSell && (isActiveTf || isActiveChart)
-                  ? "bg-brand-500/20 text-brand-300"
-                  : !isBuy && !isSell
-                  ? "text-fgdim hover:bg-ink-700 hover:text-fg"
-                  : ""
-              )}
-            >
-              <Icon className={cn("h-3.5 w-3.5", isBuy && "text-good", isSell && "text-bad")} />
-              <span className="hidden md:inline">{item.label}</span>
-            </button>
+            {isTf ? (
+              /* Timeframe chips */
+              <button
+                onClick={() => handleAction(item.id)}
+                title={item.label}
+                className={`t-chip ${isActiveTf ? "active" : ""}`}
+              >
+                {item.label}
+              </button>
+            ) : (
+              /* Regular toolbar buttons */
+              <button
+                onClick={() => handleAction(item.id)}
+                title={item.label}
+                className={cn(
+                  "t-btn",
+                  isBuy && "buy-btn",
+                  isSell && "sell-btn",
+                  !isBuy && !isSell && isActiveChart && "active",
+                )}
+              >
+                <Icon size={13} />
+                <span className="hidden md:inline">{item.label}</span>
+              </button>
+            )}
           </React.Fragment>
         );
       })}
 
-      {/* Customize button — always at end */}
-      <span className="ml-auto" />
-      <button
-        onClick={() => setCustomizeOpen((v) => !v)}
-        title="Customize toolbar"
-        className="flex h-7 items-center gap-1 rounded px-2 text-xs text-fgdim hover:bg-ink-700 hover:text-fg"
-      >
-        <Settings2 className="h-3.5 w-3.5" />
-        <ChevronDown className={cn("h-3 w-3 transition-transform", customizeOpen && "rotate-180")} />
-      </button>
+      <div style={{ flex: 1 }} />
+
+      {/* Right side: latency + AI assist */}
+      <div className="flex items-center gap-1">
+        <span className="t-btn" style={{ cursor: "default" }} title="Connection latency">
+          <RotateCw size={13} /> <span className="hidden md:inline">{ping != null ? `${ping}ms` : "—"}</span>
+        </span>
+        <button className="t-btn ghost" onClick={() => window.dispatchEvent(new CustomEvent("open-command-palette"))} title="AI Assist">
+          <HelpCircle size={13} /> <span className="hidden md:inline">AI Assist</span>
+        </button>
+        <button
+          onClick={() => setCustomizeOpen((v) => !v)}
+          title="Customize toolbar"
+          className="t-btn"
+        >
+          <Settings2 size={13} />
+          <ChevronDown className={cn("h-3 w-3 transition-transform", customizeOpen && "rotate-180")} />
+        </button>
+      </div>
 
       {/* Customize dropdown */}
       {customizeOpen && (
-        <div className="absolute right-0 top-full z-50 w-72 rounded-md border border-line bg-ink-800 p-3 shadow-xl">
-          <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-fgdim">
+        <div className="absolute right-0 top-full z-50 w-72 rounded-md p-3 shadow-xl" style={{ border: "1px solid var(--line)", background: "var(--bg-1)" }}>
+          <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--fg-2)" }}>
             <span>Customize Toolbar</span>
-            <button title="Close" onClick={() => setCustomizeOpen(false)}><X className="h-3.5 w-3.5" /></button>
+            <button title="Close" onClick={() => setCustomizeOpen(false)}><X size={14} /></button>
           </div>
           <div className="grid grid-cols-2 gap-1">
             {ALL_ITEMS.map((item) => {
@@ -200,13 +237,14 @@ export function WorkspaceToolbar() {
                 <button
                   key={item.id}
                   onClick={() => togglePin(item.id)}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded px-2 py-1.5 text-xs transition-colors",
-                    active ? "bg-brand-500/15 text-fg" : "text-fgdim hover:bg-ink-700 hover:text-fg"
-                  )}
+                  className="flex items-center gap-1.5 rounded px-2 py-1.5 text-xs transition-colors"
+                  style={{
+                    background: active ? "var(--accent-dim)" : "transparent",
+                    color: active ? "var(--fg-0)" : "var(--fg-2)",
+                  }}
                 >
-                  {active ? <X className="h-3 w-3 text-bad" /> : <Plus className="h-3 w-3 text-good" />}
-                  <Icon className="h-3.5 w-3.5" />
+                  {active ? <X size={12} style={{ color: "var(--sell)" }} /> : <Plus size={12} style={{ color: "var(--buy)" }} />}
+                  <Icon size={14} />
                   {item.label}
                 </button>
               );
@@ -215,7 +253,8 @@ export function WorkspaceToolbar() {
           <div className="mt-2 flex gap-1">
             <button
               onClick={() => { setPinned(DEFAULT_PINNED); savePinned(DEFAULT_PINNED); }}
-              className="flex-1 rounded border border-line px-2 py-1 text-xs text-fgdim hover:bg-ink-700 hover:text-fg"
+              className="flex-1 rounded px-2 py-1 text-xs"
+              style={{ border: "1px solid var(--line)", color: "var(--fg-2)" }}
             >
               Reset to defaults
             </button>
