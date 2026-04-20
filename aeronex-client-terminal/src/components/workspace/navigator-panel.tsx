@@ -173,7 +173,6 @@ export function NavigatorPanel() {
       depth <= 0 ? 6 :
       depth === 1 ? 16 :
       depth === 2 ? 28 : 40;
-    const [isHovered, setIsHovered] = React.useState(false);
     return (
       <div key={node.id}>
         <button
@@ -183,9 +182,7 @@ export function NavigatorPanel() {
             e.preventDefault();
             setCtx({ accountId: node.accountId });
           }}
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          className="tree node"
+          className="tree node nav-hover-row"
           style={{
             display: "flex",
             width: "100%",
@@ -197,7 +194,7 @@ export function NavigatorPanel() {
             paddingBottom: "2px",
             textAlign: "left",
             color: "var(--fg-2)",
-            backgroundColor: isHovered ? "var(--bg-2)" : "transparent",
+            background: "transparent",
             border: "none",
             cursor: "pointer",
             fontSize: "12px",
@@ -259,10 +256,10 @@ export function NavigatorPanel() {
               <div style={{ paddingLeft: "8px", paddingRight: "8px", paddingTop: "12px", paddingBottom: "12px", fontSize: "10px", color: "var(--fg-2)" }}>No favourites yet.</div>
             ) : (
               favourites.map((fav) => {
-                const [favHovered, setFavHovered] = React.useState(false);
                 return (
                   <div
                     key={fav}
+                    className="nav-hover-row"
                     style={{
                       display: "flex",
                       width: "100%",
@@ -273,11 +270,8 @@ export function NavigatorPanel() {
                       paddingTop: "4px",
                       paddingBottom: "4px",
                       color: "var(--fg-2)",
-                      backgroundColor: favHovered ? "var(--bg-2)" : "transparent",
                       transition: "background-color 0.15s ease",
                     }}
-                    onMouseEnter={() => setFavHovered(true)}
-                    onMouseLeave={() => setFavHovered(false)}
                   >
                     <button
                       onClick={() => setToast(`Opened favourite: ${fav}`)}

@@ -248,8 +248,8 @@ function PositionsTable({ trades, positionMode }: { trades: ApiTrade[]; position
               <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
               <Td align="right" className="text-fgdim">{t.sl ? Number(t.sl).toFixed(5) : "—"}</Td>
               <Td align="right" className="text-fgdim">{t.tp ? Number(t.tp).toFixed(5) : "—"}</Td>
-              <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
-              <Td align="right" className="text-fgdim">0.00</Td>
+              <Td align="right">{t.closePrice ? Number(t.closePrice).toFixed(5) : "—"}</Td>
+              <Td align="right" className="text-fgdim">—</Td>
               <Td align="right">
                 <span style={{ fontWeight: 600, color: Number(pnl) >= 0 ? "var(--buy)" : "var(--sell)" }}>
                   {Number(pnl) >= 0 ? "+" : "−"}${Math.abs(Number(pnl)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { apiGet } from "@/lib/api-client";
-import { transactions as mockTx } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 
 type TxRow = {
@@ -35,14 +34,7 @@ export default function Page() {
 
   const moneyRows = rows
     ? rows.filter((r) => MONEY_KINDS.has(r.kind))
-    : mockTx.map((t, i): TxRow => ({
-        id: t.id,
-        kind: t.type === "WITHDRAW" ? "WITHDRAWAL" : t.type === "TRANSFER" ? "TRANSFER_OUT" : t.type === "CREDIT" ? "CREDIT_ADJUSTMENT" : "DEPOSIT",
-        amount: t.type === "WITHDRAW" ? -t.amount : t.amount,
-        balanceAfter: 50000 + i * 100,
-        createdAt: t.time,
-        description: t.method,
-      }));
+    : [];
 
   return (
     <div className="space-y-3 p-4">

@@ -48,7 +48,7 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
     apiGet<ApiAccount[]>("/api/accounts")
       .then((accts) => {
         // Try to match by the shell's account string (could be id or code)
-        const match = accts.find((a) => a.id === account || a.id.includes(account));
+        const match = accts.find((a) => a.id === account);
         setAccountId(match?.id ?? accts[0]?.id ?? "");
       })
       .catch(() => { /* offline — will error on submit */ });

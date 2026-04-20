@@ -57,7 +57,7 @@ export function MarketWatch() {
   React.useEffect(() => {
     const accts = accountsData ?? [];
     if (accts.length === 0) { setAccountId(""); return; }
-    const match = accts.find((a) => a.id === account || a.id.includes(account));
+    const match = accts.find((a) => a.id === account);
     setAccountId(match?.id ?? accts[0]?.id ?? "");
   }, [account, accountsData]);
 
@@ -127,7 +127,11 @@ export function MarketWatch() {
     try {
       if (!accountId) { setToast("Select an account first"); return; }
       setPendingTrade({ symbol, side });
-      await apiPost("/api/trades", { accountId, symbol, side, volume: oneClickVolume });
+      const q = quotes[symbol];
+      const openPrice = side === "BUY" ? q?.ask : q?.bid;
+      const body: Record<string, unknown> = { accountId, symbol, side, volume: oneClickVolume };
+      if (openPrice && openPrice > 0) body.openPrice = openPrice;
+      await apiPost("/api/trades", body);
       window.dispatchEvent(new CustomEvent("trades-created"));
       setToast(`${side} ${symbol} · ${oneClickVolume} lots`);
     } catch (e) {

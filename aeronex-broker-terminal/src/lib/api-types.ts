@@ -51,6 +51,7 @@ export type Trade = {
   id: string; accountId: string; tenantId: string;
   symbol: string; side: "BUY" | "SELL"; volume: number;
   openPrice: number; closePrice: number | null;
+  sl?: number | null; tp?: number | null;
   profit: number | null; status: "OPEN" | "CLOSED" | "PENDING" | "CANCELED" | "REJECTED";
   openedAt: string; closedAt: string | null;
 };

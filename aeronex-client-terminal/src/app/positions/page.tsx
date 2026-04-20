@@ -4,7 +4,6 @@ import { DataGrid } from "@/components/data/data-grid";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { positions as mockPositions } from "@/lib/mock-data";
 import { useApi } from "@/lib/use-api";
 import { toAccount, toPosition } from "@/lib/adapters";
 import { apiGet } from "@/lib/api-client";
@@ -36,7 +35,7 @@ export default function Page() {
   const accounts: Account[] = apiAccounts ? apiAccounts.map(toAccount) : [];
   const selectedAccount = accounts.find((item) => item.id === account) ?? accounts[0] ?? null;
   const { data: transactions } = useApi<TxRow[]>(selectedAccount ? `/api/transactions?accountId=${selectedAccount.id}&limit=200` : "/api/transactions?limit=0");
-  const basePositions: Position[] = data ? data.map(toPosition) : mockPositions;
+  const basePositions: Position[] = data ? data.map(toPosition) : [];
 
   // Live floating P/L — poll every 3s, merge onto the position rows.
   const [floats, setFloats] = React.useState<Record<string, FloatRow>>({});
@@ -123,7 +122,7 @@ export default function Page() {
         title="Open Positions"
         actions={
           <>
-            <Button variant="outline" onClick={() => window.print()}>Export</Button>
+            <Button variant="outline" onClick={() => window.print()}>Print</Button>
             <Button variant="brand" onClick={() => setTicketOpen(true)}>New Order</Button>
           </>
         }

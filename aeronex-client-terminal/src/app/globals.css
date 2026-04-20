@@ -405,6 +405,7 @@ html, body {
 .tree .node.active { color: var(--fg-0); }
 .tree .indent-1 { padding-left: 24px; }
 .tree .indent-2 { padding-left: 40px; }
+.nav-hover-row:hover { background: var(--bg-2); }
 
 /* ─── TopBar Nav Tabs ─── */
 .nav-tabs {

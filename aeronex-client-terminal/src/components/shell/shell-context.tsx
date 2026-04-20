@@ -19,7 +19,7 @@ type Ctx = {
 const C = React.createContext<Ctx | null>(null);
 
 export function ShellProvider({ children }: { children: React.ReactNode }) {
-  const [account, setAccount] = React.useState("100234");
+  const [account, setAccount] = React.useState("");
   const [activeSymbol, setActiveSymbol] = React.useState("XAUUSD");
   const [timeframe, setTimeframe] = React.useState<Ctx["timeframe"]>("H1");
   const [helpOpen, setHelpOpen] = React.useState(false);

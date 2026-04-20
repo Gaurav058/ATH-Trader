@@ -20,7 +20,9 @@ import { createHmac } from "crypto";
 const STEP_UP_TTL_SEC = 90;
 
 function secret() {
-  return process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET ?? "dev-secret-change-me";
+  const s = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  if (!s) throw new Error("[STEP-UP] AUTH_SECRET or NEXTAUTH_SECRET must be set");
+  return s;
 }
 
 function signStepUpToken(userId: string, purpose: string, expSec: number) {
