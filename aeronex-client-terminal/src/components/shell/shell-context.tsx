@@ -4,6 +4,7 @@ import { apiGet } from "@/lib/api-client";
 
 export type NavMode = "collapsed" | "compact" | "standard" | "wide";
 const NAV_STORAGE_KEY = "aeronex.client.navMode";
+const ONE_CLICK_STORAGE_KEY = "aeronex.client.oneClickTrading";
 const NAV_WIDTHS: Record<NavMode, number> = {
   collapsed: 56,
   compact: 160,
@@ -39,12 +40,17 @@ function readNavMode(): NavMode {
   return "standard";
 }
 
+function readOneClickTrading(): boolean {
+  if (typeof window === "undefined") return false;
+  return localStorage.getItem(ONE_CLICK_STORAGE_KEY) === "1";
+}
+
 export function ShellProvider({ children }: { children: React.ReactNode }) {
   const [account, setAccount] = React.useState("");
   const [activeSymbol, setActiveSymbol] = React.useState("XAUUSD");
   const [timeframe, setTimeframe] = React.useState<Ctx["timeframe"]>("H1");
   const [helpOpen, setHelpOpen] = React.useState(false);
-  const [oneClickTrading, setOneClickTrading] = React.useState(false);
+  const [oneClickTrading, setOneClickTrading] = React.useState<boolean>(readOneClickTrading);
   // positionMode is broker-controlled — read from account config, default HEDGING
   const [positionMode, setPositionModeInternal] = React.useState<
     "HEDGING" | "NETTING"
@@ -81,6 +87,10 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
         /* keep default */
       });
   }, [account]);
+
+  React.useEffect(() => {
+    localStorage.setItem(ONE_CLICK_STORAGE_KEY, oneClickTrading ? "1" : "0");
+  }, [oneClickTrading]);
 
   return (
     <C.Provider

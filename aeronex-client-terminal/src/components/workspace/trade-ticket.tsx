@@ -86,6 +86,7 @@ export function TradeTicket({
         accountId,
         symbol,
         side,
+        type,
         volume: vol,
       };
 
@@ -105,7 +106,7 @@ export function TradeTicket({
         const limitPrice = parseFloat(price);
         if (isNaN(limitPrice))
           throw new Error("Invalid price for limit/stop order");
-        body.openPrice = limitPrice;
+        body.price = limitPrice;
       }
 
       if (sl) body.sl = parseFloat(sl);

@@ -45,21 +45,37 @@
   /* ── Depth ── */
   --panel-glow: inset 0 1px 0 rgba(255,255,255,0.025);
   --drop: 0 2px 8px rgba(0,0,0,0.4);
+
+  /* Chart tokens */
+  --chart-bg-top: #0a0e14;
+  --chart-bg-bottom: #0f1620;
+  --chart-grid: #1f2a3d;
+  --chart-axis: #6b7d99;
+  --chart-price-text: #0a0e14;
 }
 
 html[data-theme="light"] {
-  --bg-0: #f5f6f8;
-  --bg-1: #ffffff;
-  --bg-2: #f0f2f5;
-  --bg-3: #e6e9ee;
-  --bg-4: #dce1e8;
-  --line: #e3e6ea;
-  --line-2: #d0d5dc;
-  --fg-0: #0e1116;
-  --fg-1: #2b323b;
-  --fg-2: #5b636c;
-  --fg-3: #8a9199;
+  --bg-0: #eceff3;
+  --bg-1: #f3f5f8;
+  --bg-2: #e7ebf1;
+  --bg-3: #dde3ec;
+  --bg-4: #d3dbe6;
+  --line: #cfd7e2;
+  --line-2: #bbc5d2;
+  --fg-0: #11161e;
+  --fg-1: #2f3a49;
+  --fg-2: #5d6777;
+  --fg-3: #7e8897;
+  --accent-dim: oklch(0.68 0.14 45 / 0.16);
+  --buy-dim: oklch(0.70 0.16 145 / 0.14);
+  --sell-dim: oklch(0.64 0.19 25 / 0.14);
   --accent-fg: #ffffff;
+
+  --chart-bg-top: #eef3f8;
+  --chart-bg-bottom: #dfe8f3;
+  --chart-grid: #bfd0e4;
+  --chart-axis: #5c6e86;
+  --chart-price-text: #0f1724;
 }
 
 html[data-density="compact"] {
@@ -97,9 +113,19 @@ body {
   box-sizing: border-box;
 }
 
+/* Force token-based utility surfaces so light mode never keeps dark leftovers. */
+.bg-ink-900 { background-color: var(--bg-0) !important; }
+.bg-ink-800 { background-color: var(--bg-1) !important; }
+.bg-ink-700 { background-color: var(--bg-2) !important; }
+.bg-ink-600 { background-color: var(--bg-3) !important; }
+.bg-ink-500 { background-color: var(--bg-4) !important; }
+.text-fg { color: var(--fg-0) !important; }
+.text-fgdim { color: var(--fg-2) !important; }
+.border-line { border-color: var(--line) !important; }
+
 /* ─── Shell Grid (non-terminal pages: header + menubar + content) ─── */
 .grid-rows-shell {
-  grid-template-rows: 44px 26px 1fr;
+  grid-template-rows: 44px 1fr;
 }
 
 /* ─── Scrollbars ─── */
@@ -573,14 +599,14 @@ html.light {
 }
 html.light,
 html.light body {
-  background: #e8ebef !important;
+  background: var(--bg-0) !important;
   color: var(--fg-0) !important;
 }
 html.light ::-webkit-scrollbar-track {
-  background: #dde5ef;
+  background: #dde4ee;
 }
 html.light ::-webkit-scrollbar-thumb {
-  background: #8ea0b8;
+  background: #93a1b6;
   border-radius: 6px;
 }
 

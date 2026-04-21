@@ -50,9 +50,10 @@ export type Account = {
 export type Trade = {
   id: string; accountId: string; tenantId: string;
   symbol: string; side: "BUY" | "SELL"; volume: number;
+  type?: "MARKET" | "LIMIT" | "STOP";
   openPrice: number; closePrice: number | null;
   pnl: number; sl: number | null; tp: number | null;
-  status: "OPEN" | "CLOSED";
+  status: "OPEN" | "PENDING" | "CLOSED" | "CANCELED" | "REJECTED";
   openedAt: string; closedAt: string | null;
 };
 

@@ -1,10 +1,12 @@
 "use client";
-import { Bell, Settings } from "lucide-react";
+import { Bell, LifeBuoy, Moon, Settings, Sun, Wallet } from "lucide-react";
 import { useShell } from "./shell-context";
 import { useApi } from "@/lib/use-api";
 import { toAccount } from "@/lib/adapters";
 import { useSession } from "@/lib/session";
 import { apiGet } from "@/lib/api-client";
+import { firstValidAccountId, normalizeAccountRows, safeLabel } from "@/lib/account-options";
+import { useTheme } from "@/components/theme-provider";
 import type { Account as ApiAccount } from "@/lib/api-types";
 import type { Account } from "@/types";
 import React from "react";
@@ -19,10 +21,18 @@ interface BrandingConfig {
 export function UtilityHeader() {
   const router = useRouter();
   const { account, setAccount } = useShell();
+  const { theme, toggle: toggleTheme } = useTheme();
   const { user } = useSession();
   const { data: apiAccounts } = useApi<ApiAccount[]>("/api/accounts");
   const { data: notices } = useApi<{ id: string; readAt?: string | null }[]>("/api/notices");
-  const accounts: Account[] = apiAccounts ? apiAccounts.map(toAccount) : [];
+  const accounts: Account[] = React.useMemo(
+    () => (apiAccounts ? apiAccounts.map(toAccount) : []),
+    [apiAccounts]
+  );
+  const accountRows = React.useMemo(
+    () => normalizeAccountRows(accounts, (ac) => ac.id, (ac) => [ac.currency, ac.type, ac.leverage]),
+    [accounts]
+  );
   const unreadCount = notices ? notices.filter((n) => !n.readAt).length : 0;
   const accountSelectRef = React.useRef<HTMLSelectElement | null>(null);
 
@@ -51,7 +61,10 @@ export function UtilityHeader() {
   };
 
   React.useEffect(() => {
-    if (accounts.length > 0 && !accounts.find((x) => x.id === account)) setAccount(accounts[0].id);
+    if (accounts.length > 0 && !accounts.find((x) => x.id === account)) {
+      const fallbackId = firstValidAccountId(accounts, (x) => x.id);
+      if (fallbackId) setAccount(fallbackId);
+    }
   }, [accounts, account, setAccount]);
 
   const [branding, setBranding] = React.useState<BrandingConfig>({ name: "ATH", subtitle: "Client Terminal", logoUrl: "" });
@@ -76,13 +89,6 @@ export function UtilityHeader() {
     };
   }, [router]);
 
-  const navItems = [
-    { label: "Dashboard", path: "/accounts/performance" },
-    { label: "WebTerminal", path: "/", active: true },
-    { label: "Funds", path: "/funds/deposit" },
-    { label: "Support", path: "/support" },
-  ];
-
   return (
     <header
       className="flex items-stretch gap-0 overflow-hidden border-b"
@@ -93,7 +99,13 @@ export function UtilityHeader() {
       }}
     >
       {/* Brand */}
-      <div className="flex items-center gap-2.5 flex-shrink-0 pr-3 mr-1" style={{ borderRight: "1px solid var(--line)" }}>
+      <button
+        data-testid="terminal-home-brand"
+        onClick={() => router.push("/terminal")}
+        className="mr-1 flex flex-shrink-0 items-center gap-2.5 pr-3 text-left"
+        style={{ borderRight: "1px solid var(--line)" }}
+        title="Go to Trading Terminal"
+      >
         <div
           className="w-[22px] h-[22px] rounded-[5px] grid place-items-center text-xs font-extrabold"
           style={{
@@ -105,21 +117,7 @@ export function UtilityHeader() {
           A
         </div>
         <span className="text-[12.5px] font-bold tracking-[-0.01em]" style={{ color: "var(--fg-0)" }}>{branding.name}</span>
-        <span className="text-[10px] font-medium ml-0.5" style={{ color: "var(--fg-3)" }}>{branding.subtitle}</span>
-      </div>
-
-      {/* Nav Tabs */}
-      <div className="nav-tabs hidden md:flex">
-        {navItems.map((item) => (
-          <button
-            key={item.label}
-            onClick={() => router.push(item.path)}
-            className={`nav-tab ${item.active ? "active" : ""}`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      </button>
 
       {/* Right side: equity + controls */}
       <div className="ml-auto flex items-center gap-2 flex-shrink-0 pr-2.5">
@@ -137,9 +135,9 @@ export function UtilityHeader() {
                 className="pill h-[26px] w-full appearance-none pr-5 text-[12px] cursor-pointer"
                 style={{ background: "var(--bg-2)", border: "1px solid var(--line)", color: "var(--fg-1)" }}
               >
-                {accounts.map((ac) => (
-                  <option key={ac.id} value={ac.id}>
-                    {ac.id} · {ac.currency} · {ac.leverage}
+                {accountRows.map((row) => (
+                  <option key={row.key} value={row.value} disabled={!row.hasValidId}>
+                    {row.displayId} · {safeLabel(row.account.currency, "USD")} · {safeLabel(row.account.leverage, "1:100")}
                   </option>
                 ))}
               </select>
@@ -156,6 +154,31 @@ export function UtilityHeader() {
         )}
 
         {/* Icon buttons */}
+        <button
+          onClick={() => router.push("/funds/deposit")}
+          className="w-7 h-7 grid place-items-center rounded-md cursor-pointer hover:opacity-80"
+          style={{ color: "var(--fg-2)" }}
+          title="Funds"
+        >
+          <Wallet size={14} />
+        </button>
+        <button
+          onClick={() => router.push("/support/help")}
+          className="w-7 h-7 grid place-items-center rounded-md cursor-pointer hover:opacity-80"
+          style={{ color: "var(--fg-2)" }}
+          title="Help & Support"
+        >
+          <LifeBuoy size={14} />
+        </button>
+        <button
+          data-testid="theme-toggle"
+          onClick={toggleTheme}
+          className="w-7 h-7 grid place-items-center rounded-md cursor-pointer hover:opacity-80"
+          style={{ color: "var(--fg-2)" }}
+          title={theme === "dark" ? "Switch to soft light mode" : "Switch to dark mode"}
+        >
+          {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+        </button>
         <button
           onClick={() => { window.dispatchEvent(new CustomEvent("open-bottom-tab", { detail: "Notices" })); router.push("/accounts/notices"); }}
           className="relative w-7 h-7 grid place-items-center rounded-md cursor-pointer"

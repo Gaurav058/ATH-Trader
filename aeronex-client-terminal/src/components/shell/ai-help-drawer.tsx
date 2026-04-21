@@ -6,51 +6,60 @@ import { Button } from "@/components/ui/button";
 import { useShell } from "./shell-context";
 import { useApi } from "@/lib/use-api";
 import { useRouter } from "next/navigation";
+import { resolveSupportReply, SUPPORT_SUGGESTIONS, type AccountSnapshot, type PositionLite, type TransactionLite } from "@/lib/ai-support";
 
-interface ApiAccount {
+type ApiAccount = {
   id: string;
-  login: string;
   leverage: string;
   balance: number;
   equity: number;
   freeMargin: number;
   marginLevel: number | null;
-}
+};
 
-const SUGGESTIONS = [
-  "What does margin level mean?",
-  "Why was my withdrawal delayed?",
-  "Show my transactions from last month",
-  "Where do I change my password?",
-  "What does pending order mean?",
-  "How do I transfer between accounts?",
-  "Why can't I open a trade?",
-  "Explain the difference between balance and equity",
-];
+type ApiPosition = {
+  id: string;
+  symbol: string;
+  side: string;
+  volume: number;
+};
 
-const ARTICLES = [
-  "Understanding margin & equity",
-  "Deposit & withdrawal timelines",
-  "How to enable 2FA",
-  "Reading your open positions table",
-  "Resolving a blocked trade",
-];
+type ChatMessage = {
+  role: "user" | "ai";
+  text: string;
+  tone?: "normal" | "unsafe" | "command";
+};
 
 export function AIHelpDrawer() {
   const router = useRouter();
   const { helpOpen, setHelpOpen, account } = useShell();
   const [prompt, setPrompt] = React.useState("");
-  const [messages, setMessages] = React.useState<{ role: "user" | "ai"; text: string; refusal?: boolean }[]>([
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [status, setStatus] = React.useState<"idle" | "success" | "error">("idle");
+  const [messages, setMessages] = React.useState<ChatMessage[]>([
     {
       role: "ai",
-      text:
-        "Hi — I'm the AeroNex Help Assistant. I can answer common questions about platform features, account states, funds workflows, and route you to the right support area. For complex issues, please open a support ticket. I do not provide trading advice, signals, or market direction.",
+      text: "AI Support is ready. Ask platform FAQ, run safe commands like 'Open deposit page', or request account summaries such as balance, recent transactions, and open positions.",
     },
   ]);
-  const { data: apiAccounts } = useApi<ApiAccount[]>("/api/accounts");
-  const accts = apiAccounts ?? [];
-  const a = accts.find((x) => x.id === account) ?? accts[0];
-  const usedMargin = a ? Math.max(0, Number(a.equity) - Number(a.freeMargin)) : 0;
+
+  const { data: accounts } = useApi<ApiAccount[]>("/api/accounts");
+  const selected = (accounts ?? []).find((a) => a.id === account) ?? (accounts ?? [])[0] ?? null;
+
+  const positionPath = selected ? `/api/trades?status=OPEN&accountId=${selected.id}` : null;
+  const txPath = selected ? `/api/transactions?accountId=${selected.id}&limit=5` : null;
+
+  const { data: positions } = useApi<ApiPosition[]>(positionPath);
+  const { data: transactions } = useApi<TransactionLite[]>(txPath);
+
+  const ctx = React.useMemo(
+    () => ({
+      account: selected as AccountSnapshot | null,
+      positions: (positions ?? []) as PositionLite[],
+      transactions: transactions ?? [],
+    }),
+    [selected, positions, transactions]
+  );
 
   if (!helpOpen) return null;
 
@@ -59,28 +68,51 @@ export function AIHelpDrawer() {
     router.push(path);
   }
 
-  function send(text: string) {
-    if (!text.trim()) return;
-    const adviceRegex = /\b(buy|sell|long|short|should i|recommend|best trade|signal|price target|predict|forecast)\b/i;
-    const refusal = adviceRegex.test(text);
-    const answer = refusal
-      ? "I can't provide directional advice, trade recommendations or signals. I can, however, explain order types, margin, position sizing, and account restrictions — or route you to support."
-      : neutralAnswer(text);
-    setMessages((m) => [
-      ...m,
-      { role: "user", text },
-      { role: "ai", text: answer, refusal },
-    ]);
-    setPrompt("");
+  async function send(text: string) {
+    const input = text.trim();
+    if (!input) return;
+
+    setIsLoading(true);
+    setStatus("idle");
+    try {
+      const reply = resolveSupportReply(input, ctx);
+      await Promise.resolve();
+      setMessages((m) => [
+        ...m,
+        { role: "user", text: input },
+        {
+          role: "ai",
+          text: reply.text,
+          tone: reply.mode === "unsafe" ? "unsafe" : reply.mode === "command" ? "command" : "normal",
+        },
+      ]);
+
+      if (reply.navigateTo) {
+        openRoute(reply.navigateTo);
+      }
+      setStatus("success");
+      setPrompt("");
+    } catch {
+      setStatus("error");
+      setMessages((m) => [
+        ...m,
+        { role: "user", text: input },
+        { role: "ai", text: "Assistant temporarily unavailable. Please try again.", tone: "unsafe" },
+      ]);
+    } finally {
+      setIsLoading(false);
+    }
   }
+
+  const usedMargin = selected ? Math.max(0, Number(selected.equity) - Number(selected.freeMargin)) : 0;
 
   return (
     <aside className="flex w-[380px] max-w-[92vw] shrink-0 flex-col border-l border-line bg-ink-900">
       <div className="flex items-center justify-between border-b border-line bg-ink-800 px-3 py-2">
         <div className="flex items-center gap-2">
           <Sparkles className="h-3.5 w-3.5 text-brand-400" />
-          <span className="text-xs font-semibold">AI Help Assistant</span>
-          <Badge tone="brand">Help · Neutral</Badge>
+          <span className="text-xs font-semibold">AI Support</span>
+          <Badge tone="brand">FAQ · Commands · Account</Badge>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => openRoute("/ai-help")} className="rounded border border-line px-2 py-1 text-2xs text-fgdim hover:bg-ink-700 hover:text-fg">Open Full Page</button>
@@ -93,7 +125,7 @@ export function AIHelpDrawer() {
       <div className="flex-1 space-y-3 overflow-y-auto p-3 text-xs">
         <div className="rounded border border-good/30 bg-good/5 p-2 text-2xs text-good">
           <ShieldCheck className="mr-1 inline h-3 w-3" />
-          Compliance-safe: no market advice, no signals, no directional guidance.
+          Compliance-safe: no market advice, no directional signals, no trade recommendations.
         </div>
 
         <div className="space-y-2">
@@ -103,8 +135,10 @@ export function AIHelpDrawer() {
               className={
                 m.role === "user"
                   ? "ml-8 rounded border border-brand-500/30 bg-brand-500/10 p-2"
-                  : m.refusal
+                  : m.tone === "unsafe"
                   ? "mr-8 rounded border border-warn/30 bg-warn/10 p-2 text-warn"
+                  : m.tone === "command"
+                  ? "mr-8 rounded border border-brand-500/25 bg-brand-500/10 p-2 text-brand-300"
                   : "mr-8 rounded border border-line bg-ink-800 p-2"
               }
             >
@@ -113,38 +147,38 @@ export function AIHelpDrawer() {
           ))}
         </div>
 
-        {a ? (
+        {selected ? (
           <section>
             <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">Account snapshot</div>
             <div className="grid grid-cols-2 gap-2 rounded border border-line bg-ink-800 p-2 text-2xs">
-              <div><div className="text-fgdim">Account</div><div className="mono-tab">{a.id}</div></div>
-              <div><div className="text-fgdim">Leverage</div><div className="mono-tab">{a.leverage}</div></div>
-              <div><div className="text-fgdim">Balance</div><div className="mono-tab">${a.balance?.toLocaleString() ?? "—"}</div></div>
-              <div><div className="text-fgdim">Equity</div><div className="mono-tab">${a.equity?.toLocaleString() ?? "—"}</div></div>
+              <div><div className="text-fgdim">Account</div><div className="mono-tab">{selected.id}</div></div>
+              <div><div className="text-fgdim">Leverage</div><div className="mono-tab">{selected.leverage}</div></div>
+              <div><div className="text-fgdim">Balance</div><div className="mono-tab">${selected.balance?.toLocaleString() ?? "—"}</div></div>
+              <div><div className="text-fgdim">Equity</div><div className="mono-tab">${selected.equity?.toLocaleString() ?? "—"}</div></div>
               <div><div className="text-fgdim">Used Margin</div><div className="mono-tab">${usedMargin.toLocaleString()}</div></div>
-              <div><div className="text-fgdim">Margin Level</div><div className="mono-tab">{a.marginLevel != null ? a.marginLevel + "%" : "—"}</div></div>
+              <div><div className="text-fgdim">Margin Level</div><div className="mono-tab">{selected.marginLevel != null ? `${selected.marginLevel}%` : "—"}</div></div>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-1 text-2xs">
-              <button onClick={() => openRoute(`/accounts/${a.id}`)} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Open account details</button>
-              <button onClick={() => openRoute("/positions")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Open trade terminal</button>
-              <button onClick={() => openRoute("/funds/history")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Transaction history</button>
-              <button onClick={() => openRoute("/support/tickets")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Contact support</button>
+              <button onClick={() => openRoute(`/accounts/${selected.id}`)} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Open account details</button>
+              <button onClick={() => openRoute("/positions")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Open positions</button>
+              <button onClick={() => openRoute("/funds/history")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Open transactions</button>
+              <button onClick={() => openRoute("/support/tickets")} className="rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg">Open support tickets</button>
             </div>
           </section>
         ) : (
           <section>
             <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">Account snapshot</div>
-            <div className="rounded border border-line bg-ink-800 p-2 text-2xs text-fgdim">No accounts yet. Request one from the Accounts page.</div>
+            <div className="rounded border border-line bg-ink-800 p-2 text-2xs text-fgdim">No accounts are currently available on this profile.</div>
           </section>
         )}
 
         <section>
-          <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">Suggested questions</div>
+          <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">Suggested prompts</div>
           <div className="space-y-1">
-            {SUGGESTIONS.map((s) => (
+            {SUPPORT_SUGGESTIONS.map((s) => (
               <button
                 key={s}
-                onClick={() => send(s)}
+                onClick={() => void send(s)}
                 className="flex w-full items-center justify-between rounded border border-line bg-ink-800 px-2 py-1.5 text-left text-2xs text-fgdim hover:bg-ink-700 hover:text-fg"
               >
                 <span>{s}</span>
@@ -153,54 +187,28 @@ export function AIHelpDrawer() {
             ))}
           </div>
         </section>
-
-        <section>
-          <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-fgdim">Help articles</div>
-          <ul className="space-y-1 text-2xs">
-            {ARTICLES.map((article) => (
-              <li key={article}>
-                <button onClick={() => openRoute("/support/help")} className="text-left text-brand-400 hover:underline">{article}</button>
-              </li>
-            ))}
-          </ul>
-        </section>
       </div>
 
       <div className="border-t border-line bg-ink-800 p-2">
+        <div className="mb-1 text-2xs" data-testid="ai-drawer-status">
+          {isLoading && <span className="text-brand-300">Processing request...</span>}
+          {!isLoading && status === "success" && <span className="text-good">Response ready.</span>}
+          {!isLoading && status === "error" && <span className="text-warn">Request failed. Retry in a moment.</span>}
+        </div>
         <div className="flex items-center gap-2 rounded border border-line bg-ink-700 px-2">
           <input
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && send(prompt)}
-            placeholder="Ask a platform or account question…"
+            onKeyDown={(e) => e.key === "Enter" && void send(prompt)}
+            placeholder="Ask FAQ, run a command, or request account help…"
             className="h-7 flex-1 bg-transparent text-xs text-fg focus:outline-none"
+            disabled={isLoading}
           />
-          <Button variant="brand" size="sm" onClick={() => send(prompt)}>
+          <Button variant="brand" size="sm" onClick={() => void send(prompt)} disabled={isLoading}>
             <Send className="h-3 w-3" />
           </Button>
         </div>
       </div>
     </aside>
   );
-}
-
-function neutralAnswer(q: string): string {
-  const lower = q.toLowerCase();
-  if (lower.includes("margin level"))
-    return "Margin Level = Equity ÷ Used Margin × 100%. It shows how much buffer your account has before margin call or stop-out thresholds apply.";
-  if (lower.includes("balance") && lower.includes("equity"))
-    return "Balance is your settled cash after closed trades and transfers. Equity is Balance plus the floating P/L of your open positions, so it moves live with the market.";
-  if (lower.includes("withdrawal"))
-    return "Withdrawals usually go through compliance and payment-method review before release. Open Funds → Transaction History to check status, then raise a support ticket if it is stalled.";
-  if (lower.includes("password"))
-    return "Go to Settings → Security to update your password and manage 2FA devices.";
-  if (lower.includes("pending order"))
-    return "A pending order waits for the market to reach your trigger price before becoming an active trade. It stays editable until it fills, expires, or is cancelled.";
-  if (lower.includes("transfer"))
-    return "Use Funds → Internal Transfer, choose the source and destination accounts, and enter the amount. Transfers are normally instant between eligible accounts.";
-  if (lower.includes("can't") || lower.includes("cant") || lower.includes("open a trade"))
-    return "Common reasons are insufficient free margin, symbol trading session limits, read-only account state, or a restriction notice. Open the trade terminal and your account notices to find the exact blocker.";
-  if (lower.includes("transactions from last month"))
-    return "Open Funds → Transaction History, set the date range to last month, and export the filtered table if you need a report.";
-  return "I can explain platform features, account states, margin, funds workflows, and route you to the correct screen or support queue. Tell me what task you are trying to complete.";
 }

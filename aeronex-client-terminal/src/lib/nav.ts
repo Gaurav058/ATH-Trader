@@ -14,7 +14,8 @@ export const NAV: NavGroup[] = [
   {
     title: "Trading",
     items: [
-      { label: "Trading Workspace", href: "/",           icon: CandlestickChart },
+      { label: "Trading Terminal",   href: "/terminal",   icon: CandlestickChart },
+      { label: "Dashboard",          href: "/accounts/performance", icon: Gauge },
       { label: "Market Watch",      href: "/market",     icon: Eye },
       { label: "Open Positions",    href: "/positions",  icon: ListOrdered },
       { label: "Orders",            href: "/orders",     icon: ClipboardList },

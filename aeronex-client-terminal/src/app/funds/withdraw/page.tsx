@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { firstValidAccountId, normalizeAccountRows, safeLabel } from "@/lib/account-options";
 import { ShieldAlert, Landmark, CreditCard, Bitcoin } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -26,13 +27,17 @@ export default function Page() {
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
+  const accountRows = React.useMemo(
+    () => normalizeAccountRows(accts, (a) => a.id, (a) => [a.currency, a.type]),
+    [accts]
+  );
 
   React.useEffect(() => {
     apiGet<AcctLite[]>("/api/accounts")
       .then((rows) => {
         const list = rows ?? [];
         setAccts(list);
-        setAccountId(list[0]?.id ?? "");
+        setAccountId(firstValidAccountId(list, (x) => x.id));
       })
       .catch(() => {
         setAccts([]);
@@ -103,8 +108,10 @@ export default function Page() {
                   onChange={(e) => setAccountId(e.target.value)}
                   className="mono-tab mt-1 h-7 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:outline-none"
                 >
-                  {accts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.id} · {a.currency} · Bal {Number(a.balance).toLocaleString()}</option>
+                  {accountRows.map((row) => (
+                    <option key={row.key} value={row.value} disabled={!row.hasValidId}>
+                      {row.displayId} · {safeLabel(row.account.currency, "USD")} · Bal {Number(row.account.balance).toLocaleString()}
+                    </option>
                   ))}
                 </select>
               </label>

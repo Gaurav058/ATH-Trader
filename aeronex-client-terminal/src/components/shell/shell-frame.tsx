@@ -7,7 +7,6 @@
  */
 import { usePathname } from "next/navigation";
 import { UtilityHeader } from "./utility-header";
-import { CommandMenu } from "./command-menu";
 import { CommandPalette } from "./command-palette";
 import { Sidebar } from "./sidebar";
 import { AIHelpDrawer } from "./ai-help-drawer";
@@ -31,7 +30,6 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
     <>
       <div className="grid h-screen grid-rows-shell">
         <UtilityHeader />
-        <CommandMenu />
         <div className="flex min-h-0 overflow-hidden">
           <Sidebar />
           <main className="flex-1 overflow-hidden" style={{ background: "var(--bg-0)" }}>

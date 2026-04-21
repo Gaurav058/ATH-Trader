@@ -7,6 +7,7 @@ type Props = {
   markers?: { price: number; kind: "SL" | "TP" | "ENTRY" | "ALERT"; label?: string }[];
   height?: number;
   mode?: "candles" | "line" | "bar";
+  viewCommand?: { seq: number; action: "zoomIn" | "zoomOut" | "live" };
   showSma?: boolean;
   annotations?: ChartAnnotation[];
   draftAnnotation?: ChartAnnotation | null;
@@ -21,6 +22,7 @@ export function CandlestickChart({
   markers = [],
   height = 420,
   mode = "candles",
+  viewCommand,
   showSma = false,
   annotations = [],
   draftAnnotation = null,
@@ -31,6 +33,10 @@ export function CandlestickChart({
 }: Props) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [w, setW] = React.useState(900);
+  const dragRef = React.useRef<{ x: number; endIndex: number } | null>(null);
+  const [visibleCount, setVisibleCount] = React.useState(140);
+  const [viewEndIndex, setViewEndIndex] = React.useState<number>(0);
+  const [autoFollow, setAutoFollow] = React.useState(true);
   React.useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -43,49 +49,106 @@ export function CandlestickChart({
   const innerW = Math.max(200, w - padL - padR);
   const innerH = height - padT - padB;
 
+  // Defensive normalization: runtime feeds may momentarily deliver empty/malformed bars.
+  const safeCandles = React.useMemo(
+    () => candles.filter((c) =>
+      Number.isFinite(c?.o) &&
+      Number.isFinite(c?.h) &&
+      Number.isFinite(c?.l) &&
+      Number.isFinite(c?.c)
+    ),
+    [candles],
+  );
+
+  React.useEffect(() => {
+    if (safeCandles.length === 0) {
+      setViewEndIndex(0);
+      return;
+    }
+    setViewEndIndex((prev) => {
+      if (autoFollow) return safeCandles.length - 1;
+      return Math.max(0, Math.min(prev, safeCandles.length - 1));
+    });
+  }, [safeCandles.length, autoFollow]);
+
+  React.useEffect(() => {
+    if (!viewCommand) return;
+    if (viewCommand.action === "zoomIn") {
+      setVisibleCount((v) => Math.max(40, Math.round(v * 0.85)));
+      return;
+    }
+    if (viewCommand.action === "zoomOut") {
+      setVisibleCount((v) => Math.min(500, Math.round(v * 1.15)));
+      return;
+    }
+    setAutoFollow(true);
+    setViewEndIndex(Math.max(0, safeCandles.length - 1));
+  }, [viewCommand, safeCandles.length]);
+
+  const visibleBars = Math.max(20, Math.min(500, visibleCount, safeCandles.length || visibleCount));
+  const end = Math.max(0, Math.min(viewEndIndex, Math.max(0, safeCandles.length - 1)));
+  const start = Math.max(0, end - visibleBars + 1);
+  const visibleCandles = safeCandles.slice(start, end + 1);
+
   const annotationPrices = [...annotations, ...(draftAnnotation ? [draftAnnotation] : [])].flatMap((annotation) => {
     const prices = [annotation.start.price];
     if (annotation.end?.price != null) prices.push(annotation.end.price);
     return prices;
   });
-  const highs = candles.map((c) => c.h);
-  const lows = candles.map((c) => c.l);
+  const highs = visibleCandles.map((c) => c.h);
+  const lows = visibleCandles.map((c) => c.l);
   const max = Math.max(...highs, ...markers.map((m) => m.price), ...annotationPrices);
   const min = Math.min(...lows, ...markers.map((m) => m.price), ...annotationPrices);
   const range = max - min || 1;
   const yOf = (p: number) => padT + (1 - (p - min) / range) * innerH;
-  const step = innerW / candles.length;
+  const step = innerW / visibleCandles.length;
   const cw = Math.max(2, step * 0.65);
-  const xOf = (index: number) => padL + index * step + step / 2;
+  const xOfLocal = (index: number) => padL + index * step + step / 2;
+  const toLocal = (globalIndex: number) => globalIndex - start;
+  const xOfGlobal = (globalIndex: number) => xOfLocal(Math.max(0, Math.min(visibleCandles.length - 1, toLocal(globalIndex))));
 
   const toChartPoint = React.useCallback((clientX: number, clientY: number): ChartPoint => {
+    if (visibleCandles.length === 0) return { index: 0, price: 0 };
     const rect = ref.current?.getBoundingClientRect();
-    if (!rect) return { index: 0, price: candles[candles.length - 1]?.c ?? 0 };
+    if (!rect) return { index: 0, price: visibleCandles[visibleCandles.length - 1]?.c ?? 0 };
     const rawX = Math.min(Math.max(clientX - rect.left - padL, 0), innerW);
     const rawY = Math.min(Math.max(clientY - rect.top - padT, 0), innerH);
-    const index = Math.min(candles.length - 1, Math.max(0, Math.round(rawX / step)));
+    const localIndex = Math.min(visibleCandles.length - 1, Math.max(0, Math.round(rawX / step)));
     const price = max - (rawY / innerH) * range;
-    return { index, price: Number(price.toFixed(5)) };
-  }, [candles, innerH, innerW, max, range, step]);
+    return { index: start + localIndex, price: Number(price.toFixed(5)) };
+  }, [visibleCandles, innerH, innerW, max, range, start, step]);
 
-  const activeCrosshairPoint = activePoint && candles[activePoint.index] ? activePoint : null;
+  const activeCrosshairPoint = activePoint && safeCandles[activePoint.index] ? activePoint : null;
+
+  if (visibleCandles.length === 0) {
+    return (
+      <div ref={ref} className="relative w-full">
+        <svg width={w} height={height} className="bg-ink-900">
+          <rect x={0} y={0} width={w} height={height} fill="var(--chart-bg-bottom)" />
+          <text x={w / 2} y={height / 2} textAnchor="middle" fontSize="12" fill="var(--chart-axis)" fontFamily="ui-monospace">
+            Waiting for market data...
+          </text>
+        </svg>
+      </div>
+    );
+  }
 
   const ticks = Array.from({ length: 5 }, (_, i) => min + (range * i) / 4);
-  const linePath = candles
+  const linePath = visibleCandles
     .map((c, i) => {
-      const x = xOf(i);
+      const x = xOfLocal(i);
       const y = yOf(c.c);
       return `${i === 0 ? "M" : "L"}${x} ${y}`;
     })
     .join(" ");
 
   const smaPeriod = 20;
-  const smaPath = candles
+  const smaPath = visibleCandles
     .map((_, i) => {
       if (i < smaPeriod - 1) return null;
-      const window = candles.slice(i - smaPeriod + 1, i + 1);
+      const window = visibleCandles.slice(i - smaPeriod + 1, i + 1);
       const avg = window.reduce((sum, b) => sum + b.c, 0) / smaPeriod;
-      const x = xOf(i);
+      const x = xOfLocal(i);
       const y = yOf(avg);
       return `${i === smaPeriod - 1 ? "M" : "L"}${x} ${y}`;
     })
@@ -94,9 +157,9 @@ export function CandlestickChart({
 
   function renderAnnotation(annotation: ChartAnnotation, preview = false) {
     const end = annotation.end ?? annotation.start;
-    const x1 = xOf(annotation.start.index);
+    const x1 = xOfGlobal(annotation.start.index);
     const y1 = yOf(annotation.start.price);
-    const x2 = xOf(end.index);
+    const x2 = xOfGlobal(end.index);
     const y2 = yOf(end.price);
     const stroke = preview ? "#5aa2ff" : "#7eaefb";
     const opacity = preview ? 0.75 : 0.95;
@@ -141,13 +204,63 @@ export function CandlestickChart({
     );
   }
 
+  function panByBars(bars: number) {
+    if (!Number.isFinite(bars) || bars === 0) return;
+    setAutoFollow(false);
+    setViewEndIndex((prev) => {
+      const next = prev + bars;
+      return Math.max(visibleBars - 1, Math.min(safeCandles.length - 1, next));
+    });
+  }
+
+  function onWheel(e: React.WheelEvent<SVGRectElement>) {
+    e.preventDefault();
+    if (e.shiftKey) {
+      const bars = Math.round(e.deltaY / 45);
+      panByBars(bars);
+      return;
+    }
+    if (e.deltaY < 0) setVisibleCount((v) => Math.max(40, Math.round(v * 0.9)));
+    else setVisibleCount((v) => Math.min(500, Math.round(v * 1.1)));
+  }
+
+  function onMouseDown(e: React.MouseEvent<SVGRectElement>) {
+    dragRef.current = { x: e.clientX, endIndex: viewEndIndex };
+  }
+
+  function onMouseMove(e: React.MouseEvent<SVGRectElement>) {
+    onPointHover?.(toChartPoint(e.clientX, e.clientY));
+    if (!dragRef.current) return;
+    const bars = Math.round((e.clientX - dragRef.current.x) / Math.max(1, step));
+    if (bars !== 0) {
+      setAutoFollow(false);
+      const next = dragRef.current.endIndex - bars;
+      setViewEndIndex(Math.max(visibleBars - 1, Math.min(safeCandles.length - 1, next)));
+    }
+  }
+
+  function onMouseUp() {
+    dragRef.current = null;
+  }
+
+  const bottomTickCount = 6;
+  const timeTickLocalIndexes = Array.from({ length: bottomTickCount }, (_, i) =>
+    Math.min(visibleCandles.length - 1, Math.max(0, Math.round((i * (visibleCandles.length - 1)) / (bottomTickCount - 1))))
+  );
+
+  const formatTime = (t: number) => {
+    const d = new Date(t);
+    if (Number.isNaN(d.getTime())) return "";
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+
   return (
-    <div ref={ref} className="relative w-full">
+    <div ref={ref} className="relative w-full" data-testid="candlestick-chart" data-view-start={start} data-view-end={end} data-visible-bars={visibleBars} data-auto-follow={autoFollow ? "1" : "0"}>
       <svg width={w} height={height} className="bg-ink-900">
         <defs>
           <linearGradient id="bg" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="#0a0e14" />
-            <stop offset="1" stopColor="#0f1620" />
+            <stop offset="0" stopColor="var(--chart-bg-top)" />
+            <stop offset="1" stopColor="var(--chart-bg-bottom)" />
           </linearGradient>
         </defs>
         <rect x={0} y={0} width={w} height={height} fill="url(#bg)" />
@@ -156,8 +269,8 @@ export function CandlestickChart({
           const y = yOf(t);
           return (
             <g key={i}>
-              <line x1={padL} x2={padL + innerW} y1={y} y2={y} stroke="#1f2a3d" strokeDasharray="2 3" />
-              <text x={padL + innerW + 6} y={y + 3} fontSize="10" fill="#6b7d99" fontFamily="ui-monospace">
+              <line x1={padL} x2={padL + innerW} y1={y} y2={y} stroke="var(--chart-grid)" strokeDasharray="2 3" />
+              <text x={padL + innerW + 6} y={y + 3} fontSize="10" fill="var(--chart-axis)" fontFamily="ui-monospace">
                 {t.toFixed(2)}
               </text>
             </g>
@@ -165,7 +278,7 @@ export function CandlestickChart({
         })}
 
         {mode === "candles" ? (
-          candles.map((c, i) => {
+          visibleCandles.map((c, i) => {
             const x = padL + i * step + (step - cw) / 2;
             const openY = yOf(c.o);
             const closeY = yOf(c.c);
@@ -190,8 +303,8 @@ export function CandlestickChart({
         ) : mode === "line" ? (
           <path d={linePath} fill="none" stroke="#5aa2ff" strokeWidth={1.5} />
         ) : (
-          candles.map((c, i) => {
-            const x = xOf(i);
+          visibleCandles.map((c, i) => {
+            const x = xOfLocal(i);
             const openY = yOf(c.o);
             const closeY = yOf(c.c);
             const highY = yOf(c.h);
@@ -237,14 +350,14 @@ export function CandlestickChart({
         })}
 
         {(() => {
-          const last = candles[candles.length - 1];
+          const last = visibleCandles[visibleCandles.length - 1];
           const y = yOf(last.c);
           const color = last.c >= last.o ? "#19c37d" : "#ef4457";
           return (
             <g>
               <line x1={padL} x2={padL + innerW} y1={y} y2={y} stroke={color} strokeDasharray="1 3" opacity={0.4} />
               <rect x={padL + innerW} y={y - 9} width={60} height={18} fill={color} />
-              <text x={padL + innerW + 6} y={y + 4} fontSize="10" fill="#0a0e14" fontWeight="bold" fontFamily="ui-monospace">
+              <text x={padL + innerW + 6} y={y + 4} fontSize="10" fill="var(--chart-price-text)" fontWeight="bold" fontFamily="ui-monospace">
                 {last.c.toFixed(2)}
               </text>
             </g>
@@ -254,13 +367,26 @@ export function CandlestickChart({
         {(crosshair || draftAnnotation) && activeCrosshairPoint && (
           <g pointerEvents="none">
             <line x1={padL} x2={padL + innerW} y1={yOf(activeCrosshairPoint.price)} y2={yOf(activeCrosshairPoint.price)} stroke="#8fb7ff" strokeDasharray="3 3" opacity={0.8} />
-            <line x1={xOf(activeCrosshairPoint.index)} x2={xOf(activeCrosshairPoint.index)} y1={padT} y2={padT + innerH} stroke="#8fb7ff" strokeDasharray="3 3" opacity={0.8} />
+            <line x1={xOfGlobal(activeCrosshairPoint.index)} x2={xOfGlobal(activeCrosshairPoint.index)} y1={padT} y2={padT + innerH} stroke="#8fb7ff" strokeDasharray="3 3" opacity={0.8} />
             <rect x={padL + innerW} y={yOf(activeCrosshairPoint.price) - 9} width={60} height={18} fill="#5aa2ff" opacity={0.9} />
-            <text x={padL + innerW + 6} y={yOf(activeCrosshairPoint.price) + 4} fontSize="10" fill="#0a0e14" fontWeight="bold" fontFamily="ui-monospace">
+            <text x={padL + innerW + 6} y={yOf(activeCrosshairPoint.price) + 4} fontSize="10" fill="var(--chart-price-text)" fontWeight="bold" fontFamily="ui-monospace">
               {activeCrosshairPoint.price.toFixed(2)}
             </text>
           </g>
         )}
+
+        {timeTickLocalIndexes.map((localIdx, i) => {
+          const candle = visibleCandles[localIdx];
+          const x = xOfLocal(localIdx);
+          return (
+            <g key={`time-${i}`}>
+              <line x1={x} x2={x} y1={padT + innerH} y2={padT + innerH + 4} stroke="var(--chart-grid)" />
+              <text x={x - 14} y={padT + innerH + 16} fontSize="10" fill="var(--chart-axis)" fontFamily="ui-monospace">
+                {formatTime(candle?.t ?? 0)}
+              </text>
+            </g>
+          );
+        })}
 
         <rect
           x={padL}
@@ -268,11 +394,30 @@ export function CandlestickChart({
           width={innerW}
           height={innerH}
           fill="transparent"
-          onMouseLeave={() => onPointHover?.(null)}
-          onMouseMove={(e) => onPointHover?.(toChartPoint(e.clientX, e.clientY))}
+          onMouseLeave={() => {
+            onPointHover?.(null);
+            onMouseUp();
+          }}
+          onWheel={onWheel}
+          onMouseDown={onMouseDown}
+          onMouseUp={onMouseUp}
+          onMouseMove={onMouseMove}
           onClick={(e) => onPointSelect?.(toChartPoint(e.clientX, e.clientY))}
         />
       </svg>
+
+      {!autoFollow && (
+        <button
+          type="button"
+          onClick={() => {
+            setAutoFollow(true);
+            setViewEndIndex(Math.max(0, safeCandles.length - 1));
+          }}
+          className="absolute bottom-2 left-2 rounded border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold text-brand-300"
+        >
+          Return To Live
+        </button>
+      )}
     </div>
   );
 }

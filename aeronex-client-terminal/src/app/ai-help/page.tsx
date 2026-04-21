@@ -3,94 +3,92 @@ import * as React from "react";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ShieldCheck, X, Check, Send } from "lucide-react";
+import { ShieldCheck, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { apiPost, ApiError } from "@/lib/api-client";
+import { useApi } from "@/lib/use-api";
+import { useShell } from "@/components/shell/shell-context";
+import { useRouter } from "next/navigation";
+import { resolveSupportReply, SUPPORT_SUGGESTIONS, type AccountSnapshot, type PositionLite, type TransactionLite } from "@/lib/ai-support";
 
-const ALLOWED = [
-  "What does margin level mean?",
-  "Why was my withdrawal delayed?",
-  "Show my transactions from last month",
-  "Where do I change my password?",
-  "What does pending order mean?",
-  "How do I transfer between accounts?",
-  "Why can't I open a trade?",
-  "Explain the difference between balance and equity",
-];
+type ApiAccount = {
+  id: string;
+  leverage: string;
+  balance: number;
+  equity: number;
+  freeMargin: number;
+  marginLevel: number | null;
+};
 
-const FORBIDDEN = [
-  "Should I buy EURUSD now?",
-  "Which pair will go up today?",
-  "Tell me the best trade",
-  "Set TP where you think price will reach",
-  "Should I close this trade now?",
-];
+type ApiPosition = {
+  id: string;
+  symbol: string;
+  side: string;
+  volume: number;
+};
 
 type Message = {
   id: string;
   role: "user" | "assistant";
   content: string;
-};
-
-type AiIntentResponse = {
-  intent: string;
-  response: string;
-  allowed?: boolean;
+  tone?: "normal" | "unsafe" | "command";
 };
 
 export default function Page() {
+  const router = useRouter();
+  const { account } = useShell();
   const [messages, setMessages] = React.useState<Message[]>([]);
   const [input, setInput] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [status, setStatus] = React.useState<"idle" | "success" | "error">("idle");
+  const [statusMessage, setStatusMessage] = React.useState("");
   const messagesEndRef = React.useRef<HTMLDivElement>(null);
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  };
+  const { data: accounts } = useApi<ApiAccount[]>("/api/accounts");
+  const selected = (accounts ?? []).find((a) => a.id === account) ?? (accounts ?? [])[0] ?? null;
+  const { data: positions } = useApi<ApiPosition[]>(selected ? `/api/trades?status=OPEN&accountId=${selected.id}` : null);
+  const { data: transactions } = useApi<TransactionLite[]>(selected ? `/api/transactions?accountId=${selected.id}&limit=5` : null);
+
+  const ctx = React.useMemo(
+    () => ({
+      account: selected as AccountSnapshot | null,
+      positions: (positions ?? []) as PositionLite[],
+      transactions: transactions ?? [],
+    }),
+    [selected, positions, transactions]
+  );
 
   React.useEffect(() => {
-    scrollToBottom();
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!input.trim() || loading) return;
-
-    const userMessage: Message = {
-      id: `msg-${Date.now()}`,
-      role: "user",
-      content: input,
-    };
-
-    setMessages((prev) => [...prev, userMessage]);
-    setInput("");
-    setLoading(true);
-
+  const ask = async (question: string) => {
+    const q = question.trim();
+    if (!q) return;
+    setIsLoading(true);
+    setStatus("idle");
+    setStatusMessage("");
     try {
-      const response = await apiPost<AiIntentResponse>("/api/ai/intent", {
-        question: input,
-      });
-
-      const assistantMessage: Message = {
-        id: `msg-${Date.now()}-response`,
-        role: "assistant",
-        content: response.response || "No response from AI assistant.",
-      };
-
-      setMessages((prev) => [...prev, assistantMessage]);
-    } catch (e) {
-      const errorMessage: Message = {
-        id: `msg-${Date.now()}-error`,
-        role: "assistant",
-        content:
-          e instanceof ApiError
-            ? `Error: ${e.message}`
-            : "Failed to get a response from the AI assistant. Please try again.",
-      };
-
-      setMessages((prev) => [...prev, errorMessage]);
+      const reply = resolveSupportReply(q, ctx);
+      await Promise.resolve();
+      setMessages((prev) => [
+        ...prev,
+        { id: `q-${Date.now()}`, role: "user", content: q },
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: reply.text,
+          tone: reply.mode === "unsafe" ? "unsafe" : reply.mode === "command" ? "command" : "normal",
+        },
+      ]);
+      setStatus("success");
+      setStatusMessage("Assistant response ready.");
+      if (reply.navigateTo) router.push(reply.navigateTo);
+      setInput("");
+    } catch {
+      setStatus("error");
+      setStatusMessage("Assistant is temporarily unavailable. Please try again.");
     } finally {
-      setLoading(false);
+      setIsLoading(false);
     }
   };
 
@@ -99,67 +97,65 @@ export default function Page() {
       <PageHeader
         crumbs={["Tools", "AI Help Assistant"]}
         title="AI Help Assistant"
-        actions={<Badge tone="brand">Compliance-safe</Badge>}
+        actions={<Badge tone="brand">FAQ · Commands · Account</Badge>}
       />
 
       <Card>
-        <CardHeader title="What the Help Assistant is for" />
+        <CardHeader title="Operational Scope" />
         <CardBody className="text-xs text-fgdim">
           <p>
-            The AeroNex AI Help Assistant explains platform features, account states, and funds
-            workflows. It is a neutral guide — it does not provide market advice, signals, or
-            directional guidance.
+            This assistant handles platform FAQ, safe navigation commands, and read-only account help.
+            It will refuse market advice, directional signals, and trade recommendations.
           </p>
           <div className="mt-3 flex items-center gap-1 text-good">
-            <ShieldCheck className="h-3.5 w-3.5" /> Always compliance-safe.
+            <ShieldCheck className="h-3.5 w-3.5" /> Compliance-safe support assistant.
           </div>
         </CardBody>
       </Card>
 
       <div className="grid gap-3 md:grid-cols-2">
         <Card>
-          <CardHeader title="Allowed questions" right={<Badge tone="good">OK</Badge>} />
+          <CardHeader title="Suggested Prompts" right={<Badge tone="good">Safe</Badge>} />
           <CardBody>
-            <ul className="space-y-1.5 text-xs">
-              {ALLOWED.map((q) => (
-                <li key={q} className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-3 w-3 text-good" />
-                  <span>{q}</span>
-                </li>
+            <div className="space-y-1.5 text-xs">
+              {SUPPORT_SUGGESTIONS.map((q) => (
+                <button
+                  key={q}
+                  onClick={() => void ask(q)}
+                  className="w-full rounded border border-line bg-ink-800 px-3 py-2 text-left text-fgdim hover:bg-ink-700 hover:text-fg"
+                >
+                  {q}
+                </button>
               ))}
-            </ul>
+            </div>
           </CardBody>
         </Card>
+
         <Card>
-          <CardHeader
-            title="Declined — out of scope"
-            right={<Badge tone="bad">Refused</Badge>}
-          />
-          <CardBody>
-            <ul className="space-y-1.5 text-xs text-fgdim">
-              {FORBIDDEN.map((q) => (
-                <li key={q} className="flex items-start gap-2">
-                  <X className="mt-0.5 h-3 w-3 text-bad" />
-                  <span>{q}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 text-2xs text-fgdim">
-              These ask for directional advice, buy/sell recommendations, or price predictions. The
-              assistant will decline and redirect to neutral help or support.
-            </p>
+          <CardHeader title="Current Account" right={<Badge tone="brand">Read-only</Badge>} />
+          <CardBody className="text-xs text-fgdim">
+            {selected ? (
+              <div className="space-y-1.5">
+                <div>Account: <span className="mono-tab text-fg">{selected.id}</span></div>
+                <div>Balance: <span className="mono-tab text-fg">${selected.balance.toLocaleString()}</span></div>
+                <div>Equity: <span className="mono-tab text-fg">${selected.equity.toLocaleString()}</span></div>
+                <div>Free Margin: <span className="mono-tab text-fg">${selected.freeMargin.toLocaleString()}</span></div>
+                <div>Open Positions: <span className="mono-tab text-fg">{(positions ?? []).length}</span></div>
+                <div>Recent Transactions: <span className="mono-tab text-fg">{(transactions ?? []).length}</span></div>
+              </div>
+            ) : (
+              <div>No account selected.</div>
+            )}
           </CardBody>
         </Card>
       </div>
 
       <Card>
-        <CardHeader title="Ask a Question" />
+        <CardHeader title="Assistant Chat" />
         <CardBody className="space-y-3">
           <div className="max-h-96 overflow-y-auto rounded border border-line/50 bg-ink-900/50 p-3">
             {messages.length === 0 ? (
-              <div className="text-center text-xs text-fgdim">
-                No messages yet. Ask a question to get started.
-              </div>
+              <div className="text-center text-xs text-fgdim">Ask a question or run a safe command.</div>
             ) : (
               <>
                 {messages.map((msg) => (
@@ -168,48 +164,46 @@ export default function Page() {
                     className={`mb-3 rounded px-3 py-2 text-xs ${
                       msg.role === "user"
                         ? "ml-8 bg-brand-500/20 text-fg"
+                        : msg.tone === "unsafe"
+                        ? "mr-8 border border-warn/30 bg-warn/10 text-warn"
+                        : msg.tone === "command"
+                        ? "mr-8 border border-brand-500/30 bg-brand-500/10 text-brand-300"
                         : "mr-8 bg-ink-800 text-fgdim"
                     }`}
                   >
-                    <div className="font-semibold mb-1">
-                      {msg.role === "user" ? "You" : "Assistant"}
-                    </div>
+                    <div className="mb-1 font-semibold">{msg.role === "user" ? "You" : "Assistant"}</div>
                     <div>{msg.content}</div>
                   </div>
                 ))}
-                {loading && (
-                  <div className="mr-8 rounded bg-ink-800 px-3 py-2 text-xs text-fgdim">
-                    <div className="font-semibold mb-1">Assistant</div>
-                    <div className="flex gap-1">
-                      <span className="inline-block h-2 w-2 rounded-full bg-fgdim opacity-50 animate-pulse"></span>
-                      <span className="inline-block h-2 w-2 rounded-full bg-fgdim opacity-50 animate-pulse delay-100"></span>
-                      <span className="inline-block h-2 w-2 rounded-full bg-fgdim opacity-50 animate-pulse delay-200"></span>
-                    </div>
-                  </div>
-                )}
                 <div ref={messagesEndRef} />
               </>
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="flex gap-2">
+          <div className="text-2xs" data-testid="ai-help-status">
+            {isLoading && <span className="text-brand-300">Thinking...</span>}
+            {!isLoading && status === "success" && <span className="text-good">{statusMessage}</span>}
+            {!isLoading && status === "error" && <span className="text-warn">{statusMessage}</span>}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void ask(input);
+            }}
+            className="flex gap-2"
+          >
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Type your question..."
-              disabled={loading}
+              placeholder="Type a FAQ, command, or account-help request..."
               className="flex-1 rounded border border-line bg-ink-800 px-3 py-2 text-xs text-fg placeholder-fgdim focus:border-brand-500 focus:outline-none"
+              disabled={isLoading}
             />
-            <Button
-              type="submit"
-              disabled={loading || !input.trim()}
-              variant="brand"
-              size="sm"
-              className="flex items-center gap-1"
-            >
+            <Button type="submit" disabled={!input.trim() || isLoading} variant="brand" size="sm" className="flex items-center gap-1">
               <Send className="h-3 w-3" />
-              Send
+              {isLoading ? "Sending..." : "Send"}
             </Button>
           </form>
         </CardBody>

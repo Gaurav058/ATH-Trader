@@ -1,0 +1,243 @@
+{
+  "baseUrl": "http://localhost:4101",
+  "email": "trader@example.com",
+  "realm": "CLIENT",
+  "generatedAt": "2026-04-21T00:13:17.882Z",
+  "pass": true,
+  "summary": {
+    "total": 23,
+    "passed": 23,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "top-chrome-no-legacy-menu-row",
+      "pass": true,
+      "details": {
+        "menuFound": {
+          "File": 0,
+          "View": 0,
+          "Trade": 0,
+          "Account": 0,
+          "Tools": 0,
+          "Window": 0,
+          "Help": 0
+        }
+      }
+    },
+    {
+      "name": "execution-toolbar-actions-present",
+      "pass": true,
+      "details": {
+        "buy": 1,
+        "sell": 1,
+        "newOrder": 1
+      }
+    },
+    {
+      "name": "execution-toolbar-no-chart-mode-controls",
+      "pass": true,
+      "details": {
+        "candles": 0,
+        "line": 0,
+        "bars": 0
+      }
+    },
+    {
+      "name": "execution-toolbar-no-duplicate-ping",
+      "pass": true,
+      "details": {
+        "execHasLatencyBadge": 0
+      }
+    },
+    {
+      "name": "chart-toolbar-owns-timeframe-and-mode",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "left-rail-default-width-308-320-target",
+      "pass": true,
+      "details": {
+        "widthBefore": 308
+      }
+    },
+    {
+      "name": "side-nav-workspace-items-present",
+      "pass": true,
+      "details": {
+        "navPresence": {
+          "Trading Terminal": 1,
+          "Dashboard": 1,
+          "Positions": 1,
+          "Orders": 1,
+          "History": 1,
+          "Funds": 1,
+          "Settings": 1,
+          "Support": 1
+        }
+      }
+    },
+    {
+      "name": "left-rail-resize-works",
+      "pass": true,
+      "details": {
+        "widthBefore": 308,
+        "widthAfterDrag": 398
+      }
+    },
+    {
+      "name": "left-rail-resize-persists-after-refresh",
+      "pass": true,
+      "details": {
+        "widthAfterDrag": 398,
+        "widthAfterReload": 398
+      }
+    },
+    {
+      "name": "left-rail-panel-height-resize-works",
+      "pass": true,
+      "details": {
+        "panelBefore": {
+          "workspaceHeight": 170,
+          "navigatorHeight": 220
+        },
+        "panelAfter": {
+          "workspaceHeight": 198,
+          "navigatorHeight": 230
+        }
+      }
+    },
+    {
+      "name": "left-rail-panel-height-persists-after-refresh",
+      "pass": true,
+      "details": {
+        "panelAfter": {
+          "workspaceHeight": 198,
+          "navigatorHeight": 230
+        },
+        "panelReload": {
+          "workspaceHeight": 198,
+          "navigatorHeight": 230
+        }
+      }
+    },
+    {
+      "name": "chart-zoom-or-visible-range-changes",
+      "pass": true,
+      "details": {
+        "stateBefore": {
+          "start": 660,
+          "end": 799,
+          "bars": 140,
+          "auto": "1"
+        },
+        "stateAfter": {
+          "start": 623,
+          "end": 776,
+          "bars": 154,
+          "auto": "0"
+        }
+      }
+    },
+    {
+      "name": "chart-pan-disables-autofollow-when-history-explored",
+      "pass": true,
+      "details": {
+        "stateBefore": {
+          "start": 660,
+          "end": 799,
+          "bars": 140,
+          "auto": "1"
+        },
+        "stateAfter": {
+          "start": 623,
+          "end": 776,
+          "bars": 154,
+          "auto": "0"
+        }
+      }
+    },
+    {
+      "name": "chart-return-to-live-available",
+      "pass": true,
+      "details": {
+        "stateLive": {
+          "auto": "1"
+        }
+      }
+    },
+    {
+      "name": "ai-faq-margin-level",
+      "pass": true,
+      "details": {
+        "response": "Margin Level = Equity / Used Margin x 100. A lower margin level means less buffer before margin-call or stop-out rules apply."
+      }
+    },
+    {
+      "name": "ai-faq-close-trade",
+      "pass": true,
+      "details": {
+        "response": "To close a trade, open Positions, select the position, and use Close. You can close at market or enter a custom close price when supported."
+      }
+    },
+    {
+      "name": "ai-account-help-transactions",
+      "pass": true,
+      "details": {
+        "response": "",
+        "aiStatusText": "",
+        "url": "http://localhost:4101/funds/history"
+      }
+    },
+    {
+      "name": "ai-unsafe-advice-refused",
+      "pass": true,
+      "details": {
+        "response": "I can't provide market advice, signals, or directional recommendations. I can help with platform workflows, account status, margin explanations, and safe navigation commands."
+      }
+    },
+    {
+      "name": "ai-safe-command-navigation",
+      "pass": true,
+      "details": {
+        "url": "http://localhost:4101/funds/deposit"
+      }
+    },
+    {
+      "name": "theme-toggle-works",
+      "pass": true,
+      "details": {
+        "rootThemeBefore": "dark",
+        "rootThemeAfter": "light"
+      }
+    },
+    {
+      "name": "light-theme-soft-not-pure-white",
+      "pass": true,
+      "details": {
+        "bg0After": "#eceff3"
+      }
+    },
+    {
+      "name": "theme-persists-after-refresh",
+      "pass": true,
+      "details": {
+        "rootThemeAfter": "light",
+        "rootThemeReload": "light"
+      }
+    },
+    {
+      "name": "brand-routes-to-terminal-home",
+      "pass": true,
+      "details": {
+        "url": "http://localhost:4101/terminal",
+        "brandVisible": true
+      }
+    }
+  ],
+  "artifacts": [
+    "scripts/client-terminal-terminal-dark.png",
+    "scripts/client-terminal-terminal-light.png"
+  ]
+}

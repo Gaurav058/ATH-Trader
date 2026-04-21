@@ -13,20 +13,27 @@ export function CloseTradeDialog({
 }) {
   const [mode, setMode] = React.useState<"market" | "custom">("market");
   const [price, setPrice] = React.useState(String(currentPrice));
+  const [closeVolume, setCloseVolume] = React.useState(String(volume));
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
-  const [result, setResult] = React.useState<{ pnl: number; closePrice: number; priceSource: string } | null>(null);
+  const [result, setResult] = React.useState<{ pnl: number; closePrice: number; priceSource: string; partial?: boolean; closedVolume?: number; remainingVolume?: number } | null>(null);
 
   React.useEffect(() => {
-    if (open) { setPrice(String(currentPrice)); setErr(null); setResult(null); setMode("market"); }
-  }, [open, currentPrice]);
+    if (open) { setPrice(String(currentPrice)); setCloseVolume(String(volume)); setErr(null); setResult(null); setMode("market"); }
+  }, [open, currentPrice, volume]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setErr(null);
     try {
-      const body: { closePrice?: number } = mode === "custom" ? { closePrice: Number(price) } : {};
-      const res = await apiPost<{ pnl: number; closePrice: number; priceSource: string }>(`/api/trades/${tradeId}/close`, body);
+      const requestedVol = Number(closeVolume);
+      if (!Number.isFinite(requestedVol) || requestedVol <= 0) throw new Error("Invalid close volume");
+      if (requestedVol > volume) throw new Error("Close volume exceeds open volume");
+      const body: { closePrice?: number; volume?: number } = {
+        volume: requestedVol,
+      };
+      if (mode === "custom") body.closePrice = Number(price);
+      const res = await apiPost<{ pnl: number; closePrice: number; priceSource: string; partial?: boolean; closedVolume?: number; remainingVolume?: number }>(`/api/trades/${tradeId}/close`, body);
       setResult(res);
       onClosed();
       // auto-close after showing the receipt for 800ms
@@ -57,6 +64,10 @@ export function CloseTradeDialog({
             <Input type="number" step="any" value={price} onChange={(e) => setPrice(e.target.value)} />
           </label>
         )}
+        <label className="block text-xs text-fgdim">
+          <div className="mb-1">Close Volume</div>
+          <Input type="number" step="0.01" min="0.01" max={String(volume)} value={closeVolume} onChange={(e) => setCloseVolume(e.target.value)} />
+        </label>
         {mode === "market" && (
           <div className="rounded border border-line bg-ink-800 p-2 text-2xs text-fgdim">
             Server will mark to the live book ({side === "BUY" ? "bid" : "ask"}) at close.
@@ -66,7 +77,10 @@ export function CloseTradeDialog({
         {result && (
           <div className={"rounded border p-2 text-2xs " +
             (result.pnl >= 0 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-rose-500/30 bg-rose-500/10 text-rose-300")}>
-            Closed @ {result.closePrice} ({result.priceSource}) · P/L {result.pnl >= 0 ? "+" : ""}{result.pnl.toFixed(2)}
+            {result.partial ? "Partially closed" : "Closed"} @ {result.closePrice} ({result.priceSource}) · P/L {result.pnl >= 0 ? "+" : ""}{result.pnl.toFixed(2)}
+            {typeof result.closedVolume === "number" && typeof result.remainingVolume === "number" && (
+              <div className="mt-1">Closed {result.closedVolume} · Remaining {result.remainingVolume}</div>
+            )}
           </div>
         )}
         {err && <div className="rounded border border-bad/40 bg-bad/10 px-2 py-1.5 text-xs text-bad">{err}</div>}

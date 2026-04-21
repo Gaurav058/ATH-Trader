@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { normalizeAccountRows, safeLabel } from "@/lib/account-options";
 import { ArrowRightLeft } from "lucide-react";
 
 type AcctLite = { id: string; currency: string; balance: number; type?: string | null };
@@ -18,14 +19,21 @@ export default function Page() {
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
+  const accountRows = React.useMemo(
+    () => normalizeAccountRows(accts, (a) => a.id, (a) => [a.currency, a.type]),
+    [accts]
+  );
 
   React.useEffect(() => {
     apiGet<AcctLite[]>("/api/accounts")
       .then((rows) => {
         const list = rows ?? [];
         setAccts(list);
-        if (list[0]) setFromId(list[0].id);
-        if (list[1]) setToId(list[1].id);
+        const validIds = normalizeAccountRows(list, (x) => x.id, (x) => [x.currency, x.type])
+          .filter((x) => x.hasValidId)
+          .map((x) => x.value);
+        setFromId(validIds[0] ?? "");
+        setToId(validIds[1] ?? "");
       })
       .catch(() => {
         setAccts([]);
@@ -72,8 +80,10 @@ export default function Page() {
                   onChange={(e) => setFromId(e.target.value)}
                   className="mono-tab mt-1 h-8 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:outline-none"
                 >
-                  {accts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.id} · {a.currency} · {Number(a.balance).toLocaleString()}</option>
+                  {accountRows.map((row) => (
+                    <option key={`from:${row.key}`} value={row.value} disabled={!row.hasValidId}>
+                      {row.displayId} · {safeLabel(row.account.currency, "USD")} · {Number(row.account.balance).toLocaleString()}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -85,8 +95,10 @@ export default function Page() {
                   onChange={(e) => setToId(e.target.value)}
                   className="mono-tab mt-1 h-8 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:outline-none"
                 >
-                  {accts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.id} · {a.currency}</option>
+                  {accountRows.map((row) => (
+                    <option key={`to:${row.key}`} value={row.value} disabled={!row.hasValidId}>
+                      {row.displayId} · {safeLabel(row.account.currency, "USD")}
+                    </option>
                   ))}
                 </select>
               </label>
