@@ -38,7 +38,9 @@ const NewTrade = z.object({
   accountId: z.string(),
   symbol: z.string(),
   side: z.enum(["BUY", "SELL"]),
+  type: z.enum(["MARKET", "LIMIT", "STOP"]).optional(),
   volume: z.number().positive(),
+  price: z.number().positive().optional(),
   openPrice: z.number().positive().optional(), // if omitted, snapped from Quote book
   sl: z.number().optional(),
   tp: z.number().optional(),
@@ -69,12 +71,22 @@ export async function POST(req: Request) {
     }
   }
 
-  // Snap openPrice from the Quote book when the client didn't send one.
-  let openPrice = parsed.data.openPrice;
-  if (openPrice == null) {
-    const mark = await marketPriceFor(parsed.data.symbol, parsed.data.side === "BUY" ? "open-buy" : "open-sell");
-    if (mark == null) return json400(`No quote for ${parsed.data.symbol}; pass openPrice explicitly`);
-    openPrice = mark;
+  // Canonical order semantics:
+  // - MARKET: opens immediately (status OPEN), price from body or live book
+  // - LIMIT/STOP: stored as pending intent (status PENDING) at requested trigger price
+  const orderType = parsed.data.type ?? "MARKET";
+  let openPrice = parsed.data.openPrice ?? parsed.data.price;
+  let status: "OPEN" | "PENDING" = "OPEN";
+
+  if (orderType === "MARKET") {
+    if (openPrice == null) {
+      const mark = await marketPriceFor(parsed.data.symbol, parsed.data.side === "BUY" ? "open-buy" : "open-sell");
+      if (mark == null) return json400(`No quote for ${parsed.data.symbol}; pass openPrice explicitly`);
+      openPrice = mark;
+    }
+  } else {
+    if (openPrice == null) return json400("Pending order requires price");
+    status = "PENDING";
   }
 
   const id = `T-${new Date().toISOString().slice(0,10).replace(/-/g,"")}-${Math.floor(Math.random()*1e6).toString().padStart(6,"0")}`;
@@ -89,13 +101,16 @@ export async function POST(req: Request) {
       openPrice,
       sl: parsed.data.sl,
       tp: parsed.data.tp,
-      status: "OPEN",
+      status,
     },
   });
   await audit({
     actorUserId: ctx.userId, actorLabel: ctx.realm,
-    role: ctx.role, action: `Trade opened: ${trade.symbol} ${trade.side} ${String(trade.volume)}`,
+    role: ctx.role,
+    action: status === "OPEN"
+      ? `Trade opened: ${trade.symbol} ${trade.side} ${String(trade.volume)}`
+      : `Order queued: ${orderType} ${trade.symbol} ${trade.side} ${String(trade.volume)} @ ${String(openPrice)}`,
     targetType: "TRADE", targetId: trade.id, tenantId: ctx.tenantId!,
   });
-  return json(trade, { status: 201 });
+  return json({ ...trade, type: orderType }, { status: 201 });
 }

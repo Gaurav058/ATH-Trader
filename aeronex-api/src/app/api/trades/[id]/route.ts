@@ -28,6 +28,7 @@ export async function GET(_req: Request, ctxParams: { params: Promise<{ id: stri
 const PatchTrade = z.object({
   sl: z.number().nullable().optional(),
   tp: z.number().nullable().optional(),
+  status: z.enum(["CANCELED"]).optional(),
 });
 
 async function loadAndGuard(id: string, tenantId: string | null, realm: string, email: string) {
@@ -56,6 +57,22 @@ export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: str
 
   const { trade, err } = await loadAndGuard(id, ctx.tenantId, ctx.realm, ctx.email);
   if (err) return err;
+
+  // Pending-order cancel path
+  if (parsed.data.status === "CANCELED") {
+    if (trade.status !== "PENDING") return json400("Only pending orders can be canceled");
+    const canceled = await prisma.trade.update({
+      where: { id },
+      data: { status: "CANCELED", closedAt: new Date() },
+    });
+    await audit({
+      actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
+      action: "Pending order canceled",
+      targetType: "TRADE", targetId: id, tenantId: ctx.tenantId!,
+    });
+    return json(canceled);
+  }
+
   if (trade.status !== "OPEN") return json400("Trade not open");
 
   const next = await prisma.trade.update({

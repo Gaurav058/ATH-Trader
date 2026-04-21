@@ -27,7 +27,7 @@ type Opts = {
 };
 
 /** Read the csrf-token cookie value from document.cookies */
-export function getCsrfToken(): string | null {
+function getCsrfToken(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(/(?:^|;\s*)csrf-token=([^;]+)/);
   return match?.[1] ?? null;
@@ -92,25 +92,25 @@ export async function apiLogin(email: string, password: string, realm?: string, 
   const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
   form.set("csrfToken", csrfToken);
 
-  // Submit credentials. In browsers, redirect: "manual" causes an opaque redirect
-  // response (status 0, no headers) regardless of success or failure, so we cannot
-  // rely on the response itself to detect the outcome. The session cookie is still
-  // set correctly by the browser from the redirect response headers.
-  await fetch(`${API_URL}/api/auth/callback/credentials`, {
+  const res = await fetch(`${API_URL}/api/auth/callback/credentials`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form.toString(),
     redirect: "manual",
   });
+  const location = res.headers.get("location") ?? "";
+  const isRedirect = res.status >= 300 && res.status < 400;
+  const failed = isRedirect
+    ? location.includes("/api/auth/signin") || location.includes("error=CredentialsSignin")
+    : !res.ok;
 
-  // Verify success by checking whether a valid session was established.
-  const meRes = await fetch(`${API_URL}/api/me`, {
-    credentials: "include",
-    cache: "no-store",
-  });
-  if (!meRes.ok) {
-    throw new ApiError(401, null, "Login failed: invalid credentials");
+  if (failed) {
+    throw new ApiError(
+      res.status || 401,
+      null,
+      "Login failed: invalid credentials or missing/invalid 2FA code",
+    );
   }
   return true;
 }

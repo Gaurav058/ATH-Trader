@@ -4,6 +4,7 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiPost, apiGet, ApiError } from "@/lib/api-client";
+import { firstValidAccountId, normalizeAccountRows, safeLabel } from "@/lib/account-options";
 import type { Account as ApiAccount } from "@/lib/api-types";
 
 const SYMBOLS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "US30", "NAS100", "BTCUSD", "ETHUSD", "WTI"];
@@ -19,12 +20,16 @@ export function OrderTicketDialog({
   const [price, setPrice] = React.useState("1.0850");
   const [busy, setBusy] = React.useState(false);
   const [err, setErr] = React.useState<string | null>(null);
+  const accountRows = React.useMemo(
+    () => normalizeAccountRows(accounts, (a) => a.id, (a) => [a.currency, a.type]),
+    [accounts]
+  );
 
   React.useEffect(() => {
     if (!open) return;
     void apiGet<ApiAccount[]>("/api/accounts").then((a) => {
       setAccounts(a);
-      if (a[0]) setAccountId(a[0].id);
+      setAccountId(firstValidAccountId(a, (x) => x.id));
     }).catch(() => { /* no-op */ });
   }, [open]);
 
@@ -36,6 +41,7 @@ export function OrderTicketDialog({
         accountId,
         symbol,
         side,
+        type: "MARKET",
         volume: Number(volume),
         openPrice: Number(price),
       });
@@ -49,16 +55,18 @@ export function OrderTicketDialog({
     <Modal open={open} onClose={onClose} title="New Order">
       <form onSubmit={submit} className="space-y-3">
         <Row label="Account">
-          <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
+          <select aria-label="Account" title="Account" className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
             value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-            {accounts.length === 0 && <option value="">(no accounts)</option>}
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>{a.id} · {a.currency} · {a.type}</option>
+            {accountRows.length === 0 && <option value="">(no accounts)</option>}
+            {accountRows.map((row) => (
+              <option key={row.key} value={row.value} disabled={!row.hasValidId}>
+                {row.displayId} · {safeLabel(row.account.currency, "USD")} · {safeLabel(row.account.type, "LIVE")}
+              </option>
             ))}
           </select>
         </Row>
         <Row label="Symbol">
-          <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
+          <select aria-label="Symbol" title="Symbol" className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
             value={symbol} onChange={(e) => setSymbol(e.target.value)}>
             {SYMBOLS.map((s) => <option key={s}>{s}</option>)}
           </select>

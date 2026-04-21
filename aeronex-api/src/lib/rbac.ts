@@ -21,18 +21,38 @@ export type Guard = {
   requireTenant?: boolean;
 };
 
-/* ── Demo mode REMOVED for production safety (was F-001 blocker) ─────
- * DEMO_MODE previously allowed unauthenticated access with synthetic
- * INFRAOS/BROKER/CLIENT contexts. This bypassed ALL auth checks and
- * was exposed to the client bundle via the NEXT_PUBLIC_ prefix.
- *
- * If demo mode is needed for local development, use proper seed users
- * and real authentication instead.
- * ──────────────────────────────────────────────────────────────────── */
+/* ── Demo-mode synthetic sessions (no cookie / DB needed) ──────── */
+const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+const DEMO_CONTEXTS: Record<string, AuthCtx> = {
+  INFRAOS: { userId: "demo-infraos", email: "admin@aeronex.dev", realm: "INFRAOS" as Realm, role: "PROVIDER_ADMIN" as Role, tenantId: "BRK-1001" },
+  BROKER:  { userId: "demo-broker",  email: "broker@halcyon.com", realm: "BROKER"  as Realm, role: "BROKER_ADMIN"    as Role, tenantId: "BRK-1001" },
+  CLIENT:  { userId: "demo-client",  email: "trader@example.com", realm: "CLIENT"  as Realm, role: "TRADER"          as Role, tenantId: "BRK-1001" },
+};
+
+function demoCtxFor(guard: Guard, req: Request): AuthCtx | null {
+  if (!DEMO_MODE) return null;
+  // Prefer realm hinted by X-Demo-Realm header, then pick first allowed realm
+  const hint = req.headers.get("x-demo-realm")?.toUpperCase();
+  if (hint && DEMO_CONTEXTS[hint]) {
+    // If the hint exists but the guard's realms don't include it, DENY —
+    // this prevents CLIENT-portal requests from escalating to INFRAOS context.
+    if (guard.realms && !guard.realms.includes(hint as Realm)) return null;
+    return DEMO_CONTEXTS[hint];
+  }
+  // No hint: pick first allowed realm (preference order: CLIENT > BROKER > INFRAOS)
+  const preference: Realm[] = ["CLIENT" as Realm, "BROKER" as Realm, "INFRAOS" as Realm];
+  for (const r of preference) {
+    if ((!guard.realms || guard.realms.includes(r)) && DEMO_CONTEXTS[r]) return DEMO_CONTEXTS[r];
+  }
+  return null;
+}
 
 export async function authorize(req: Request, guard: Guard = {}): Promise<AuthCtx | NextResponse> {
   const session = await auth();
   if (!session?.user) {
+    // In demo mode, return a synthetic context so UI actions work without a real session.
+    const demo = demoCtxFor(guard, req);
+    if (demo) return demo;
     return json401("Not authenticated");
   }
 

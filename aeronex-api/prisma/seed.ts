@@ -11,7 +11,7 @@ const prisma = new PrismaClient();
 const SEED_TOTP_SECRET = "JBSWY3DPEHPK3PXP";
 
 async function main() {
-  const pw = await bcrypt.hash("aeronex123", 10);
+  const pw = await bcrypt.hash("test123", 10);
 
   // ── Feed providers ──────────────────────────────────────────
   await prisma.feedProvider.createMany({
@@ -104,6 +104,7 @@ async function main() {
     prisma.user.upsert({
       where: { email },
       update: {
+        passwordHash: pw,
         twoFactorEnabled: true,
         twoFactorSecret: SEED_TOTP_SECRET,
         twoFactorEnrolledAt: new Date(),
@@ -482,7 +483,7 @@ async function main() {
   }
 
   console.log("✓ Seeded AeroNex ecosystem");
-  console.log("  Login with (password: aeronex123 | 2FA enabled):");
+  console.log("  Login with (password: test123 | 2FA enabled):");
   console.log("    admin@aeronex.io       (InfraOS · PROVIDER_ADMIN)");
   console.log("    admin@halcyonfx.com    (Broker · BROKER_ADMIN · BRK-1001)");
   console.log("    trader@example.com     (Client · TRADER · BRK-1001)");
