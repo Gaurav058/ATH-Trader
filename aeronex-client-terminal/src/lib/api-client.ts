@@ -27,7 +27,7 @@ type Opts = {
 };
 
 /** Read the csrf-token cookie value from document.cookies */
-function getCsrfToken(): string | null {
+export function getCsrfToken(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(/(?:^|;\s*)csrf-token=([^;]+)/);
   return match?.[1] ?? null;
@@ -109,7 +109,7 @@ export async function apiLogin(email: string, password: string, realm?: string, 
     throw new ApiError(
       res.status || 401,
       null,
-      "Login failed: invalid credentials or missing/invalid 2FA code",
+      "Login failed: invalid credentials",
     );
   }
   return true;

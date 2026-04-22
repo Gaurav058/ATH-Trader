@@ -260,6 +260,7 @@ try {
   // E. chart realism interaction (zoom + pan + live return state)
   const chart = page.locator('[data-testid="candlestick-chart"]');
   const overlay = chart.locator('svg rect[fill="transparent"]').first();
+  const chartZoomIn = page.locator('[data-testid="chart-toolbar"] button[title="Zoom in"]').first();
 
   const stateBefore = await chart.evaluate((el) => ({
     start: Number(el.getAttribute('data-view-start')),
@@ -268,12 +269,14 @@ try {
     auto: el.getAttribute('data-auto-follow'),
   }));
 
+  if (await chartZoomIn.count()) {
+    await chartZoomIn.click();
+    await page.waitForTimeout(120);
+  }
+
   const box = await overlay.boundingBox();
   if (box) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.wheel(0, 400);
-    await page.waitForTimeout(100);
-
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2);
     await page.mouse.up();
@@ -325,11 +328,13 @@ try {
 
   // G. Theme checks
   await gotoAuthed(page, '/terminal');
+  await ensureTerminalReady(page);
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') !== null, undefined, { timeout: 10000 });
 
   const rootThemeBefore = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
   let toggle = page.locator('[data-testid="theme-toggle"]').first();
   if ((await toggle.count()) === 0) {
-    toggle = page.locator('button[title*="Switch to soft light mode"], button[title*="Switch to dark mode"]').first();
+    toggle = page.locator('button[title="Light mode"], button[title="Dark mode"], button[title*="Switch to soft light mode"], button[title*="Switch to dark mode"]').first();
   }
   await toggle.click();
   await page.waitForTimeout(120);
@@ -341,20 +346,51 @@ try {
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await settle(page, 700);
+  await ensureTerminalReady(page);
+  await page.waitForFunction(() => document.documentElement.getAttribute('data-theme') !== null, undefined, { timeout: 10000 });
   const rootThemeReload = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
   results.push(ok('theme-persists-after-refresh', rootThemeReload === rootThemeAfter, { rootThemeAfter, rootThemeReload }));
 
   await page.screenshot({ path: 'scripts/client-terminal-terminal-light.png', fullPage: true });
 
   await gotoAuthed(page, '/terminal');
-  await settle(page, 400);
+  await ensureTerminalReady(page);
   const brand = page.locator('[data-testid="terminal-home-brand"]').first();
-  const brandVisible = (await brand.count()) > 0;
+  const brandVisible = (await brand.count()) > 0 && await brand.isVisible().catch(() => false);
   if (brandVisible) {
     await brand.click();
     await page.waitForLoadState('domcontentloaded', { timeout: 10000 });
+    await ensureTerminalReady(page);
   }
   results.push(ok('brand-routes-to-terminal-home', brandVisible && /\/terminal(\?|$)/i.test(page.url()), { url: page.url(), brandVisible }));
+
+  // H. authenticated route sweep
+  const routeSweep = [
+    '/accounts',
+    '/positions',
+    '/orders',
+    '/history',
+    '/funds/deposit',
+    '/funds/withdraw',
+    '/funds/transfer',
+    '/ai-help',
+    '/settings/profile',
+    '/settings/preferences',
+  ];
+
+  for (const route of routeSweep) {
+    await gotoAuthed(page, route);
+    await page.waitForTimeout(400);
+    const bodyText = await page.evaluate(() => document.body.innerText || '');
+    const hasRuntimeError = /Application error|Unhandled Runtime Error|Cannot find module '\.\/299\.js'|clientReferenceManifest/i.test(bodyText);
+    const onLogin = /\/login(\?|$)/i.test(page.url());
+    results.push(ok(`route${route.replace(/\//g, '-')}-loads-authed`, !onLogin && !hasRuntimeError, {
+      route,
+      url: page.url(),
+      onLogin,
+      hasRuntimeError,
+    }));
+  }
 
   const pass = results.every((r) => r.pass);
   const report = {

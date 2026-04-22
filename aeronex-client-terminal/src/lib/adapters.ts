@@ -8,13 +8,19 @@ export function toAccount(a: ApiAccount): Account {
   const typeMap: Record<string, Account["type"]> = {
     LIVE: "LIVE-STD", DEMO: "DEMO-STD",
   };
+  const statusMap: Record<string, Account["status"]> = {
+    ACTIVE: "ACTIVE",
+    READ_ONLY: "READ_ONLY",
+    FROZEN: "FROZEN",
+    CLOSED: "FROZEN",
+  };
   return {
     id: a.id,
     type: typeMap[a.type] ?? "LIVE-STD",
     currency: (a.currency as Account["currency"]) ?? "USD",
     balance: Number(a.balance), equity: Number(a.equity), freeMargin: Number(a.freeMargin),
     marginLevel: Number(a.marginLevel ?? 0), leverage: a.leverage,
-    status: a.status === "ACTIVE" ? "ACTIVE" : a.status === "LOCKED" ? "READ_ONLY" : "FROZEN",
+    status: statusMap[a.status] ?? "FROZEN",
     server: a.server,
   };
 }
@@ -23,7 +29,7 @@ export function toPosition(t: ApiTrade): Position {
   const volume = Number(t.volume);
   const openPrice = Number(t.openPrice);
   const closePrice = t.closePrice != null ? Number(t.closePrice) : null;
-  const profit = t.profit != null ? Number(t.profit) : 0;
+  const profit = t.pnl != null ? Number(t.pnl) : 0;
   return {
     id: t.id, symbol: t.symbol, side: t.side, volume,
     openPrice,
@@ -39,7 +45,7 @@ export function toClosedTrade(t: ApiTrade) {
   const volume = Number(t.volume);
   const openPrice = Number(t.openPrice);
   const closePrice = t.closePrice != null ? Number(t.closePrice) : openPrice;
-  const profit = t.profit != null ? Number(t.profit) : 0;
+  const profit = t.pnl != null ? Number(t.pnl) : 0;
   return {
     id: t.id, symbol: t.symbol, side: t.side, volume,
     openPrice, closePrice, pnl: profit,

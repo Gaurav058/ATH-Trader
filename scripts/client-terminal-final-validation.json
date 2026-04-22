@@ -2,11 +2,11 @@
   "baseUrl": "http://localhost:4101",
   "email": "trader@example.com",
   "realm": "CLIENT",
-  "generatedAt": "2026-04-21T00:13:17.882Z",
+  "generatedAt": "2026-04-22T04:16:44.557Z",
   "pass": true,
   "summary": {
-    "total": 23,
-    "passed": 23,
+    "total": 33,
+    "passed": 33,
     "failed": 0
   },
   "results": [
@@ -127,15 +127,15 @@
       "pass": true,
       "details": {
         "stateBefore": {
-          "start": 660,
-          "end": 799,
-          "bars": 140,
+          "start": 0,
+          "end": 119,
+          "bars": 120,
           "auto": "1"
         },
         "stateAfter": {
-          "start": 623,
-          "end": 776,
-          "bars": 154,
+          "start": 0,
+          "end": 99,
+          "bars": 100,
           "auto": "0"
         }
       }
@@ -145,15 +145,15 @@
       "pass": true,
       "details": {
         "stateBefore": {
-          "start": 660,
-          "end": 799,
-          "bars": 140,
+          "start": 0,
+          "end": 119,
+          "bars": 120,
           "auto": "1"
         },
         "stateAfter": {
-          "start": 623,
-          "end": 776,
-          "bars": 154,
+          "start": 0,
+          "end": 99,
+          "bars": 100,
           "auto": "0"
         }
       }
@@ -216,7 +216,7 @@
       "name": "light-theme-soft-not-pure-white",
       "pass": true,
       "details": {
-        "bg0After": "#eceff3"
+        "bg0After": "#f5f6f8"
       }
     },
     {
@@ -233,6 +233,106 @@
       "details": {
         "url": "http://localhost:4101/terminal",
         "brandVisible": true
+      }
+    },
+    {
+      "name": "route-accounts-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/accounts",
+        "url": "http://localhost:4101/accounts",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-positions-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/positions",
+        "url": "http://localhost:4101/positions",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-orders-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/orders",
+        "url": "http://localhost:4101/orders",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-history-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/history",
+        "url": "http://localhost:4101/history",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-funds-deposit-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/funds/deposit",
+        "url": "http://localhost:4101/funds/deposit",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-funds-withdraw-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/funds/withdraw",
+        "url": "http://localhost:4101/funds/withdraw",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-funds-transfer-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/funds/transfer",
+        "url": "http://localhost:4101/funds/transfer",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-ai-help-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/ai-help",
+        "url": "http://localhost:4101/ai-help",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-settings-profile-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/settings/profile",
+        "url": "http://localhost:4101/settings/profile",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-settings-preferences-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/settings/preferences",
+        "url": "http://localhost:4101/settings/preferences",
+        "onLogin": false,
+        "hasRuntimeError": false
       }
     }
   ],

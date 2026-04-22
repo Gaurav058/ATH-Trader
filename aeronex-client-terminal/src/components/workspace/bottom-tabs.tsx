@@ -2,8 +2,6 @@
 import * as React from "react";
 import { useShell } from "@/components/shell/shell-context";
 import { useApiWithRefetch } from "@/lib/use-api-with-refetch";
-import { CloseTradeDialog } from "@/components/dialogs/close-trade-dialog";
-import { ModifySLTPDialog } from "@/components/dialogs/modify-sltp-dialog";
 
 type Tab = "Positions" | "Orders" | "History" | "Transactions" | "Notices";
 
@@ -31,30 +29,20 @@ export function BottomTabs() {
   const [collapsed, setCollapsed] = React.useState(false);
   const [hint, setHint] = React.useState<string | null>(null);
 
-  // Dialog state for position row actions
-  const [closingTrade, setClosingTrade] = React.useState<ApiTrade | null>(null);
-  const [modifyingTrade, setModifyingTrade] = React.useState<ApiTrade | null>(null);
-
-  const onTradeAction = () => {
-    setClosingTrade(null);
-    setModifyingTrade(null);
-    window.dispatchEvent(new CustomEvent("trades-created"));
-  };
-
   // Live data from API with external refetch capability — scoped to selected account
   const acctQ = account ? `&accountId=${account}` : "";
   const posCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=OPEN${acctQ}`, { refreshKey: "trades-created" });
   const ordCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=PENDING${acctQ}`, { refreshKey: "trades-created" });
   const histCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=CLOSED&limit=100${acctQ}`, { refreshKey: "trades-created" });
-  const txCtx = useApiWithRefetch<TxRow[]>(`/api/transactions?limit=100${acctQ}`, { refreshKey: "tx-created", pollMs: 30_000 });
-  const notCtx = useApiWithRefetch<ApiNotice[]>("/api/notices", { refreshKey: "notices-updated", pollMs: 60_000 });
+  const txCtx = useApiWithRefetch<TxRow[]>(`/api/transactions?limit=100${acctQ}`, { refreshKey: "tx-created" });
+  const notCtx = useApiWithRefetch<ApiNotice[]>("/api/notices", { refreshKey: "notices-updated" });
 
   const positionsData = posCtx.data;
   const ordersData = ordCtx.data;
   const historyData = histCtx.data;
   const txData = txCtx.data;
   const noticesData = notCtx.data;
-
+  
   // Track loading state for visual feedback
   const isLoadingPositions = posCtx.loading;
   const isLoadingOrders = ordCtx.loading;
@@ -67,9 +55,6 @@ export function BottomTabs() {
   const history    = historyData ?? [];
   const txRows     = txData ?? [];
   const notices    = noticesData ?? [];
-  // urgentCnt reserved for future badge display
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const urgentCnt  = notices.filter((n) => n.severity !== "INFO").length;
 
   React.useEffect(() => {
     const onToggle = () => setCollapsed((v) => !v);
@@ -169,15 +154,20 @@ export function BottomTabs() {
           </button>
         ))}
         <span style={{ flex: 1 }} />
+        <div style={{ display: "flex", gap: 2, alignItems: "center", padding: "0 4px" }}>
+          <span className="t-chip">Filter</span>
+          <span className="t-chip">Group: Symbol</span>
+          <span className="t-chip">Export</span>
+        </div>
       </div>
       <div className="flex-1 overflow-auto">
         <div className="relative h-full">
-          {tab === "Positions" && <PositionsTable trades={positions} positionMode={positionMode} onClose={setClosingTrade} onModify={setModifyingTrade} />}
+          {tab === "Positions" && <PositionsTable trades={positions} positionMode={positionMode} />}
           {tab === "Orders" && <OrdersTable trades={orders} />}
           {tab === "History" && <HistoryTable trades={history} />}
           {tab === "Transactions" && <TransactionsTable rows={txRows} />}
           {tab === "Notices" && <NoticesList notices={notices} />}
-
+          
           {((tab === "Positions" && isLoadingPositions) ||
             (tab === "Orders" && isLoadingOrders) ||
             (tab === "History" && isLoadingHistory) ||
@@ -192,31 +182,6 @@ export function BottomTabs() {
           )}
         </div>
       </div>
-
-      {/* Position action dialogs */}
-      {closingTrade && (
-        <CloseTradeDialog
-          open
-          onClose={() => setClosingTrade(null)}
-          onClosed={onTradeAction}
-          tradeId={closingTrade.id}
-          symbol={closingTrade.symbol}
-          side={closingTrade.side as "BUY" | "SELL"}
-          volume={Number(closingTrade.volume)}
-          currentPrice={Number(closingTrade.closePrice ?? closingTrade.openPrice)}
-        />
-      )}
-      {modifyingTrade && (
-        <ModifySLTPDialog
-          open
-          onClose={() => setModifyingTrade(null)}
-          onSaved={onTradeAction}
-          tradeId={modifyingTrade.id}
-          symbol={modifyingTrade.symbol}
-          currentSl={modifyingTrade.sl != null ? Number(modifyingTrade.sl) : null}
-          currentTp={modifyingTrade.tp != null ? Number(modifyingTrade.tp) : null}
-        />
-      )}
     </div>
   );
 }
@@ -224,11 +189,11 @@ export function BottomTabs() {
 function Th({ children, align = "left" }: { children: React.ReactNode; align?: "left" | "right" | "center" }) {
   return (
     <th style={{
-      whiteSpace: "nowrap", padding: "4px 8px", fontSize: 9,
-      fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase",
+      whiteSpace: "nowrap", padding: "5px 8px", fontSize: 9.5,
+      fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase",
       color: "var(--fg-3)", borderBottom: "1px solid var(--line)",
       textAlign: align, fontFamily: "'Geist', sans-serif",
-      position: "sticky", top: 0, zIndex: 1, background: "var(--bg-2)",
+      position: "sticky", top: 0, zIndex: 1, background: "var(--bg-1)",
     }}>
       {children}
     </th>
@@ -238,19 +203,17 @@ function Td({ children, align = "left", className }: { children: React.ReactNode
   return (
     <td className={className ?? undefined} style={{
       whiteSpace: "nowrap", padding: "0 8px", height: "var(--row-h)",
-      borderBottom: "1px solid var(--line)",
-      textAlign: align, verticalAlign: "middle", color: "var(--fg-1)",
+      borderBottom: "1px solid oklch(0.25 0.005 250 / .25)",
+      textAlign: align, verticalAlign: "middle", color: "var(--fg-0)",
       fontSize: 11, fontFamily: "'Geist Mono', monospace", fontVariantNumeric: "tabular-nums",
-      transition: "background 0.1s",
     }}>
       {children}
     </td>
   );
 }
 
-function PositionsTable({ trades, positionMode, onClose, onModify }: { trades: ApiTrade[]; positionMode: "HEDGING" | "NETTING"; onClose: (t: ApiTrade) => void; onModify: (t: ApiTrade) => void }) {
+function PositionsTable({ trades, positionMode }: { trades: ApiTrade[]; positionMode: "HEDGING" | "NETTING" }) {
   const displayTrades = positionMode === "NETTING" ? getNettedTrades(trades) : trades;
-  const [selected, setSelected] = React.useState<string | null>(null);
   if (!displayTrades.length) return <div style={{ padding: 16, textAlign: "center", fontSize: 11, color: "var(--fg-3)" }}>No open positions.</div>;
   return (
     <table className="tbl" style={{ width: "100%" }}>
@@ -266,23 +229,13 @@ function PositionsTable({ trades, positionMode, onClose, onModify }: { trades: A
           <Th align="right">Price</Th>
           <Th align="right">Swap</Th>
           <Th align="right">P&L</Th>
-          <Th align="center">Actions</Th>
         </tr>
       </thead>
       <tbody>
         {displayTrades.map((t) => {
           const pnl = t.pnl ?? (t.profit != null ? t.profit : 0);
-          const isSelected = selected === t.id;
           return (
-            <tr
-              key={t.id}
-              onClick={() => setSelected(t.id)}
-              onDoubleClick={() => onModify(t)}
-              style={{
-                cursor: "pointer",
-                background: isSelected ? "var(--accent-dim)" : undefined,
-              }}
-            >
+            <tr key={t.id}>
               <Td align="left" className="text-fgdim">{t.id}</Td>
               <Td align="left">
                 <span style={{ fontFamily: "'Geist', sans-serif", fontWeight: 600 }}>{t.symbol}</span>
@@ -299,29 +252,11 @@ function PositionsTable({ trades, positionMode, onClose, onModify }: { trades: A
               <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
               <Td align="right" className="text-fgdim">{t.sl ? Number(t.sl).toFixed(5) : "—"}</Td>
               <Td align="right" className="text-fgdim">{t.tp ? Number(t.tp).toFixed(5) : "—"}</Td>
-              <Td align="right">{t.closePrice ? Number(t.closePrice).toFixed(5) : "—"}</Td>
-              <Td align="right" className="text-fgdim">—</Td>
+              <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
+              <Td align="right" className="text-fgdim">0.00</Td>
               <Td align="right">
                 <span style={{ fontWeight: 600, color: Number(pnl) >= 0 ? "var(--buy)" : "var(--sell)" }}>
                   {Number(pnl) >= 0 ? "+" : "−"}${Math.abs(Number(pnl)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                </span>
-              </Td>
-              <Td align="center">
-                <span style={{ display: "inline-flex", gap: 4 }}>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onModify(t); }}
-                    title="Modify SL/TP"
-                    style={{ padding: "1px 6px", borderRadius: 3, fontSize: 9, fontWeight: 600, border: "1px solid var(--line)", color: "var(--fg-2)", background: "var(--bg-2)", cursor: "pointer" }}
-                  >
-                    SL/TP
-                  </button>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); onClose(t); }}
-                    title="Close position"
-                    style={{ padding: "1px 6px", borderRadius: 3, fontSize: 9, fontWeight: 600, border: "1px solid var(--sell-dim)", color: "var(--sell)", background: "transparent", cursor: "pointer" }}
-                  >
-                    Close
-                  </button>
                 </span>
               </Td>
             </tr>
@@ -499,7 +434,7 @@ function NoticesList({ notices }: { notices: ApiNotice[] }) {
       {notices.map((n) => {
         const sc = sevColor(n.severity);
         return (
-          <li key={n.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "6px 10px", borderBottom: "1px solid var(--line)" }}>
+          <li key={n.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "6px 10px", borderBottom: "1px solid oklch(0.25 0.005 250 / .25)" }}>
             <span style={{
               padding: "2px 8px", borderRadius: 4, fontSize: 10,
               fontFamily: "'Geist', sans-serif", fontWeight: 600, letterSpacing: "0.06em",

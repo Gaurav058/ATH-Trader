@@ -3,7 +3,7 @@
  * ShellFrame — conditionally renders the full shell (header/sidebar/drawers)
  * only for authenticated app pages. Auth pages (/login, /register, /change-password)
  * render as full-screen overlays without the shell background.
- * Full-screen routes (/terminal) render their own chrome — bypass shell entirely.
+ * Fullscreen routes (/terminal) render as dedicated workspaces without the main shell layer.
  */
 import { usePathname } from "next/navigation";
 import { UtilityHeader } from "./utility-header";
@@ -17,12 +17,11 @@ const FULLSCREEN_PATHS = ["/terminal"];
 
 export function ShellFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const isAuth = AUTH_PATHS.includes(pathname);
+  const isFullscreen = FULLSCREEN_PATHS.includes(pathname);
 
-  if (AUTH_PATHS.includes(pathname)) {
-    return <>{children}</>;
-  }
-
-  if (FULLSCREEN_PATHS.includes(pathname)) {
+  if (isAuth || isFullscreen) {
+    // Auth pages and fullscreen routes render without shell chrome
     return <>{children}</>;
   }
 
@@ -32,7 +31,7 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
         <UtilityHeader />
         <div className="flex min-h-0 overflow-hidden">
           <Sidebar />
-          <main className="flex-1 overflow-hidden" style={{ background: "var(--bg-0)" }}>
+          <main className="flex-1 overflow-hidden bg-ink-900">
             <PanelErrorBoundary label="Workspace">{children}</PanelErrorBoundary>
           </main>
           <AIHelpDrawer />
