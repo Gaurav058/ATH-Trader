@@ -122,7 +122,7 @@ html, body {
 
 /* ─── Shell Grid ─── */
 .grid-rows-shell {
-  grid-template-rows: 44px 1fr;
+  grid-template-rows: 63px 1fr;
 }
 
 .terminal-header-surface {
@@ -300,15 +300,16 @@ html, body {
   font-family: 'Geist Mono', monospace;
   color: var(--fg-1);
 }
-.btab.active { color: var(--fg-0); }
+.btab.active { color: var(--fg-0); font-weight: 500; }
 .btab.active::after {
   content: "";
   position: absolute;
-  left: 14px;
-  right: 14px;
+  left: 12px;
+  right: 12px;
   bottom: 0;
   height: 2px;
   background: var(--accent);
+  border-radius: 1px;
 }
 
 /* ─── AI Floating Action Button ─── */
@@ -410,6 +411,11 @@ html.light ::-webkit-scrollbar-thumb { background: #9ca8ba; border-radius: 6px; 
 /* ─── Input Styles ─── */
 input, select, textarea { color: inherit; }
 input:focus, select:focus, textarea:focus { outline: none; }
+/* Keyboard-accessible focus ring for select elements (outline suppressed above, restore via box-shadow) */
+select:focus-visible {
+  box-shadow: 0 0 0 2px oklch(0.72 0.2 25 / 0.35);
+  border-color: oklch(0.72 0.2 25 / 0.6) !important;
+}
 
 /* ─── Mobile ─── */
 @media (max-width: 768px) {

@@ -6,7 +6,7 @@ export function PageHeader({
   return (
     <div className="mb-3 flex items-end justify-between">
       <div>
-        <div className="flex items-center text-xs uppercase tracking-wider text-fgdim">
+        <div className="flex items-center text-xs uppercase tracking-wider text-fgdim leading-none">
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center">
               {i > 0 && <ChevronRight className="mx-1 h-3 w-3" />}
