@@ -166,11 +166,12 @@ export function BottomTabs() {
 
   if (collapsed) {
     return (
-      <div className="flex h-full items-center justify-between px-3" style={{ borderTop: "1px solid var(--line)", background: "var(--bg-1)", fontSize: 11 }}>
-        <span style={{ color: "var(--fg-3)" }}>Bottom panel collapsed</span>
+      <div className="blotter-collapsed">
+        <span>Bottom panel collapsed</span>
         <button
+          type="button"
           onClick={() => setCollapsed(false)}
-          style={{ borderRadius: 4, border: "1px solid var(--line)", padding: "2px 8px", color: "var(--fg-2)", fontSize: 10, cursor: "default" }}
+          className="blotter-collapsed-btn"
         >
           Expand
         </button>
@@ -187,26 +188,29 @@ export function BottomTabs() {
   ];
 
   return (
-    <div className="flex h-full flex-col" style={{ background: "var(--bg-1)" }}>
+    <div className="blotter-panel flex h-full flex-col">
       {hint && (
-        <div style={{ borderBottom: "1px solid var(--line)", background: "oklch(0.72 0.17 45 / .08)", padding: "3px 10px", fontSize: 10, color: "var(--accent)" }}>
+        <div className="blotter-hint">
           {hint}
         </div>
       )}
       {/* Blotter tab bar */}
-      <div className="blot-tabs" style={{ height: 30 }}>
+      <div className="blot-tabs" role="tablist" aria-label="Bottom blotter tabs">
         {tabs.map(({ label: t, count }) => (
           <button
+            type="button"
             key={t}
             onClick={() => setTab(t)}
             className={`btab ${tab === t ? "active" : ""}`}
+            role="tab"
+            aria-selected={tab === t}
           >
             {t}
             <span className="n">{count}</span>
           </button>
         ))}
         <span style={{ flex: 1 }} />
-        <div style={{ display: "flex", gap: 2, alignItems: "center", padding: "0 4px" }}>
+        <div className="blotter-tools">
           <span className="t-chip">Filter</span>
           <span className="t-chip">Group: Symbol</span>
           <span className="t-chip">Export</span>
@@ -233,7 +237,7 @@ export function BottomTabs() {
             (tab === "History" && isLoadingHistory) ||
             (tab === "Transactions" && isLoadingTx) ||
             (tab === "Notices" && isLoadingNotices)) && (
-            <div className="absolute inset-0 flex items-center justify-center" style={{ background: "oklch(0.08 0.01 250 / .5)", backdropFilter: "blur(4px)" }}>
+            <div className="blotter-loading absolute inset-0 flex items-center justify-center">
               <div className="flex flex-col items-center gap-2">
                 <div className="h-8 w-8 animate-spin rounded-full" style={{ border: "2px solid var(--accent)", borderTopColor: "transparent" }} />
                 <span style={{ fontSize: 11, color: "var(--fg-3)" }}>Refreshing...</span>
@@ -342,25 +346,14 @@ export function BottomTabs() {
 
 function Th({ children, align = "left" }: { children: React.ReactNode; align?: "left" | "right" | "center" }) {
   return (
-    <th style={{
-      whiteSpace: "nowrap", padding: "5px 8px", fontSize: 10.5,
-      fontWeight: 500, letterSpacing: "0.08em", textTransform: "uppercase",
-      color: "var(--fg-3)", borderBottom: "1px solid var(--line)",
-      textAlign: align, fontFamily: "var(--font-geist-sans), system-ui, sans-serif",
-      position: "sticky", top: 0, zIndex: 1, background: "var(--bg-1)",
-    }}>
+    <th className="blot-th" style={{ textAlign: align }}>
       {children}
     </th>
   );
 }
 function Td({ children, align = "left", className }: { children: React.ReactNode; align?: "left" | "right" | "center"; className?: string }) {
   return (
-    <td className={className ?? undefined} style={{
-      whiteSpace: "nowrap", padding: "0 8px", height: "var(--row-h)",
-      borderBottom: "1px solid oklch(0.25 0.005 250 / .25)",
-      textAlign: align, verticalAlign: "middle", color: "var(--fg-0)",
-      fontSize: 12, fontFamily: "var(--font-geist-mono), monospace", fontVariantNumeric: "tabular-nums",
-    }}>
+    <td className={`blot-td ${className ?? ""}`} style={{ textAlign: align }}>
       {children}
     </td>
   );
@@ -380,7 +373,7 @@ function PositionsTable({
   onOpenTradeActions: (trade: ApiTrade) => void;
 }) {
   const displayTrades = positionMode === "NETTING" ? getNettedTrades(trades) : trades;
-  if (!displayTrades.length) return <div style={{ padding: 16, textAlign: "center", fontSize: 11, color: "var(--fg-3)" }}>No open positions.</div>;
+  if (!displayTrades.length) return <div className="blotter-empty">No open positions.</div>;
   return (
     <table className="tbl" style={{ width: "100%" }}>
       <thead>
@@ -410,15 +403,10 @@ function PositionsTable({
             >
               <Td align="left" className="text-fgdim">{t.id}</Td>
               <Td align="left">
-                <span style={{ fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600 }}>{t.symbol}</span>
+                <span className="blot-symbol">{t.symbol}</span>
               </Td>
               <Td align="left">
-                <span style={{
-                  padding: "2px 8px", borderRadius: 4, fontSize: 10,
-                  fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600, letterSpacing: "0.06em",
-                  background: t.side === "BUY" ? "var(--buy-dim)" : "var(--sell-dim)",
-                  color: t.side === "BUY" ? "var(--buy)" : "var(--sell)",
-                }}>{t.side}</span>
+                <span className={`blot-side ${t.side === "BUY" ? "buy" : "sell"}`}>{t.side}</span>
               </Td>
               <Td align="right">{Number(t.volume).toFixed(2)}</Td>
               <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
@@ -427,7 +415,7 @@ function PositionsTable({
               <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
               <Td align="right" className="text-fgdim">0.00</Td>
               <Td align="right">
-                <span style={{ fontWeight: 600, color: Number(pnl) >= 0 ? "var(--buy)" : "var(--sell)" }}>
+                <span className={`blot-pnl ${Number(pnl) >= 0 ? "up" : "down"}`}>
                   {Number(pnl) >= 0 ? "+" : "−"}${Math.abs(Number(pnl)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </Td>
@@ -465,7 +453,7 @@ function getNettedTrades(trades: ApiTrade[]): ApiTrade[] {
 }
 
 function OrdersTable({ trades }: { trades: ApiTrade[] }) {
-  if (!trades.length) return <div style={{ padding: 16, textAlign: "center", fontSize: 11, color: "var(--fg-3)" }}>No pending orders.</div>;
+  if (!trades.length) return <div className="blotter-empty">No pending orders.</div>;
   return (
     <table className="tbl" style={{ width: "100%" }}>
       <thead>
@@ -484,14 +472,9 @@ function OrdersTable({ trades }: { trades: ApiTrade[] }) {
         {trades.map((t) => (
           <tr key={t.id}>
             <Td className="text-fgdim">{t.id}</Td>
-            <Td><span style={{ fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600 }}>{t.symbol}</span></Td>
+            <Td><span className="blot-symbol">{t.symbol}</span></Td>
             <Td>
-              <span style={{
-                padding: "2px 8px", borderRadius: 4, fontSize: 10,
-                fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600, letterSpacing: "0.06em",
-                background: t.side === "BUY" ? "var(--buy-dim)" : "var(--sell-dim)",
-                color: t.side === "BUY" ? "var(--buy)" : "var(--sell)",
-              }}>{t.side}</span>
+              <span className={`blot-side ${t.side === "BUY" ? "buy" : "sell"}`}>{t.side}</span>
             </Td>
             <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
             <Td align="right">{Number(t.volume).toFixed(2)}</Td>
@@ -506,7 +489,7 @@ function OrdersTable({ trades }: { trades: ApiTrade[] }) {
 }
 
 function HistoryTable({ trades }: { trades: ApiTrade[] }) {
-  if (!trades.length) return <div style={{ padding: 16, textAlign: "center", fontSize: 11, color: "var(--fg-3)" }}>No closed trades in last 100.</div>;
+  if (!trades.length) return <div className="blotter-empty">No closed trades in last 100.</div>;
   return (
     <table className="tbl" style={{ width: "100%" }}>
       <thead>
@@ -528,20 +511,15 @@ function HistoryTable({ trades }: { trades: ApiTrade[] }) {
           return (
             <tr key={t.id}>
               <Td className="text-fgdim">{t.id}</Td>
-              <Td><span style={{ fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600 }}>{t.symbol}</span></Td>
+              <Td><span className="blot-symbol">{t.symbol}</span></Td>
               <Td>
-                <span style={{
-                  padding: "2px 8px", borderRadius: 4, fontSize: 10,
-                  fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600, letterSpacing: "0.06em",
-                  background: t.side === "BUY" ? "var(--buy-dim)" : "var(--sell-dim)",
-                  color: t.side === "BUY" ? "var(--buy)" : "var(--sell)",
-                }}>{t.side}</span>
+                <span className={`blot-side ${t.side === "BUY" ? "buy" : "sell"}`}>{t.side}</span>
               </Td>
               <Td align="right">{Number(t.volume).toFixed(2)}</Td>
               <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
               <Td align="right">{t.closePrice ? Number(t.closePrice).toFixed(5) : "—"}</Td>
               <Td align="right">
-                <span style={{ fontWeight: 600, color: Number(pnl) >= 0 ? "var(--buy)" : "var(--sell)" }}>
+                <span className={`blot-pnl ${Number(pnl) >= 0 ? "up" : "down"}`}>
                   {Number(pnl) >= 0 ? "+" : "−"}${Math.abs(Number(pnl)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </Td>
@@ -556,7 +534,7 @@ function HistoryTable({ trades }: { trades: ApiTrade[] }) {
 }
 
 function TransactionsTable({ rows }: { rows: TxRow[] }) {
-  if (!rows.length) return <div style={{ padding: 16, textAlign: "center", fontSize: 11, color: "var(--fg-3)" }}>No transactions.</div>;
+  if (!rows.length) return <div className="blotter-empty">No transactions.</div>;
   const kindColor = (k: string) => {
     if (k === "DEPOSIT") return { bg: "var(--buy-dim)", fg: "var(--buy)" };
     if (k === "WITHDRAWAL") return { bg: "var(--sell-dim)", fg: "var(--sell)" };
@@ -600,18 +578,18 @@ function TransactionsTable({ rows }: { rows: TxRow[] }) {
 }
 
 function NoticesList({ notices }: { notices: ApiNotice[] }) {
-  if (!notices.length) return <div style={{ padding: 16, textAlign: "center", fontSize: 11, color: "var(--fg-3)" }}>No notices.</div>;
+  if (!notices.length) return <div className="blotter-empty">No notices.</div>;
   const sevColor = (s: string) => {
     if (s === "CRIT") return { bg: "var(--sell-dim)", fg: "var(--sell)" };
     if (s === "WARN") return { bg: "var(--accent-dim)", fg: "var(--accent)" };
     return { bg: "var(--bg-3)", fg: "var(--fg-2)" };
   };
   return (
-    <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+    <ul className="blotter-notice-list">
       {notices.map((n) => {
         const sc = sevColor(n.severity);
         return (
-          <li key={n.id} style={{ display: "flex", alignItems: "flex-start", gap: 10, padding: "6px 10px", borderBottom: "1px solid oklch(0.25 0.005 250 / .25)" }}>
+          <li key={n.id} className="blotter-notice-item">
             <span style={{
               padding: "2px 8px", borderRadius: 4, fontSize: 10,
               fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600, letterSpacing: "0.06em",
