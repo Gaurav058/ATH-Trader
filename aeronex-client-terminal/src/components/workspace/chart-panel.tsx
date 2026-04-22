@@ -428,10 +428,11 @@ export function ChartPanel() {
 
             <div className="space-y-1.5">
               <label className="block">
-                <span className="mb-0.5 block text-[11px] text-fgdim">Amount (lots)</span>
+                <span className="mb-0.5 block text-[11px] text-fgdim">Volume (lots)</span>
                 <input
                   value={cardVolume}
                   onChange={(e) => setCardVolume(e.target.value)}
+                  inputMode="decimal"
                   className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
                 />
               </label>
@@ -441,6 +442,7 @@ export function ChartPanel() {
                 <input
                   value={cardLeverage}
                   onChange={(e) => setCardLeverage(e.target.value)}
+                  inputMode="numeric"
                   className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
                 />
               </label>
