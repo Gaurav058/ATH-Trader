@@ -40,7 +40,7 @@
   --chart-bg-top: #11161c;
   --chart-bg-bottom: #0b0d10;
   --chart-grid: rgb(128 138 150 / 0.22);
-  --chart-axis: #9da6b1;
+  --chart-axis: #b4bec9;
   --chart-line: #5aa2ff;
   --chart-price-text: #ffffff;
   --chart-crosshair: #8fb7ff;
@@ -78,7 +78,7 @@ html[data-theme="light"] {
   --chart-bg-top: #ffffff;
   --chart-bg-bottom: #eef2f6;
   --chart-grid: rgb(127 140 156 / 0.24);
-  --chart-axis: #5c6672;
+  --chart-axis: #4a5562;
   --chart-line: #2c7be5;
   --chart-price-text: #ffffff;
   --chart-crosshair: #2c7be5;
@@ -255,7 +255,7 @@ html, body {
   display: grid;
   grid-template-columns: repeat(7, minmax(0,1fr)) auto;
   align-items: center;
-  padding: 0 2px;
+  padding: 0;
   min-width: 0;
   overflow: hidden;
 }
@@ -273,6 +273,37 @@ html, body {
 .account-strip .cell .v { font-family: var(--font-geist-mono), monospace; font-size: 12.5px; font-weight: 600; color: var(--fg-0); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .account-strip .cell .v.pos { color: var(--buy); }
 .account-strip .cell .v.neg { color: var(--sell); }
+
+.account-strip > div:last-child {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0 10px;
+  border-left: 1px solid var(--line);
+}
+
+.account-strip .t-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 24px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  padding: 0 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--fg-1);
+  background: color-mix(in oklab, var(--bg-2) 86%, transparent);
+}
+
+.account-strip .t-btn:hover {
+  background: color-mix(in oklab, var(--bg-3) 86%, transparent);
+  color: var(--fg-0);
+}
 
 /* ─── Status Bar ─── */
 .statusbar {

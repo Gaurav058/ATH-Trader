@@ -46,7 +46,7 @@ export function CandlestickChart({
     return () => ro.disconnect();
   }, []);
 
-  const padL = 10, padR = 70, padT = 10, padB = 46;
+  const padL = 10, padR = 70, padT = 10, padB = 50;
   const innerW = Math.max(200, w - padL - padR);
   const innerH = height - padT - padB;
 
@@ -404,14 +404,24 @@ export function CandlestickChart({
           </g>
         )}
 
+        <rect
+          x={padL}
+          y={padT + innerH + 1}
+          width={innerW}
+          height={22}
+          fill="var(--bg-1)"
+          opacity={0.32}
+          pointerEvents="none"
+        />
+
         {timeTickLocalIndexes.map((localIdx, i) => {
           const candle = visibleCandles[localIdx];
           const x = xOfLocal(localIdx);
           const labelX = clamp(x, padL + 30, Math.max(padL + 30, padL + innerW - 30));
           return (
             <g key={`time-${i}`}>
-              <line x1={x} x2={x} y1={padT + innerH} y2={padT + innerH + 4} stroke="var(--chart-grid)" />
-              <text x={labelX} y={padT + innerH + 17} textAnchor="middle" fontSize="10.5" fill="var(--chart-axis)" fontFamily="ui-monospace" fontWeight="600">
+              <line x1={x} x2={x} y1={padT + innerH} y2={padT + innerH + 5} stroke="var(--chart-grid)" opacity={0.85} />
+              <text x={labelX} y={padT + innerH + 19} textAnchor="middle" fontSize="10.5" fill="var(--chart-axis)" fontFamily="ui-monospace" fontWeight="700">
                 {formatTime(candle?.t ?? 0)}
               </text>
             </g>
@@ -462,6 +472,7 @@ export function CandlestickChart({
           onClick={(e) => onPointSelect?.(toChartPoint(e.clientX, e.clientY))}
           className={crosshair ? "cursor-crosshair" : isPanning ? "cursor-grabbing" : "cursor-grab"}
         />
+
       </svg>
 
       {!autoFollow && (

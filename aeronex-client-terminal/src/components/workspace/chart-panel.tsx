@@ -192,7 +192,7 @@ export function ChartPanel() {
   function renderChartWindow(symbol: string, index: number) {
     const isActive = symbol === activeSymbol;
     const compact = windowLayout !== "single" && !maximizedTicket;
-    const chartHeight = compact ? 250 : 520;
+    const chartHeight = compact ? 260 : 540;
     const cascadeSlotClass = [
       "left-2 top-2 z-30 h-[calc(100%-14px)] w-[calc(100%-14px)]",
       "left-8 top-7 z-40 h-[calc(100%-24px)] w-[calc(100%-24px)]",
@@ -411,7 +411,7 @@ export function ChartPanel() {
 
         <aside
           data-testid="trade-context-postcard"
-          className="mt-1.5 hidden w-[248px] shrink-0 rounded border border-line bg-ink-900/90 p-2 lg:flex"
+          className="mt-2.5 hidden w-[248px] shrink-0 rounded border border-line bg-ink-900/90 p-2 lg:flex"
           aria-label="Trade context postcard"
         >
           <div className="flex h-full w-full flex-col rounded border border-line/80 bg-gradient-to-b from-ink-800 to-ink-900 px-2.5 py-2">
@@ -456,13 +456,28 @@ export function ChartPanel() {
               </label>
 
               <label className="block">
-                <span className="mb-0.5 block text-[11px] text-fgdim">Leverage</span>
+                <span className="mb-0.5 block text-[11px] text-fgdim">Leverage (x)</span>
                 <input
                   value={cardLeverage}
                   onChange={(e) => setCardLeverage(e.target.value)}
                   inputMode="numeric"
                   className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                 />
+                <div className="mt-1 flex items-center gap-1">
+                  {["50", "100", "200", "500"].map((lv) => (
+                    <button
+                      key={lv}
+                      type="button"
+                      onClick={() => setCardLeverage(lv)}
+                      className={cn(
+                        "rounded border px-1.5 py-0.5 text-[10px]",
+                        cardLeverage === lv ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-line bg-ink-800 text-fgdim hover:text-fg"
+                      )}
+                    >
+                      {lv}x
+                    </button>
+                  ))}
+                </div>
               </label>
 
               <div className="rounded border border-line/70 bg-ink-900/60 p-1.5">
