@@ -3,7 +3,7 @@
  * /terminal route — full-screen trading terminal.
  *
  * Renders as fullscreen (shell-frame.tsx bypasses UtilityHeader/Sidebar).
- * TerminalLayout composes its own chrome: UtilityHeader, WorkspaceToolbar,
+ * TerminalLayout composes its own chrome: UtilityHeader, ChartPanel actions,
  * MarketWatch, ChartPanel, BottomTabs, StatusBar, etc.
  */
 import { TerminalLayout } from "@/components/workspace/terminal-layout";

@@ -31,6 +31,27 @@
   --sell: oklch(0.66 0.2 25);
   --sell-dim: oklch(0.66 0.2 25 / 0.14);
 
+  --panel-glow: 0 1px 0 0 rgb(255 255 255 / 0.03) inset, 0 1px 2px rgb(0 0 0 / 0.45);
+  --shell-gutter: 10px;
+  --header-bg-start: #0d1014;
+  --header-bg-mid: #11161c;
+  --header-bg-end: #0e1115;
+
+  --chart-bg-top: #11161c;
+  --chart-bg-bottom: #0b0d10;
+  --chart-grid: rgb(128 138 150 / 0.22);
+  --chart-axis: #8a9199;
+  --chart-line: #5aa2ff;
+  --chart-price-text: #ffffff;
+  --chart-crosshair: #8fb7ff;
+  --chart-guide-bg: #5aa2ff;
+  --chart-guide-fg: #ffffff;
+  --chart-up: #19c37d;
+  --chart-down: #ef4457;
+  --chart-range-track: #1d2228;
+  --chart-range-window: rgb(90 162 255 / 0.22);
+  --chart-range-border: rgb(90 162 255 / 0.7);
+
   --row-h: 30px;
   --frame-pad: 22px;
 }
@@ -48,6 +69,26 @@ html[data-theme="light"] {
   --fg-2: #5b636c;
   --fg-3: #8a9199;
   --accent-fg: #ffffff;
+
+  --panel-glow: 0 1px 0 0 rgb(255 255 255 / 0.55) inset, 0 1px 2px rgb(58 69 84 / 0.08);
+  --header-bg-start: #ffffff;
+  --header-bg-mid: #f4f6f9;
+  --header-bg-end: #eef2f6;
+
+  --chart-bg-top: #ffffff;
+  --chart-bg-bottom: #eef2f6;
+  --chart-grid: rgb(127 140 156 / 0.24);
+  --chart-axis: #68707a;
+  --chart-line: #2c7be5;
+  --chart-price-text: #ffffff;
+  --chart-crosshair: #2c7be5;
+  --chart-guide-bg: #2c7be5;
+  --chart-guide-fg: #ffffff;
+  --chart-up: #158a5d;
+  --chart-down: #cf374d;
+  --chart-range-track: #dce1e8;
+  --chart-range-window: rgb(44 123 229 / 0.16);
+  --chart-range-border: rgb(44 123 229 / 0.5);
 }
 
 html[data-density="compact"]  { --row-h: 26px; }
@@ -59,7 +100,7 @@ html, body {
   height: 100%;
   background: var(--bg-0);
   color: var(--fg-0);
-  font-family: 'Geist', system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif;
   font-size: 12.5px;
   letter-spacing: -0.005em;
   -webkit-font-smoothing: antialiased;
@@ -84,6 +125,19 @@ html, body {
   grid-template-rows: 44px 1fr;
 }
 
+.terminal-header-surface {
+  padding-inline: calc(var(--shell-gutter) + 6px);
+  background: linear-gradient(90deg, var(--header-bg-start) 0%, var(--header-bg-mid) 48%, var(--header-bg-end) 100%);
+}
+
+.terminal-shell-main {
+  padding: 0 var(--shell-gutter);
+}
+
+.chart-disabled-surface {
+  background: var(--bg-0);
+}
+
 /* ─── Scrollbars ─── */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
@@ -93,40 +147,12 @@ html, body {
 /* ─── Mono Tabular Nums ─── */
 .mono-tab { font-variant-numeric: tabular-nums; }
 
-/* ─── Panel Styles ─── */
-.panel {
-  background: var(--bg-1);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  min-width: 0;
-}
-
-.p-head {
-  height: 28px;
-  padding: 0 8px 0 10px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-1);
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--fg-2);
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.p-head .t { color: var(--fg-1); }
-.p-head .sp { flex: 1; }
-
 /* ─── Table Styles ─── */
-.tbl { width: 100%; border-collapse: collapse; font-family: 'Geist Mono', ui-monospace, monospace; font-size: 11px; font-variant-numeric: tabular-nums; }
+.tbl { width: 100%; border-collapse: collapse; font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; font-variant-numeric: tabular-nums; }
 .tbl thead th {
   position: sticky; top: 0; z-index: 1;
   background: var(--bg-1);
-  text-align: right; font-family: 'Geist', sans-serif; font-weight: 500; font-size: 9.5px;
+  text-align: right; font-family: var(--font-geist-sans), system-ui, sans-serif; font-weight: 500; font-size: 10px;
   color: var(--fg-3); letter-spacing: 0.08em; text-transform: uppercase;
   padding: 5px 8px; border-bottom: 1px solid var(--line); white-space: nowrap;
 }
@@ -167,7 +193,7 @@ html, body {
 }
 .account-strip .cell:last-of-type { border-right: 0; }
 .account-strip .cell .l { font-size: 8.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--fg-3); white-space: nowrap; }
-.account-strip .cell .v { font-family: 'Geist Mono', monospace; font-size: 12.5px; font-weight: 600; color: var(--fg-0); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.account-strip .cell .v { font-family: var(--font-geist-mono), monospace; font-size: 12.5px; font-weight: 600; color: var(--fg-0); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .account-strip .cell .v.pos { color: var(--buy); }
 .account-strip .cell .v.neg { color: var(--sell); }
 
@@ -179,9 +205,9 @@ html, body {
   padding: 0 12px;
   background: var(--bg-1);
   border-top: 1px solid var(--line);
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--fg-2);
-  font-family: 'Geist Mono', monospace;
+  font-family: var(--font-geist-mono), monospace;
   letter-spacing: 0.02em;
   overflow: hidden;
   white-space: nowrap;
@@ -200,10 +226,67 @@ html, body {
   align-items: center;
   gap: 6px;
   height: 100%;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--fg-2);
   position: relative;
   cursor: default;
+}
+
+.terminal-input-surface {
+  background: var(--bg-2) !important;
+}
+
+.terminal-badge-neutral {
+  background: var(--bg-3) !important;
+  color: var(--fg-1) !important;
+  border-color: var(--line) !important;
+}
+
+.navigator-tab {
+  border-right: 1px solid var(--line);
+  padding: 6px 10px;
+  color: var(--fg-2);
+}
+
+.navigator-tab.active {
+  background: var(--bg-1);
+  color: var(--fg-0);
+}
+
+.navigator-card {
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+  box-shadow: var(--panel-glow);
+}
+
+.navigator-list-button {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--bg-1);
+  color: var(--fg-0);
+}
+
+.navigator-list-button:hover {
+  background: var(--bg-2);
+}
+
+.navigator-meta {
+  color: var(--fg-2);
+}
+
+.blotter-row-selected td {
+  background: var(--bg-3);
+}
+
+.blotter-action-button {
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--fg-1);
+}
+
+.blotter-action-button:hover {
+  background: var(--bg-3);
+  color: var(--fg-0);
 }
 .btab .n {
   height: 16px;
@@ -227,116 +310,6 @@ html, body {
   height: 2px;
   background: var(--accent);
 }
-
-/* ─── Chart Tabs ─── */
-.chart-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  background: var(--bg-1);
-  border-bottom: 1px solid var(--line);
-  height: 26px;
-  padding: 0 6px;
-}
-.chart-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 100%;
-  padding: 0 11px;
-  position: relative;
-  font-size: 11px;
-  color: var(--fg-2);
-  border-right: 1px solid var(--line);
-  cursor: default;
-  white-space: nowrap;
-}
-.chart-tab:first-child { border-left: 1px solid var(--line); }
-.chart-tab:hover { color: var(--fg-0); }
-.chart-tab.active { color: var(--fg-0); background: var(--bg-0); }
-.chart-tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); }
-
-/* ─── Chart Header ─── */
-.chart-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 10px;
-  background: var(--bg-0);
-  border-bottom: 1px solid var(--line);
-  min-width: 0;
-  overflow: hidden;
-  height: 36px;
-}
-
-/* ─── Quick Trade Overlay ─── */
-.qtrade {
-  position: absolute;
-  top: 10px;
-  right: 74px;
-  z-index: 6;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-}
-.qtrade .qt-toggle {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  height: 28px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  box-shadow: 0 4px 12px -2px rgb(0 0 0 / .4);
-  backdrop-filter: blur(8px);
-  cursor: pointer;
-}
-.qtrade .qt-pill {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  height: 100%;
-  border-radius: 6px;
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.qtrade .qt-pill .p { font-family: 'Geist Mono', monospace; font-size: 11px; letter-spacing: 0; font-weight: 600; }
-.qtrade .qt-pill.sell-pill { color: var(--sell); }
-.qtrade .qt-pill.buy-pill { color: var(--buy); }
-.qtrade .qt-pill.sell-pill:hover { background: oklch(0.66 0.2 25 / .14); }
-.qtrade .qt-pill.buy-pill:hover { background: oklch(0.72 0.17 145 / .14); }
-
-.qtrade .qt-expand {
-  display: none;
-  width: 124px;
-  flex-direction: column;
-  gap: 5px;
-  padding: 8px;
-  border-radius: 10px;
-  background: var(--bg-1);
-  border: 1px solid var(--line-2);
-  box-shadow: 0 12px 28px -6px rgb(0 0 0 / .55);
-  backdrop-filter: blur(8px);
-}
-.qtrade.open .qt-expand { display: flex; }
-.qtrade .qt-btn {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  padding: 7px 9px;
-  border-radius: 7px;
-  cursor: pointer;
-  transition: transform .12s ease;
-}
-.qtrade .qt-btn:hover { transform: translateX(-2px); }
-.qtrade .qt-sell { background: oklch(0.66 0.2 25 / .1); border: 1px solid oklch(0.66 0.2 25 / .35); color: var(--sell); }
-.qtrade .qt-buy { background: oklch(0.72 0.17 145 / .1); border: 1px solid oklch(0.72 0.17 145 / .35); color: var(--buy); }
 
 /* ─── AI Floating Action Button ─── */
 .ai-fab {
@@ -368,39 +341,8 @@ html, body {
   box-shadow: 0 0 0 2px var(--bg-0);
 }
 
-/* ─── Quotes Column (left rail) ─── */
-.quotes-col {
-  border-right: 1px solid var(--line);
-  display: grid;
-  grid-template-rows: minmax(40px, var(--mw-h, 1fr)) 5px minmax(40px, 1fr);
-  min-height: 0;
-  min-width: 0;
-  overflow: hidden;
-}
-.quotes-divider {
-  background: var(--bg-0);
-  position: relative;
-  cursor: ns-resize;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  transition: background .15s;
-}
-.quotes-divider::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 26px;
-  height: 2px;
-  background: var(--line-2);
-  border-radius: 1px;
-}
-.quotes-divider:hover { background: var(--bg-2); }
-.quotes-divider:hover::before { background: var(--accent); }
-
 /* ─── Navigator Tree ─── */
-.tree { padding: 4px 0; font-size: 11px; }
+.tree { padding: 4px 0; font-size: 11.5px; }
 .tree .node {
   display: flex;
   align-items: center;
@@ -415,38 +357,6 @@ html, body {
 .tree .node.active { color: var(--fg-0); }
 .tree .indent-1 { padding-left: 24px; }
 .tree .indent-2 { padding-left: 40px; }
-
-/* ─── TopBar Nav Tabs ─── */
-.nav-tabs {
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  height: 100%;
-  margin-left: 8px;
-}
-.nav-tab {
-  padding: 0 14px;
-  display: inline-flex;
-  align-items: center;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--fg-2);
-  position: relative;
-  cursor: default;
-  letter-spacing: 0.01em;
-}
-.nav-tab:hover { color: var(--fg-0); }
-.nav-tab.active { color: var(--fg-0); font-weight: 600; }
-.nav-tab.active::after {
-  content: "";
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: -1px;
-  height: 2px;
-  background: var(--accent);
-  border-radius: 2px 2px 0 0;
-}
 
 /* ─── Pill / Badge Styles ─── */
 .pill {
@@ -469,28 +379,6 @@ html, body {
   font-weight: 600;
 }
 
-/* ─── Toolbar Button Styles ─── */
-.t-btn {
-  height: 26px;
-  padding: 0 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  font-size: 11px;
-  color: var(--fg-1);
-  cursor: default;
-  white-space: nowrap;
-}
-.t-btn:hover { background: var(--bg-3); color: var(--fg-0); }
-.t-btn.buy-btn { background: var(--buy-dim); color: var(--buy); border-color: oklch(0.72 0.17 145 / .35); font-weight: 600; }
-.t-btn.sell-btn { background: var(--sell-dim); color: var(--sell); border-color: oklch(0.66 0.20 25 / .35); font-weight: 600; }
-.t-btn.primary { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
-.t-btn.ghost { border-color: var(--line); }
-.t-btn.active { background: var(--bg-4); color: var(--fg-0); border-color: var(--line-2); }
-
 .t-chip {
   height: 22px;
   padding: 0 8px;
@@ -506,33 +394,18 @@ html, body {
 .t-chip:hover { background: var(--bg-3); color: var(--fg-0); }
 .t-chip.active { background: var(--accent-dim); color: var(--accent); border: 1px solid oklch(0.72 0.17 45 / .35); }
 
-/* ─── Exposure Meter ─── */
-.meter {
-  width: 110px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--bg-3);
-  overflow: hidden;
-  position: relative;
-}
-.meter .fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: linear-gradient(90deg, var(--buy), var(--accent));
-  border-radius: 3px;
-}
-
 /* ─── Selection ─── */
 ::selection { background: oklch(0.72 0.17 45 / 0.22); }
 
 /* ─── Light Mode ─── */
 html.light { color-scheme: light; }
 html.light, html.light body {
-  background: #e8ebef !important;
+  background: var(--bg-0) !important;
   color: var(--fg-0) !important;
 }
-html.light ::-webkit-scrollbar-track { background: #dde5ef; }
-html.light ::-webkit-scrollbar-thumb { background: #8ea0b8; border-radius: 6px; }
+html.dark { color-scheme: dark; }
+html.light ::-webkit-scrollbar-track { background: var(--bg-2); }
+html.light ::-webkit-scrollbar-thumb { background: #9ca8ba; border-radius: 6px; border: 2px solid var(--bg-1); }
 
 /* ─── Input Styles ─── */
 input, select, textarea { color: inherit; }

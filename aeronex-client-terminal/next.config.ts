@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const API_DEST = process.env.API_INTERNAL_URL ?? "http://localhost:4103";
+const PUBLIC_API_DEST = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || API_DEST;
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -15,7 +16,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob:",
       "font-src 'self' data:",
-      "connect-src 'self' ws: wss:",  // WebSocket for HMR in dev
+      `connect-src 'self' ${PUBLIC_API_DEST} ws: wss:`,  // WebSocket for HMR in dev
       "frame-ancestors 'none'",
     ].join("; "),
   },

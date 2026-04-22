@@ -2,6 +2,7 @@ import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:4101';
+const AUTH_BASE_URL = process.env.AUTH_BASE_URL || 'http://localhost:4103';
 const EMAIL = process.env.TEST_EMAIL || 'trader@example.com';
 const PASSWORD = process.env.TEST_PASSWORD || 'test123';
 const REALM = process.env.TEST_REALM || 'CLIENT';
@@ -10,13 +11,21 @@ function ok(name, pass, details = {}) {
   return { name, pass: Boolean(pass), details };
 }
 
+async function hasAuthedSession(context) {
+  const meRes = await context.request.get(`${BASE_URL}/api/me`, { failOnStatusCode: false });
+  return meRes.ok();
+}
+
 async function loginWithSession(context) {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+  if (await hasAuthedSession(context)) return;
+
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const csrfRes = await context.request.get(`${BASE_URL}/api/auth/csrf`, { failOnStatusCode: false });
+    const csrfRes = await context.request.get(`${AUTH_BASE_URL}/api/auth/csrf`, { failOnStatusCode: false });
     if (csrfRes.status() === 429) {
-      await sleep(800 * (attempt + 1));
+      const retryAfter = Number(csrfRes.headers()['retry-after'] || '0');
+      await sleep(Math.max(retryAfter * 1000, 1200 * (attempt + 1)));
       continue;
     }
     if (!csrfRes.ok()) throw new Error(`CSRF failed: ${csrfRes.status()}`);
@@ -31,7 +40,7 @@ async function loginWithSession(context) {
       json: 'true',
     });
 
-    const res = await context.request.post(`${BASE_URL}/api/auth/callback/credentials`, {
+    const res = await context.request.post(`${AUTH_BASE_URL}/api/auth/callback/credentials`, {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       data: form.toString(),
       maxRedirects: 0,
@@ -97,12 +106,26 @@ async function settle(page, ms = 500) {
 }
 
 async function gotoAuthed(page, path) {
-  await page.goto(`${BASE_URL}${path}`, { waitUntil: 'domcontentloaded' });
-  await settle(page, 500);
-  if (/\/login(\?|$)/i.test(page.url())) {
-    await loginWithSession(page.context());
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (!(await hasAuthedSession(page.context()))) {
+      await loginWithSession(page.context());
+    }
+
     await page.goto(`${BASE_URL}${path}`, { waitUntil: 'domcontentloaded' });
-    await settle(page, 700);
+    await settle(page, attempt === 0 ? 500 : 900);
+
+    const redirectedToLogin = await page.waitForURL(/\/login(\?|$)/i, { timeout: 1200 }).then(() => true).catch(() => false);
+    if (redirectedToLogin || /\/login(\?|$)/i.test(page.url())) {
+      if (!(await hasAuthedSession(page.context()))) {
+        await loginWithSession(page.context());
+      }
+      await page.goto(`${BASE_URL}${path}`, { waitUntil: 'domcontentloaded' });
+      await settle(page, 1200);
+      if (!/\/login(\?|$)/i.test(page.url())) return;
+      continue;
+    }
+
+    return;
   }
 }
 
@@ -118,7 +141,12 @@ try {
   await page.evaluate(() => {
     try { localStorage.removeItem('aeronex.client.terminal.leftRailWidth'); } catch {}
     try { localStorage.removeItem('aeronex.client.terminal.leftRailPanels'); } catch {}
+    try { localStorage.removeItem('aeronex.client.terminal.navigatorHeight'); } catch {}
   });
+
+  await page.goto(`${BASE_URL}/`, { waitUntil: 'domcontentloaded' });
+  await settle(page, 400);
+  results.push(ok('root-redirects-to-terminal', /\/terminal(\?|$)/i.test(page.url()), { url: page.url() }));
 
   await page.goto(`${BASE_URL}/terminal`, { waitUntil: 'domcontentloaded' });
   await settle(page, 700);
@@ -126,6 +154,9 @@ try {
   if (/\/login(\?|$)/i.test(page.url())) {
     throw new Error(`Auth did not reach terminal. currentUrl=${page.url()}`);
   }
+
+  const runtimeGoogleFonts = await page.locator('link[href*="fonts.googleapis.com"], link[href*="fonts.gstatic.com"]').count();
+  results.push(ok('no-runtime-google-font-links', runtimeGoogleFonts === 0, { runtimeGoogleFonts }));
 
   // A. top chrome cleanup
   const topMenuLabels = ['File', 'View', 'Trade', 'Account', 'Tools', 'Window', 'Help'];
@@ -166,16 +197,32 @@ try {
 
   // C/D. left rail + side nav + resize persistence
   const leftRail = page.locator('[data-testid="left-rail"]');
-  const nav = page.locator('[data-testid="workspace-nav"]');
+  const workspaceNav = page.locator('[data-testid="workspace-nav"]');
+  const marketPanel = page.locator('[data-testid="market-watch-panel"]');
+  const navigatorPanel = page.locator('[data-testid="navigator-panel"]');
   const widthBefore = await leftRail.evaluate((el) => Math.round(el.getBoundingClientRect().width));
   results.push(ok('left-rail-default-width-308-320-target', widthBefore >= 300 && widthBefore <= 330, { widthBefore }));
 
-  const navItems = ['Trading Terminal', 'Dashboard', 'Positions', 'Orders', 'History', 'Funds', 'Settings', 'Support'];
-  const navPresence = {};
-  for (const item of navItems) {
-    navPresence[item] = await nav.getByText(item, { exact: true }).count();
-  }
-  results.push(ok('side-nav-workspace-items-present', Object.values(navPresence).every((n) => n > 0), { navPresence }));
+  const workspaceNavCount = await workspaceNav.count();
+  results.push(ok('left-rail-no-obsolete-workspace-grid', workspaceNavCount === 0, { workspaceNavCount }));
+
+  const marketVisible = (await marketPanel.count()) > 0 && await marketPanel.isVisible().catch(() => false);
+  const navigatorVisible = (await navigatorPanel.count()) > 0 && await navigatorPanel.isVisible().catch(() => false);
+  results.push(ok('left-rail-has-watchlist-and-navigator', marketVisible && navigatorVisible, { marketVisible, navigatorVisible }));
+
+  const marketBox = await marketPanel.boundingBox();
+  const navigatorBox = await navigatorPanel.boundingBox();
+  const leftRailOrderOk = !!marketBox && !!navigatorBox && marketBox.y < navigatorBox.y;
+  results.push(ok('left-rail-watchlist-top-navigator-bottom', leftRailOrderOk, { marketBox, navigatorBox }));
+
+  const accountsRes = await context.request.get(`${BASE_URL}/api/accounts`, { failOnStatusCode: false });
+  const liveAccounts = accountsRes.ok() ? await accountsRes.json() : [];
+  const firstAccountId = liveAccounts?.[0]?.id || null;
+  const navigatorText = (await navigatorPanel.textContent().catch(() => '')) || '';
+  results.push(ok('navigator-shows-live-account-data', Boolean(firstAccountId) && navigatorText.includes(firstAccountId), {
+    firstAccountId,
+    navigatorPreview: navigatorText.slice(0, 240),
+  }));
 
   const separator = page.locator('[data-testid="resize-left-rail"], [aria-label="Resize left rail"]').first();
   const sepBox = await separator.boundingBox();
@@ -209,23 +256,12 @@ try {
   const widthAfterReload = await leftRail.evaluate((el) => Math.round(el.getBoundingClientRect().width));
   results.push(ok('left-rail-resize-persists-after-refresh', Math.abs(widthAfterReload - widthAfterDrag) <= 6, { widthAfterDrag, widthAfterReload }));
 
-  const workspacePanel = page.locator('[data-testid="workspace-nav"]');
-  const navigatorPanel = page.locator('[data-testid="navigator-panel"]');
-  const splitTop = page.locator('[data-testid="resize-workspace-market"]');
   const splitBottom = page.locator('[data-testid="resize-market-navigator"]');
 
   const panelBefore = {
-    workspaceHeight: await workspacePanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
+    marketHeight: await marketPanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
     navigatorHeight: await navigatorPanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
   };
-
-  const splitTopBox = await splitTop.boundingBox();
-  if (splitTopBox) {
-    await page.mouse.move(splitTopBox.x + splitTopBox.width / 2, splitTopBox.y + splitTopBox.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(splitTopBox.x + splitTopBox.width / 2, splitTopBox.y + splitTopBox.height / 2 + 28);
-    await page.mouse.up();
-  }
 
   const splitBottomBox = await splitBottom.boundingBox();
   if (splitBottomBox) {
@@ -237,11 +273,11 @@ try {
   await page.waitForTimeout(150);
 
   const panelAfter = {
-    workspaceHeight: await workspacePanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
+    marketHeight: await marketPanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
     navigatorHeight: await navigatorPanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
   };
 
-  results.push(ok('left-rail-panel-height-resize-works', Math.abs(panelAfter.workspaceHeight - panelBefore.workspaceHeight) >= 12 && Math.abs(panelAfter.navigatorHeight - panelBefore.navigatorHeight) >= 10, {
+  results.push(ok('left-rail-panel-height-resize-works', Math.abs(panelAfter.marketHeight - panelBefore.marketHeight) >= 12 && Math.abs(panelAfter.navigatorHeight - panelBefore.navigatorHeight) >= 10, {
     panelBefore,
     panelAfter,
   }));
@@ -249,10 +285,10 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await settle(page, 700);
   const panelReload = {
-    workspaceHeight: await workspacePanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
+    marketHeight: await marketPanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
     navigatorHeight: await navigatorPanel.evaluate((el) => Math.round(el.getBoundingClientRect().height)),
   };
-  results.push(ok('left-rail-panel-height-persists-after-refresh', Math.abs(panelReload.workspaceHeight - panelAfter.workspaceHeight) <= 6 && Math.abs(panelReload.navigatorHeight - panelAfter.navigatorHeight) <= 6, {
+  results.push(ok('left-rail-panel-height-persists-after-refresh', Math.abs(panelReload.marketHeight - panelAfter.marketHeight) <= 6 && Math.abs(panelReload.navigatorHeight - panelAfter.navigatorHeight) <= 6, {
     panelAfter,
     panelReload,
   }));
@@ -261,6 +297,7 @@ try {
   const chart = page.locator('[data-testid="candlestick-chart"]');
   const overlay = chart.locator('svg rect[fill="transparent"]').first();
   const chartZoomIn = page.locator('[data-testid="chart-toolbar"] button[title="Zoom in"]').first();
+  const crosshairButton = page.locator('[data-testid="chart-toolbar"] button[title="Crosshair"]').first();
 
   const stateBefore = await chart.evaluate((el) => ({
     start: Number(el.getAttribute('data-view-start')),
@@ -269,10 +306,48 @@ try {
     auto: el.getAttribute('data-auto-follow'),
   }));
 
+  const chartBoxBefore = await overlay.boundingBox();
+  if (await crosshairButton.count()) {
+    await crosshairButton.click();
+    await page.waitForTimeout(100);
+  }
+  if (chartBoxBefore) {
+    await page.mouse.move(chartBoxBefore.x + chartBoxBefore.width * 0.58, chartBoxBefore.y + chartBoxBefore.height * 0.42);
+    await page.waitForTimeout(140);
+  }
+
+  const crosshairState = await chart.evaluate((el) => {
+    const svg = el.querySelector('svg');
+    const dashed = svg
+      ? Array.from(svg.querySelectorAll('line')).filter((line) => (line.getAttribute('stroke-dasharray') || '').includes('3 3')).length
+      : 0;
+    const textNodes = svg ? Array.from(svg.querySelectorAll('text')).map((node) => (node.textContent || '').trim()) : [];
+    return {
+      dashed,
+      hasDateLabel: textNodes.some((value) => /\d{2}\/\d{2} \d{2}:\d{2}/.test(value)),
+    };
+  });
+  results.push(ok('chart-crosshair-visible-guides', crosshairState.dashed >= 2, crosshairState));
+  results.push(ok('chart-crosshair-time-label-visible', crosshairState.hasDateLabel, crosshairState));
+
   if (await chartZoomIn.count()) {
     await chartZoomIn.click();
     await page.waitForTimeout(120);
   }
+
+  if (chartBoxBefore) {
+    await page.mouse.move(chartBoxBefore.x + chartBoxBefore.width / 2, chartBoxBefore.y + chartBoxBefore.height / 2);
+    await page.mouse.wheel(0, -480);
+    await page.waitForTimeout(150);
+  }
+
+  const stateAfterWheel = await chart.evaluate((el) => ({
+    start: Number(el.getAttribute('data-view-start')),
+    end: Number(el.getAttribute('data-view-end')),
+    bars: Number(el.getAttribute('data-visible-bars')),
+    auto: el.getAttribute('data-auto-follow'),
+  }));
+  results.push(ok('chart-wheel-zoom-works', stateAfterWheel.bars !== stateBefore.bars, { stateBefore, stateAfterWheel }));
 
   const box = await overlay.boundingBox();
   if (box) {
@@ -290,8 +365,8 @@ try {
     auto: el.getAttribute('data-auto-follow'),
   }));
 
-  results.push(ok('chart-zoom-or-visible-range-changes', stateAfter.bars !== stateBefore.bars || stateAfter.start !== stateBefore.start, { stateBefore, stateAfter }));
-  results.push(ok('chart-pan-disables-autofollow-when-history-explored', stateAfter.auto === '0' || stateAfter.start !== stateBefore.start, { stateBefore, stateAfter }));
+  results.push(ok('chart-zoom-or-visible-range-changes', stateAfter.bars !== stateAfterWheel.bars || stateAfter.start !== stateAfterWheel.start, { stateAfterWheel, stateAfter }));
+  results.push(ok('chart-pan-disables-autofollow-when-history-explored', stateAfter.auto === '0' || stateAfter.start !== stateAfterWheel.start, { stateAfterWheel, stateAfter }));
 
   const returnLive = page.getByRole('button', { name: /return to live/i });
   if (await returnLive.count()) {
@@ -300,6 +375,47 @@ try {
   }
   const stateLive = await chart.evaluate((el) => ({ auto: el.getAttribute('data-auto-follow') }));
   results.push(ok('chart-return-to-live-available', stateLive.auto === '1' || (await returnLive.count()) === 0, { stateLive }));
+
+  const positionRows = page.locator('.tbl tbody tr');
+  const positionRowCount = await positionRows.count();
+  if (positionRowCount > 0) {
+    await positionRows.first().dblclick();
+    await page.waitForTimeout(180);
+  }
+
+  const positionActionsVisible = await page.getByText(/Position Actions/i).count();
+  const modifyActionVisible = await page.getByRole('button', { name: /Modify TP \/ SL/i }).count();
+  const partialActionVisible = await page.getByRole('button', { name: /Partial Close/i }).count();
+  results.push(ok('trade-row-doubleclick-opens-update-actions', positionActionsVisible > 0 && modifyActionVisible > 0 && partialActionVisible > 0, {
+    positionRowCount,
+    positionActionsVisible,
+    modifyActionVisible,
+    partialActionVisible,
+  }));
+
+  if (positionActionsVisible > 0) {
+    await page.getByRole('button', { name: /Partial Close/i }).click();
+    await page.waitForTimeout(180);
+  }
+  const partialDialogVisible = await page.getByText(/Close .* · (BUY|SELL)/i).count().catch(() => 0);
+  results.push(ok('trade-partial-close-dialog-available', partialDialogVisible > 0, { partialDialogVisible }));
+  if (partialDialogVisible > 0) {
+    await page.getByRole('button', { name: /^Cancel$/i }).last().click().catch(() => {});
+    await page.waitForTimeout(120);
+  }
+
+  if (positionRowCount > 0) {
+    await positionRows.first().dblclick();
+    await page.waitForTimeout(180);
+    await page.getByRole('button', { name: /Modify TP \/ SL/i }).click().catch(() => {});
+    await page.waitForTimeout(180);
+  }
+  const modifyDialogVisible = await page.getByText(/Modify SL\/TP/i).count().catch(() => 0);
+  results.push(ok('trade-modify-sltp-dialog-available', modifyDialogVisible > 0, { modifyDialogVisible }));
+  if (modifyDialogVisible > 0) {
+    await page.getByRole('button', { name: /^Cancel$/i }).last().click().catch(() => {});
+    await page.waitForTimeout(120);
+  }
 
   await page.screenshot({ path: 'scripts/client-terminal-terminal-dark.png', fullPage: true });
 

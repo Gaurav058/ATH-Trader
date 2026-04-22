@@ -18,7 +18,23 @@ export async function GET(req: Request) {
   const tenantId = ctx.tenantId;
   if (!tenantId) return json400("Tenant scope required");
 
-  const branding = await prisma.tenantBranding.findUnique({
+  const tenantBranding = (prisma as unknown as { tenantBranding?: { findUnique: Function } }).tenantBranding;
+  if (!tenantBranding?.findUnique) {
+    return json({
+      tenantId,
+      name: "AeroNex",
+      subtitle: "Trading Terminal",
+      primary: "#3b82f6",
+      logoUrl: null,
+      faviconUrl: null,
+      wordmark: null,
+      domain: null,
+      preset: "DARK",
+      cssVariables: null,
+    });
+  }
+
+  const branding = await tenantBranding.findUnique({
     where: { tenantId },
   });
 
@@ -78,6 +94,11 @@ export async function POST(req: Request) {
   const tenantId = ctx.tenantId;
   if (!tenantId) return json400("X-Tenant-Id header required for InfraOS branding operations");
 
+  const tenantBranding = (prisma as unknown as { tenantBranding?: { upsert: Function } }).tenantBranding;
+  if (!tenantBranding?.upsert) {
+    return json400("Tenant branding persistence is not configured in Prisma schema");
+  }
+
   // Verify tenant exists
   const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { id: true, name: true } });
   if (!tenant) return json404("Tenant not found");
@@ -97,7 +118,7 @@ export async function POST(req: Request) {
     preset:       parsed.data.preset ?? "DARK",
   };
 
-  const branding = await prisma.tenantBranding.upsert({
+  const branding = await tenantBranding.upsert({
     where: { tenantId },
     create: { tenantId, ...data },
     update: data,

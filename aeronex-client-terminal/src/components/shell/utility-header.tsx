@@ -78,13 +78,13 @@ export function UtilityHeader() {
   }, [router]);
 
   return (
-    <header className="flex min-h-[56px] flex-wrap items-center gap-x-2 gap-y-2 border-b border-line bg-gradient-to-r from-ink-900 via-ink-800 to-ink-900 px-3 py-2 text-sm shadow-panel md:min-h-[60px] md:flex-nowrap md:px-4 md:py-2.5">
+    <header className="terminal-header-surface flex min-h-[56px] flex-wrap items-center gap-x-2 gap-y-2 border-b border-line py-2 text-sm shadow-panel md:min-h-[60px] md:flex-nowrap md:py-2.5">
       <button
         type="button"
         data-testid="terminal-home-brand"
         title="Open terminal home"
         onClick={() => router.push("/terminal")}
-        className="flex min-w-0 items-center gap-2.5 rounded-md px-1 py-0.5 text-left hover:bg-ink-700/70 md:gap-3"
+        className="flex min-w-0 items-center gap-2.5 rounded-md px-1 py-0.5 text-left hover:bg-ink-700 md:gap-3"
       >
         {branding.logoUrl ? (
           <img
@@ -97,7 +97,7 @@ export function UtilityHeader() {
         )}
         <span className="truncate text-base font-semibold tracking-[0.04em] text-fg md:text-lg">{branding.name}</span>
         <span className="hidden text-fgdim md:inline">·</span>
-        <span className="hidden rounded border border-line/70 bg-ink-700/70 px-1.5 py-0.5 text-xs text-fgdim md:inline">
+        <span className="hidden rounded border border-line bg-ink-700 px-1.5 py-0.5 text-xs text-fgdim md:inline">
           {branding.subtitle}
         </span>
         {oneClickTrading && <Badge tone="brand">1-CLICK</Badge>}
@@ -152,7 +152,7 @@ export function UtilityHeader() {
         <Sparkles className="h-3.5 w-3.5" /> AI Help
       </button>
 
-      <button onClick={() => router.push("/")} className="hidden items-center gap-1 rounded-md px-2 py-1.5 text-xs text-fgdim hover:bg-ink-700 hover:text-fg md:flex md:text-sm">
+      <button onClick={() => router.push("/terminal")} className="hidden items-center gap-1 rounded-md px-2 py-1.5 text-xs text-fgdim hover:bg-ink-700 hover:text-fg md:flex md:text-sm">
         <Wifi className="h-3.5 w-3.5 text-good" /> Live
       </button>
       <button onClick={() => { window.dispatchEvent(new CustomEvent("open-bottom-tab", { detail: "Notices" })); router.push("/accounts/notices"); }} className="relative flex items-center gap-1 rounded-md px-2 py-1.5 text-fgdim hover:bg-ink-700 hover:text-fg">

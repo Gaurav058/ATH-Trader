@@ -122,7 +122,7 @@ export function Sidebar() {
         /* Expanded modes — accordion groups */
         <div className="px-2 flex flex-col gap-2">
           {visibleNav.map((group) => (
-            <div key={group.title} className="rounded-md border border-line/70 bg-ink-800/60 shadow-panel">
+            <div key={group.title} className="rounded-md border border-line bg-ink-800 shadow-panel">
               <button
                 type="button"
                 onClick={() => toggleGroup(group.title)}

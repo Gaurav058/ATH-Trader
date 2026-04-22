@@ -6,10 +6,11 @@ import { Input } from "@/components/ui/input";
 import { apiPost, ApiError } from "@/lib/api-client";
 
 export function CloseTradeDialog({
-  open, onClose, onClosed, tradeId, symbol, side, volume, currentPrice,
+  open, onClose, onClosed, tradeId, symbol, side, volume, currentPrice, initialCloseVolume,
 }: {
   open: boolean; onClose: () => void; onClosed: () => void;
   tradeId: string; symbol: string; side: "BUY" | "SELL"; volume: number; currentPrice: number;
+  initialCloseVolume?: number;
 }) {
   const [mode, setMode] = React.useState<"market" | "custom">("market");
   const [price, setPrice] = React.useState(String(currentPrice));
@@ -19,8 +20,8 @@ export function CloseTradeDialog({
   const [result, setResult] = React.useState<{ pnl: number; closePrice: number; priceSource: string; partial?: boolean; closedVolume?: number; remainingVolume?: number } | null>(null);
 
   React.useEffect(() => {
-    if (open) { setPrice(String(currentPrice)); setCloseVolume(String(volume)); setErr(null); setResult(null); setMode("market"); }
-  }, [open, currentPrice, volume]);
+    if (open) { setPrice(String(currentPrice)); setCloseVolume(String(initialCloseVolume ?? volume)); setErr(null); setResult(null); setMode("market"); }
+  }, [open, currentPrice, initialCloseVolume, volume]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

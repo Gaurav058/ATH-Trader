@@ -10,7 +10,7 @@ export function Badge({
   className?: string;
 }) {
   const tones: Record<string, string> = {
-    neutral: "bg-ink-600/80 text-fgdim border-line/50",
+    neutral: "terminal-badge-neutral",
     good: "bg-good/8 text-good border-good/20",
     warn: "bg-warn/8 text-warn border-warn/20",
     bad: "bg-bad/8 text-bad border-bad/20",

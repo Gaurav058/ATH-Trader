@@ -3,11 +3,10 @@ import * as React from "react";
 import { Star, Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useShell } from "@/components/shell/shell-context";
-import { apiPost, apiGet } from "@/lib/api-client";
+import { apiGet } from "@/lib/api-client";
 import { useApi } from "@/lib/use-api";
 import type { Account as ApiAccount } from "@/lib/api-types";
 
-const DEFAULT_VOLUME = 0.10;
 const QUOTE_POLL_MS = 3000;
 
 type ApiSymbol = { id: string; code: string; description: string; group: string; status: string; digits?: number };
@@ -24,7 +23,7 @@ const GROUP_LABELS: Record<string, string> = {
 };
 
 export function MarketWatch() {
-  const { activeSymbol, setActiveSymbol, oneClickTrading, account } = useShell();
+  const { activeSymbol, setActiveSymbol, account } = useShell();
   const [q, setQ] = React.useState("");
   const [group, setGroup] = React.useState<string>("All");
   const [toast, setToast] = React.useState<string | null>(null);
@@ -116,28 +115,20 @@ export function MarketWatch() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const executeTrade = async (symbol: string, side: "BUY" | "SELL") => {
-    try {
-      if (!accountId) { setToast("Select an account first"); return; }
-      await apiPost("/api/trades", { accountId, symbol, side, volume: DEFAULT_VOLUME });
-      // Notify bottom-tabs to refetch trade data
-      window.dispatchEvent(new CustomEvent("trades-created"));
-      setToast(`${side} ${symbol} · ${DEFAULT_VOLUME} lots`);
-    } catch (e) {
-      setToast(`Trade failed: ${e instanceof Error ? e.message : "error"}`);
-    }
-  };
-
   return (
     <div className="flex h-full flex-col border-r border-line bg-ink-900">
       <div className="border-b border-line bg-ink-800 p-2">
+        <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.12em] text-fgdim">
+          <span>Watch List</span>
+          {accountId ? <span className="mono-tab text-[11px] normal-case tracking-normal text-fgdim">Acct {accountId.slice(0, 8)}</span> : null}
+        </div>
         <div className="flex items-center gap-1 rounded border border-line bg-ink-700 px-2">
           <Search className="h-3 w-3 text-fgdim" />
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search symbol…"
-            className="h-6 flex-1 bg-transparent text-xs focus:outline-none"
+            className="h-6 flex-1 bg-transparent text-[12px] focus:outline-none"
           />
         </div>
         <div className="mt-2 flex flex-wrap gap-1">
@@ -146,7 +137,7 @@ export function MarketWatch() {
               key={g}
               onClick={() => setGroup(g)}
               className={cn(
-                "rounded border px-1.5 py-0.5 text-2xs",
+                "rounded border px-1.5 py-0.5 text-[11px]",
                 group === g
                   ? "border-brand-500/40 bg-brand-500/10 text-brand-400"
                   : "border-line bg-ink-700 text-fgdim hover:text-fg"
@@ -166,14 +157,13 @@ export function MarketWatch() {
           <div className="p-4 text-center text-xs text-fgdim">No symbols match filter.</div>
         )}
         {rows.length > 0 && (
-          <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-ink-700 text-2xs uppercase tracking-wider text-fgdim">
+          <table className="w-full text-[12px]">
+            <thead className="sticky top-0 bg-ink-700 text-[11px] uppercase tracking-wider text-fgdim">
               <tr>
                 <th className="px-2 py-1 text-left">Symbol</th>
                 <th className="px-2 py-1 text-right">Bid</th>
                 <th className="px-2 py-1 text-right">Ask</th>
                 <th className="px-2 py-1 text-right">Chg%</th>
-                {oneClickTrading && <th className="px-2 py-1 text-right">Trade</th>}
               </tr>
             </thead>
             <tbody>
@@ -183,10 +173,10 @@ export function MarketWatch() {
                 return (
                   <tr
                     key={s.symbol}
-                    onClick={() => !oneClickTrading && setActiveSymbol(s.symbol)}
+                    onClick={() => setActiveSymbol(s.symbol)}
                     className={cn(
                       "mono-tab border-b border-line/40 transition-colors",
-                      oneClickTrading ? "hover:bg-ink-700" : "cursor-pointer",
+                      "cursor-pointer hover:bg-ink-700",
                       active ? "bg-brand-500/10" : ""
                     )}
                   >
@@ -201,8 +191,8 @@ export function MarketWatch() {
                             fill={s.favorite ? "#f5a524" : "transparent"} />
                         </button>
                         <div>
-                          <div className="font-semibold">{s.symbol}</div>
-                          <div className="text-2xs text-fgdim">{s.name}</div>
+                          <div className="text-[12.5px] font-semibold">{s.symbol}</div>
+                          <div className="text-[11px] text-fgdim">{s.name}</div>
                         </div>
                       </div>
                     </td>
@@ -215,20 +205,6 @@ export function MarketWatch() {
                     <td className={cn("px-2 py-1.5 text-right", s.changePct >= 0 ? "text-good" : "text-bad")}>
                       {s.bid > 0 ? `${s.changePct >= 0 ? "+" : ""}${s.changePct.toFixed(2)}%` : "—"}
                     </td>
-                    {oneClickTrading && (
-                      <td className="px-2 py-1.5 text-right">
-                        <div className="flex justify-end gap-1">
-                          <button
-                            onClick={(e) => { e.stopPropagation(); executeTrade(s.symbol, "BUY"); }}
-                            className="rounded bg-good/20 px-1.5 py-0.5 text-2xs text-good hover:bg-good/30"
-                          >BUY</button>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); executeTrade(s.symbol, "SELL"); }}
-                            className="rounded bg-bad/20 px-1.5 py-0.5 text-2xs text-bad hover:bg-bad/30"
-                          >SELL</button>
-                        </div>
-                      </td>
-                    )}
                   </tr>
                 );
               })}

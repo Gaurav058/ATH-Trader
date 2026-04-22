@@ -1,11 +1,6 @@
 "use client";
 import * as React from "react";
 
-/**
- * StatusBar consumes the health-ping broadcast from WorkspaceToolbar
- * instead of running its own duplicate /api/health poller.
- * Event: "health-ping" — detail: { ping: number | null; ok: boolean }
- */
 export function StatusBar() {
   const [time, setTime] = React.useState(() => new Date());
   const [ping, setPing] = React.useState<number | null>(null);
@@ -17,15 +12,29 @@ export function StatusBar() {
     return () => clearInterval(t);
   }, []);
 
-  // Listen for health-ping events from WorkspaceToolbar
+  // Keep status ownership local to avoid coupling with removed shell rows.
   React.useEffect(() => {
-    const handler = (e: Event) => {
-      const { ping: p, ok } = (e as CustomEvent<{ ping: number | null; ok: boolean }>).detail;
-      setPing(p);
-      setApiOk(ok);
+    let alive = true;
+    const check = async () => {
+      const start = performance.now();
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        if (!alive) return;
+        setApiOk(res.ok);
+        setPing(res.ok ? Math.round(performance.now() - start) : null);
+      } catch {
+        if (!alive) return;
+        setApiOk(false);
+        setPing(null);
+      }
     };
-    window.addEventListener("health-ping", handler);
-    return () => window.removeEventListener("health-ping", handler);
+
+    check();
+    const t = setInterval(check, 10000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
   }, []);
 
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;

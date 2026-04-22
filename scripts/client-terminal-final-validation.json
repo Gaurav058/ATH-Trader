@@ -2,14 +2,28 @@
   "baseUrl": "http://localhost:4101",
   "email": "trader@example.com",
   "realm": "CLIENT",
-  "generatedAt": "2026-04-22T04:16:44.557Z",
+  "generatedAt": "2026-04-22T06:53:48.231Z",
   "pass": true,
   "summary": {
-    "total": 33,
-    "passed": 33,
+    "total": 44,
+    "passed": 44,
     "failed": 0
   },
   "results": [
+    {
+      "name": "root-redirects-to-terminal",
+      "pass": true,
+      "details": {
+        "url": "http://localhost:4101/terminal"
+      }
+    },
+    {
+      "name": "no-runtime-google-font-links",
+      "pass": true,
+      "details": {
+        "runtimeGoogleFonts": 0
+      }
+    },
     {
       "name": "top-chrome-no-legacy-menu-row",
       "pass": true,
@@ -63,19 +77,44 @@
       }
     },
     {
-      "name": "side-nav-workspace-items-present",
+      "name": "left-rail-no-obsolete-workspace-grid",
       "pass": true,
       "details": {
-        "navPresence": {
-          "Trading Terminal": 1,
-          "Dashboard": 1,
-          "Positions": 1,
-          "Orders": 1,
-          "History": 1,
-          "Funds": 1,
-          "Settings": 1,
-          "Support": 1
+        "workspaceNavCount": 0
+      }
+    },
+    {
+      "name": "left-rail-has-watchlist-and-navigator",
+      "pass": true,
+      "details": {
+        "marketVisible": true,
+        "navigatorVisible": true
+      }
+    },
+    {
+      "name": "left-rail-watchlist-top-navigator-bottom",
+      "pass": true,
+      "details": {
+        "marketBox": {
+          "x": 10,
+          "y": 84,
+          "width": 307,
+          "height": 432.875
+        },
+        "navigatorBox": {
+          "x": 10,
+          "y": 520,
+          "width": 307,
+          "height": 180
         }
+      }
+    },
+    {
+      "name": "navigator-shows-live-account-data",
+      "pass": true,
+      "details": {
+        "firstAccountId": "ACC-GPTKMY",
+        "navigatorPreview": "NavigatorACC-GPTKMYPROD-01 · USD · 1:100ACTIVEBalance206.88Equity206.88Free Margin10.00Margin Level—ACC-GPTKMYLIVE · PROD-01 · 1:100ACTIVEEq 206.88Free 10.00ML —ACC-100045LIVE · PROD-01 · 1:200ACTIVEEq 101732.94Free 58947.56ML 2415260%ACC-P"
       }
     },
     {
@@ -99,12 +138,12 @@
       "pass": true,
       "details": {
         "panelBefore": {
-          "workspaceHeight": 170,
-          "navigatorHeight": 220
+          "marketHeight": 433,
+          "navigatorHeight": 180
         },
         "panelAfter": {
-          "workspaceHeight": 198,
-          "navigatorHeight": 230
+          "marketHeight": 409,
+          "navigatorHeight": 204
         }
       }
     },
@@ -113,12 +152,46 @@
       "pass": true,
       "details": {
         "panelAfter": {
-          "workspaceHeight": 198,
-          "navigatorHeight": 230
+          "marketHeight": 409,
+          "navigatorHeight": 204
         },
         "panelReload": {
-          "workspaceHeight": 198,
-          "navigatorHeight": 230
+          "marketHeight": 409,
+          "navigatorHeight": 204
+        }
+      }
+    },
+    {
+      "name": "chart-crosshair-visible-guides",
+      "pass": true,
+      "details": {
+        "dashed": 2,
+        "hasDateLabel": true
+      }
+    },
+    {
+      "name": "chart-crosshair-time-label-visible",
+      "pass": true,
+      "details": {
+        "dashed": 2,
+        "hasDateLabel": true
+      }
+    },
+    {
+      "name": "chart-wheel-zoom-works",
+      "pass": true,
+      "details": {
+        "stateBefore": {
+          "start": 60,
+          "end": 199,
+          "bars": 140,
+          "auto": "1"
+        },
+        "stateAfterWheel": {
+          "start": 93,
+          "end": 199,
+          "bars": 107,
+          "auto": "1"
         }
       }
     },
@@ -126,16 +199,16 @@
       "name": "chart-zoom-or-visible-range-changes",
       "pass": true,
       "details": {
-        "stateBefore": {
-          "start": 0,
-          "end": 119,
-          "bars": 120,
+        "stateAfterWheel": {
+          "start": 93,
+          "end": 199,
+          "bars": 107,
           "auto": "1"
         },
         "stateAfter": {
-          "start": 0,
-          "end": 99,
-          "bars": 100,
+          "start": 77,
+          "end": 183,
+          "bars": 107,
           "auto": "0"
         }
       }
@@ -144,16 +217,16 @@
       "name": "chart-pan-disables-autofollow-when-history-explored",
       "pass": true,
       "details": {
-        "stateBefore": {
-          "start": 0,
-          "end": 119,
-          "bars": 120,
+        "stateAfterWheel": {
+          "start": 93,
+          "end": 199,
+          "bars": 107,
           "auto": "1"
         },
         "stateAfter": {
-          "start": 0,
-          "end": 99,
-          "bars": 100,
+          "start": 77,
+          "end": 183,
+          "bars": 107,
           "auto": "0"
         }
       }
@@ -165,6 +238,30 @@
         "stateLive": {
           "auto": "1"
         }
+      }
+    },
+    {
+      "name": "trade-row-doubleclick-opens-update-actions",
+      "pass": true,
+      "details": {
+        "positionRowCount": 2,
+        "positionActionsVisible": 1,
+        "modifyActionVisible": 1,
+        "partialActionVisible": 1
+      }
+    },
+    {
+      "name": "trade-partial-close-dialog-available",
+      "pass": true,
+      "details": {
+        "partialDialogVisible": 1
+      }
+    },
+    {
+      "name": "trade-modify-sltp-dialog-available",
+      "pass": true,
+      "details": {
+        "modifyDialogVisible": 1
       }
     },
     {

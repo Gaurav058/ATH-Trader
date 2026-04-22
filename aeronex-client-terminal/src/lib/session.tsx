@@ -78,8 +78,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string, totpCode?: string) => {
     await apiLogin(email, password, EXPECTED_REALM, totpCode);
-    await refresh();
-  }, [refresh]);
+    try {
+      const me = await apiGet<SessionUser>("/api/me");
+      if (me.realm !== EXPECTED_REALM) {
+        setUser(me);
+        setStatus("wrong-realm");
+        throw new Error(`Login succeeded for ${me.realm}, but this portal requires ${EXPECTED_REALM}`);
+      }
+      setUser(me);
+      setStatus("authed");
+    } catch {
+      setUser(null);
+      setStatus("anon");
+      throw new Error("Login failed: invalid credentials");
+    }
+  }, []);
 
   const signOut = useCallback(async () => {
     await apiLogout();

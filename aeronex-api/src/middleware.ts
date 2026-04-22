@@ -6,9 +6,11 @@ const defaultAllowedOrigins = new Set([
   "http://localhost:4100",
   "http://localhost:4101",
   "http://localhost:4102",
+  "http://localhost:4111",
   "http://127.0.0.1:4100",
   "http://127.0.0.1:4101",
   "http://127.0.0.1:4102",
+  "http://127.0.0.1:4111",
 ]);
 
 for (const value of (process.env.ALLOWED_ORIGINS ?? "").split(",")) {
@@ -40,9 +42,17 @@ function checkRateLimit(key: string, windowMs: number, max: number): { allowed: 
 }
 
 // ─── Rate limit configurations ────────────────────────────────────
+const IS_DEV = process.env.NODE_ENV !== "production";
+const IS_LOCAL_STACK = [
+  process.env.NEXTAUTH_URL,
+  process.env.DATABASE_URL,
+  process.env.ALLOWED_ORIGINS,
+].some((value) => /localhost|127\.0\.0\.1/i.test(value ?? ""));
+const RELAX_LOCAL_RATE_LIMITS = IS_DEV || IS_LOCAL_STACK;
+
 const RATE_LIMITS: { pattern: RegExp; windowMs: number; max: number; keyPrefix: string }[] = [
-  // Auth login: 10 attempts per 15 minutes per IP
-  { pattern: /^\/api\/auth\/callback/, windowMs: 15 * 60 * 1000, max: 10, keyPrefix: "auth" },
+  // Auth login: relaxed for localhost multi-portal testing even when the apps run in production mode.
+  { pattern: /^\/api\/auth\/callback/, windowMs: 15 * 60 * 1000, max: RELAX_LOCAL_RATE_LIMITS ? 300 : 10, keyPrefix: "auth" },
   // Registration: 5 per hour per IP
   { pattern: /^\/api\/auth\/register/, windowMs: 60 * 60 * 1000, max: 5, keyPrefix: "register" },
   // Password reset: 5 per hour per IP (per-client limit is also enforced in the handler)

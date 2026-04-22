@@ -2,288 +2,191 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { cn } from "@/lib/cn";
+import { ChevronDown, FolderTree } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { useShell } from "@/components/shell/shell-context";
+import { useApi } from "@/lib/use-api";
+import type { Account as ApiAccount, Trade as ApiTrade } from "@/lib/api-types";
 
-type NavTab = "Common" | "Favourites";
-
-type TreeNode = {
+type ApiNotice = {
   id: string;
-  label: string;
-  href?: string;
-  children?: TreeNode[];
-  accountId?: string;
+  severity: "INFO" | "WARN" | "CRIT";
+  title: string;
 };
 
-const TREE: TreeNode[] = [
-  {
-    id: "accounts",
-    label: "Accounts",
-    children: [
-      {
-        id: "acc-demo",
-        label: "MetaQuotes-Demo",
-        children: [
-          { id: "acc-153456", label: "153456", accountId: "153456" },
-          { id: "acc-171968", label: "171968", accountId: "171968" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "indicators",
-    label: "Indicators",
-    children: [
-      {
-        id: "trend",
-        label: "Trend",
-        children: [
-          { id: "ma", label: "Moving Average", href: "/market" },
-          { id: "bb", label: "Bollinger Bands", href: "/market" },
-        ],
-      },
-      {
-        id: "osc",
-        label: "Oscillators",
-        children: [
-          { id: "rsi", label: "RSI", href: "/market" },
-          { id: "macd", label: "MACD", href: "/market" },
-        ],
-      },
-      {
-        id: "custom",
-        label: "Custom Indicators",
-        children: [
-          { id: "vroc", label: "vroc", href: "/market" },
-          { id: "cho", label: "cho", href: "/market" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "ea",
-    label: "Expert Advisors",
-    children: [
-      { id: "ea-one-click", label: "One-Click Trading", href: "/settings/preferences" },
-      { id: "ea-risk-guard", label: "Risk Guard", href: "/settings/security" },
-    ],
-  },
-  {
-    id: "scripts",
-    label: "Scripts",
-    children: [
-      { id: "script-open", label: "Open Trade Ticket", href: "/positions" },
-      { id: "script-close-all", label: "Close All", href: "/positions" },
-    ],
-  },
-];
+const SHORTCUTS = [
+  { id: "positions", label: "Open Positions", href: "/positions" },
+  { id: "orders", label: "Pending Orders", href: "/orders" },
+  { id: "history", label: "Trade History", href: "/history" },
+  { id: "deposit", label: "Deposit Funds", href: "/funds/deposit" },
+  { id: "withdraw", label: "Withdraw Funds", href: "/funds/withdraw" },
+  { id: "transfer", label: "Transfer Funds", href: "/funds/transfer" },
+  { id: "notices", label: "Account Notices", href: "/accounts/notices" },
+  { id: "prefs", label: "Preferences", href: "/settings/preferences" },
+] as const;
 
 export function NavigatorPanel() {
   const router = useRouter();
-  const [tab, setTab] = React.useState<NavTab>("Common");
-  const [expanded, setExpanded] = React.useState<Set<string>>(
-    new Set(["accounts", "acc-demo", "indicators", "trend", "ea", "scripts"])
-  );
-  const [favourites, setFavourites] = React.useState<string[]>(["153456", "Moving Average", "MACD"]);
-  const [toast, setToast] = React.useState<string | null>(null);
-  const [ctx, setCtx] = React.useState<{ accountId: string } | null>(null);
+  const { account, setAccount } = useShell();
+  const [workspaceOpen, setWorkspaceOpen] = React.useState(true);
+  const [accountsOpen, setAccountsOpen] = React.useState(true);
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(true);
+  const { data: accountsData } = useApi<ApiAccount[]>("/api/accounts");
+  const selectedAccount = (accountsData ?? []).find((item) => item.id === account) ?? (accountsData ?? [])[0] ?? null;
+  const accountQuery = selectedAccount ? `&accountId=${selectedAccount.id}` : "";
+  const { data: positions } = useApi<ApiTrade[]>(selectedAccount ? `/api/trades?status=OPEN${accountQuery}` : null);
+  const { data: orders } = useApi<ApiTrade[]>(selectedAccount ? `/api/trades?status=PENDING${accountQuery}` : null);
+  const { data: notices } = useApi<ApiNotice[]>("/api/notices?limit=4");
 
-  React.useEffect(() => {
-    const close = () => setCtx(null);
-    window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
-  }, []);
+  const shortcutCounts: Record<string, number | null> = {
+    positions: positions?.length ?? null,
+    orders: orders?.length ?? null,
+    history: null,
+    deposit: null,
+    withdraw: null,
+    transfer: null,
+    notices: notices?.length ?? null,
+    prefs: null,
+  };
 
-  React.useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2200);
-    return () => clearTimeout(t);
-  }, [toast]);
+  const accountTone = selectedAccount?.status === "ACTIVE"
+    ? "good"
+    : selectedAccount?.status === "READ_ONLY"
+    ? "warn"
+    : "bad";
 
-  function toggleNode(id: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function emit(name: string, detail?: unknown) {
-    window.dispatchEvent(new CustomEvent(name, { detail }));
-  }
-
-  function openAccountAction(action: "login" | "changePassword" | "delete" | "registerVps", accountId: string) {
-    if (action === "login") {
-      router.push("/accounts");
-      setToast(`Login to account ${accountId}`);
-      return;
-    }
-    if (action === "changePassword") {
-      router.push("/change-password");
-      setToast(`Change password for ${accountId}`);
-      return;
-    }
-    if (action === "delete") {
-      setToast(`Delete request queued for ${accountId}`);
-      return;
-    }
-    setToast(`Virtual server setup for ${accountId}`);
-  }
-
-  function onNodeClick(node: TreeNode) {
-    if (node.children && node.children.length > 0) {
-      toggleNode(node.id);
-      return;
-    }
-    if (node.href) {
-      router.push(node.href);
-      if (node.label === "Open Trade Ticket") emit("open-trade-ticket");
-      return;
-    }
-    if (node.accountId) {
-      setToast(`Selected account ${node.accountId}`);
-      router.push("/accounts");
-    }
-  }
-
-  function toggleFavourite(label: string) {
-    setFavourites((prev) => {
-      if (prev.includes(label)) return prev.filter((x) => x !== label);
-      return [...prev, label];
-    });
-  }
-
-  function renderNode(node: TreeNode, depth = 0) {
-    const hasChildren = !!node.children?.length;
-    const isOpen = expanded.has(node.id);
-    const isFav = favourites.includes(node.label);
-    const indentClass =
-      depth <= 0 ? "pl-1.5" :
-      depth === 1 ? "pl-4" :
-      depth === 2 ? "pl-7" : "pl-10";
-    return (
-      <div key={node.id}>
-        <button
-          onClick={() => onNodeClick(node)}
-          onContextMenu={(e) => {
-            if (!node.accountId) return;
-            e.preventDefault();
-            setCtx({ accountId: node.accountId });
-          }}
-          className={cn("flex w-full items-center gap-1 px-1 py-0.5 text-left text-fgdim hover:bg-ink-700 hover:text-fg", indentClass)}
-        >
-          <span className="inline-flex w-3 items-center justify-center text-2xs text-fgdim">
-            {hasChildren ? (isOpen ? "-" : "+") : "•"}
-          </span>
-          <span className="truncate">{node.label}</span>
-          {!hasChildren && (
-            <span
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleFavourite(node.label);
-              }}
-              className={cn("ml-auto text-2xs", isFav ? "text-warn" : "text-fgdim/60")}
-              title={isFav ? "Remove from favourites" : "Add to favourites"}
-            >
-              ★
-            </span>
-          )}
-        </button>
-        {hasChildren && isOpen && (
-          <div>{node.children!.map((child) => renderNode(child, depth + 1))}</div>
-        )}
-      </div>
-    );
-  }
+  const accountSummary = selectedAccount
+    ? {
+        balance: Number(selectedAccount.balance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        equity: Number(selectedAccount.equity).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        freeMargin: Number(selectedAccount.freeMargin).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        marginLevel: selectedAccount.marginLevel != null ? `${Number(selectedAccount.marginLevel).toFixed(2)}%` : "—",
+      }
+    : null;
 
   return (
     <section className="relative flex min-h-0 flex-col border-t border-line bg-ink-900">
-      <div className="border-b border-line bg-ink-800 px-2 py-1 text-xs font-semibold">Navigator</div>
-      <div className="flex-1 overflow-auto p-1.5 text-xs">
-        {tab === "Common" && (
-          <div className="rounded border border-line/70 bg-ink-800/60 py-1">
-            {TREE.map((group) => renderNode(group))}
-          </div>
-        )}
-        {tab === "Favourites" && (
-          <div className="rounded border border-line/70 bg-ink-800/60 p-1">
-            {favourites.length === 0 ? (
-              <div className="px-2 py-3 text-2xs text-fgdim">No favourites yet.</div>
-            ) : (
-              favourites.map((fav) => (
-                <div key={fav} className="flex w-full items-center justify-between px-2 py-1 text-fgdim hover:bg-ink-700 hover:text-fg">
+      <div className="border-b border-line bg-ink-800 px-2.5 py-2 text-[11.5px] font-semibold uppercase tracking-[0.12em] text-fgdim">Navigator</div>
+      <div className="tree flex-1 overflow-auto px-2 py-2.5 text-[12px]">
+        <button
+          className="node w-full rounded text-left"
+          onClick={() => setWorkspaceOpen((v) => !v)}
+        >
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${workspaceOpen ? "rotate-0" : "-rotate-90"}`} />
+          <FolderTree className="h-3.5 w-3.5 text-brand-400" />
+          <span className="font-semibold text-fg">Workspace</span>
+        </button>
+
+        {workspaceOpen && (
+          <>
+            <button
+              className="node indent-1 w-full rounded text-left"
+              onClick={() => setAccountsOpen((v) => !v)}
+            >
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${accountsOpen ? "rotate-0" : "-rotate-90"}`} />
+              <span className="font-medium text-fg">Accounts</span>
+              <span className="ml-auto text-[11px] text-fgdim">{accountsData?.length ?? 0}</span>
+            </button>
+
+            {accountsOpen && (
+              <div className="space-y-1">
+                {(accountsData ?? []).map((item) => {
+                  const isActive = item.id === selectedAccount?.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => {
+                        setAccount(item.id);
+                        router.push(`/accounts/${item.id}`);
+                      }}
+                      className={[
+                        "navigator-list-button indent-2 rounded px-2.5 py-2 text-left transition-colors",
+                        isActive ? "ring-1 ring-brand-500/40" : "",
+                      ].join(" ")}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-[12.5px] font-semibold text-fg">{item.id}</div>
+                          <div className="navigator-meta mt-0.5 text-[11px]">{item.type} · {item.server} · {item.leverage}</div>
+                        </div>
+                        <Badge tone={item.status === "ACTIVE" ? "good" : item.status === "READ_ONLY" ? "warn" : "bad"}>{item.status}</Badge>
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-3 text-[11px]">
+                        <span className="mono-tab text-fg">Eq {Number(item.equity).toFixed(2)}</span>
+                        <span className="mono-tab navigator-meta">Free {Number(item.freeMargin).toFixed(2)}</span>
+                        <span className="mono-tab navigator-meta">ML {item.marginLevel != null ? `${Number(item.marginLevel).toFixed(0)}%` : "—"}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+                {(accountsData ?? []).length === 0 && (
+                  <div className="indent-2 rounded border border-line bg-ink-800 px-2.5 py-2 text-[11px] text-fgdim">No live accounts available for this client.</div>
+                )}
+              </div>
+            )}
+
+            <button
+              className="node indent-1 mt-1 w-full rounded text-left"
+              onClick={() => setShortcutsOpen((v) => !v)}
+            >
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${shortcutsOpen ? "rotate-0" : "-rotate-90"}`} />
+              <span className="font-medium text-fg">Shortcuts</span>
+            </button>
+
+            {shortcutsOpen && (
+              <div className="space-y-1">
+                {SHORTCUTS.map((shortcut) => (
                   <button
-                    onClick={() => setToast(`Opened favourite: ${fav}`)}
-                    className="flex-1 text-left"
+                    key={shortcut.id}
+                    onClick={() => router.push(shortcut.href)}
+                    className="navigator-list-button indent-2 flex items-center justify-between rounded px-2.5 py-1.5 text-left transition-colors"
                   >
-                    {fav}
+                    <span className="text-[12px] font-medium text-fg">{shortcut.label}</span>
+                    {shortcutCounts[shortcut.id] != null ? <Badge tone="brand">{shortcutCounts[shortcut.id]}</Badge> : <span className="navigator-meta text-[11px]">Open</span>}
                   </button>
-                  <button
-                    onClick={() => setFavourites((prev) => prev.filter((x) => x !== fav))}
-                    className="ml-2 text-warn hover:text-bad"
-                    title="Remove from favourites"
-                  >
-                    ★
-                  </button>
+                ))}
+              </div>
+            )}
+
+            {selectedAccount && accountSummary && (
+              <div className="navigator-card mt-2 rounded px-2.5 py-2 text-[11px]">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-fgdim">Active Account</span>
+                  <Badge tone={accountTone}>{selectedAccount.status}</Badge>
                 </div>
-              ))
+                <div className="text-fg">
+                  <div className="mono-tab text-[12px] font-semibold">{selectedAccount.id}</div>
+                  <div className="navigator-meta text-[11px]">{selectedAccount.server} · {selectedAccount.currency} · {selectedAccount.leverage}</div>
+                </div>
+                <div className="mt-1.5 grid grid-cols-2 gap-y-1 text-[11px]">
+                  <span className="navigator-meta">Balance</span><span className="mono-tab text-right text-fg">{accountSummary.balance}</span>
+                  <span className="navigator-meta">Equity</span><span className="mono-tab text-right text-fg">{accountSummary.equity}</span>
+                  <span className="navigator-meta">Free Margin</span><span className="mono-tab text-right text-fg">{accountSummary.freeMargin}</span>
+                  <span className="navigator-meta">Margin Level</span><span className="mono-tab text-right text-fg">{accountSummary.marginLevel}</span>
+                </div>
+              </div>
             )}
-          </div>
+
+            {notices && notices.length > 0 && (
+              <div className="navigator-card mt-2 rounded px-2.5 py-2 text-[11px]">
+                <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-fgdim">Latest Notices</div>
+                <div className="space-y-1.5">
+                  {notices.slice(0, 3).map((notice) => (
+                    <button
+                      key={notice.id}
+                      onClick={() => router.push(`/accounts/notices/${notice.id}`)}
+                      className="flex w-full items-start gap-2 rounded px-1.5 py-1 text-left hover:bg-ink-700"
+                    >
+                      <Badge tone={notice.severity === "CRIT" ? "bad" : notice.severity === "WARN" ? "warn" : "info"}>{notice.severity}</Badge>
+                      <span className="line-clamp-2 text-fg">{notice.title}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
-      <div className="flex border-t border-line bg-ink-800 text-2xs">
-        {(["Common", "Favourites"] as NavTab[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={cn(
-              "border-r border-line px-3 py-1.5",
-              tab === t ? "bg-ink-900 text-fg" : "text-fgdim hover:text-fg"
-            )}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-      {ctx && (
-        <div className="absolute right-2 top-12 z-[220] min-w-[210px] rounded border border-line bg-ink-800 py-1 text-xs shadow-2xl" onClick={(e) => e.stopPropagation()}>
-          <button
-            onClick={() => { router.push("/accounts/new"); setCtx(null); setToast("Opening new account form…"); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Open an Account
-          </button>
-          <button
-            onClick={() => { openAccountAction("login", ctx.accountId); setCtx(null); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Login to Trade Account
-          </button>
-          <button
-            onClick={() => { openAccountAction("changePassword", ctx.accountId); setCtx(null); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Change Password
-          </button>
-          <button
-            onClick={() => { openAccountAction("delete", ctx.accountId); setCtx(null); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Delete Account
-          </button>
-          <button
-            onClick={() => { openAccountAction("registerVps", ctx.accountId); setCtx(null); }}
-            className="block w-full px-3 py-1.5 text-left text-fg hover:bg-ink-700"
-          >
-            Register a Virtual Server
-          </button>
-        </div>
-      )}
-      {toast && (
-        <div className="pointer-events-none absolute bottom-7 left-2 right-2 rounded border border-line bg-ink-700 px-2 py-1 text-2xs text-fg shadow-xl">
-          {toast}
-        </div>
-      )}
     </section>
   );
 }

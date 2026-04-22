@@ -7,10 +7,10 @@ import {
 import { CandlestickChart } from "@/components/chart/candlestick-chart";
 import { useShell } from "@/components/shell/shell-context";
 import { cn } from "@/lib/cn";
-import { Button } from "@/components/ui/button";
 import { TradeTicket } from "./trade-ticket";
 import { useSSE } from "@/lib/use-sse";
 import { useApi } from "@/lib/use-api";
+import { apiPost } from "@/lib/api-client";
 import type { Candle, ChartAnnotation, ChartPoint } from "@/types";
 
 type QuoteTick = { symbol: string; bid: number; ask: number; t: number };
@@ -26,8 +26,9 @@ const TF_MAP: Record<string, string> = {
 type DrawingTool = "pointer" | "crosshair" | "trendline" | "hline" | "rect" | "fib";
 
 export function ChartPanel() {
-  const { activeSymbol, timeframe, setTimeframe, setActiveSymbol } = useShell();
+  const { activeSymbol, timeframe, setTimeframe, setActiveSymbol, oneClickTrading, setOneClickTrading, account } = useShell();
   const { data: symbolsData } = useApi<Array<{ code: string; description: string; digits?: number }>>("/api/symbols");
+  const { data: accountsData } = useApi<Array<{ id: string }>>("/api/accounts");
   const symMeta = symbolsData?.find((s) => s.code === activeSymbol);
   const [tickets, setTickets] = React.useState<string[]>([activeSymbol]);
   const [ticketOpen, setTicketOpen] = React.useState(false);
@@ -36,7 +37,7 @@ export function ChartPanel() {
   const [chartMode, setChartMode] = React.useState<"candles" | "line" | "bar">("candles");
   const [showSma, setShowSma] = React.useState(false);
   const [showEma, setShowEma] = React.useState(false);
-  const [visibleBars, setVisibleBars] = React.useState(120);
+  const [viewCommand, setViewCommand] = React.useState<{ seq: number; action: "zoomIn" | "zoomOut" | "live" } | null>(null);
   const [alertMarkers, setAlertMarkers] = React.useState<Array<{ price: number; kind: "ALERT"; label?: string }>>([]);
   const [toast, setToast] = React.useState<string | null>(null);
   const [calcOpen, setCalcOpen] = React.useState(false);
@@ -46,11 +47,19 @@ export function ChartPanel() {
   const [calcVolume, setCalcVolume] = React.useState("0.10");
   const [calcLeverage, setCalcLeverage] = React.useState("200");
   const [live, setLive] = React.useState<{ bid: number; ask: number; t: number } | null>(null);
-  const [windowLayout, setWindowLayout] = React.useState<WindowLayout>("single");
+  const [windowLayout] = React.useState<WindowLayout>("single");
   const [maximizedTicket, setMaximizedTicket] = React.useState<string | null>(null);
   const [annotationsBySymbol, setAnnotationsBySymbol] = React.useState<Record<string, ChartAnnotation[]>>({});
   const [hoverPoint, setHoverPoint] = React.useState<ChartPoint | null>(null);
   const [draftAnnotation, setDraftAnnotation] = React.useState<ChartAnnotation | null>(null);
+  const resolvedAccountId = React.useMemo(() => {
+    const rows = accountsData ?? [];
+    if (rows.length === 0) return "";
+    const exact = rows.find((row) => row.id === account);
+    if (exact) return exact.id;
+    const partial = rows.find((row) => row.id.includes(account));
+    return partial?.id ?? rows[0].id;
+  }, [account, accountsData]);
 
   // Fetch OHLC candles from API — re-fetches when symbol or timeframe changes
   const apiTf = TF_MAP[timeframe] ?? "1h";
@@ -62,87 +71,33 @@ export function ChartPanel() {
     setCandles(ohlcData?.bars ?? []);
   }, [ohlcData]);
 
-  // Listen for global toolbar/menu events
-  React.useEffect(() => {
-    const mapTf: Record<string, typeof timeframe> = {
-      "1m": "M1", "5m": "M5", "15m": "M15", "1h": "H1", "4h": "H4", "1d": "D1",
-    };
+  const openTradeTicket = React.useCallback((side?: "BUY" | "SELL") => {
+    setTicketSide(side);
+    setTicketOpen(true);
+  }, []);
 
-    const onTradeTicket = (e: Event) => {
-      const detail = (e as CustomEvent<{ side?: "buy" | "sell" } | undefined>).detail;
-      if (detail?.side === "buy") setTicketSide("BUY");
-      else if (detail?.side === "sell") setTicketSide("SELL");
-      else setTicketSide(undefined);
-      setTicketOpen(true);
-    };
-    const onChartMode = (e: Event) => {
-      const mode = (e as CustomEvent<"candle" | "line" | "bar">).detail;
-      if (!mode) return;
-      setChartMode(mode === "candle" ? "candles" : mode);
-    };
-    const onChartZoom = (e: Event) => {
-      const dir = (e as CustomEvent<"in" | "out">).detail;
-      if (dir === "in") setVisibleBars((v) => Math.max(40, v - 20));
-      if (dir === "out") setVisibleBars((v) => Math.min(200, v + 20));
-    };
-    const onChartCrosshair = () => {
-      setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"));
-    };
-    const onChartAlert = () => {
-      const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0);
-      setAlertPrice(p > 0 ? p.toFixed(5) : "");
-      setAlertOpen(true);
-    };
-    const onChartIndicator = () => setIndicatorOpen(true);
-    const onChartTf = (e: Event) => {
-      const tf = (e as CustomEvent<string>).detail;
-      if (tf && mapTf[tf]) setTimeframe(mapTf[tf]);
-    };
-    const onOpenCalc = () => setCalcOpen(true);
-    const onOpenAlerts = () => setAlertOpen(true);
-    const onWindowLayout = (e: Event) => {
-      const layout = (e as CustomEvent<WindowLayout>).detail;
-      if (!layout) return;
-      setWindowLayout(layout);
-      setMaximizedTicket(null);
-    };
-    const onWindowMax = () => {
-      setMaximizedTicket(activeSymbol);
-    };
-    const onWindowRestore = () => {
-      setMaximizedTicket(null);
-      setWindowLayout("single");
-    };
-
-    window.addEventListener("open-trade-ticket", onTradeTicket as EventListener);
-    window.addEventListener("chart-mode", onChartMode as EventListener);
-    window.addEventListener("chart-zoom", onChartZoom as EventListener);
-    window.addEventListener("chart-crosshair", onChartCrosshair as EventListener);
-    window.addEventListener("chart-add-alert", onChartAlert as EventListener);
-    window.addEventListener("chart-indicator", onChartIndicator as EventListener);
-    window.addEventListener("chart-tf", onChartTf as EventListener);
-    window.addEventListener("open-trade-calculator", onOpenCalc as EventListener);
-    window.addEventListener("open-alert-manager", onOpenAlerts as EventListener);
-    window.addEventListener("window-layout", onWindowLayout as EventListener);
-    window.addEventListener("window-maximize-active", onWindowMax as EventListener);
-    window.addEventListener("window-restore-all", onWindowRestore as EventListener);
-
-    return () => {
-      window.removeEventListener("open-trade-ticket", onTradeTicket as EventListener);
-      window.removeEventListener("chart-mode", onChartMode as EventListener);
-      window.removeEventListener("chart-zoom", onChartZoom as EventListener);
-      window.removeEventListener("chart-crosshair", onChartCrosshair as EventListener);
-      window.removeEventListener("chart-add-alert", onChartAlert as EventListener);
-      window.removeEventListener("chart-indicator", onChartIndicator as EventListener);
-      window.removeEventListener("chart-tf", onChartTf as EventListener);
-      window.removeEventListener("open-trade-calculator", onOpenCalc as EventListener);
-      window.removeEventListener("open-alert-manager", onOpenAlerts as EventListener);
-      window.removeEventListener("window-layout", onWindowLayout as EventListener);
-      window.removeEventListener("window-maximize-active", onWindowMax as EventListener);
-      window.removeEventListener("window-restore-all", onWindowRestore as EventListener);
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeSymbol, live, setTimeframe, timeframe]);
+  const runQuickTrade = React.useCallback(async (side: "BUY" | "SELL") => {
+    if (!resolvedAccountId) {
+      setToast("Select a trading account first");
+      return;
+    }
+    if (!oneClickTrading) {
+      openTradeTicket(side);
+      return;
+    }
+    try {
+      await apiPost("/api/trades", {
+        accountId: resolvedAccountId,
+        symbol: activeSymbol,
+        side,
+        volume: 0.1,
+      });
+      window.dispatchEvent(new CustomEvent("trades-created"));
+      setToast(`${side} ${activeSymbol} · 0.10 lots`);
+    } catch {
+      setToast("One-click order failed");
+    }
+  }, [activeSymbol, oneClickTrading, openTradeTicket, resolvedAccountId]);
 
   React.useEffect(() => {
     setTickets((t) => (t.includes(activeSymbol) ? t : [...t, activeSymbol]));
@@ -192,8 +147,8 @@ export function ChartPanel() {
   const markers = [...alertMarkers];
   const activeAnnotations = annotationsBySymbol[activeSymbol] ?? [];
 
-  const zoomIn = () => setVisibleBars((v) => Math.max(40, v - 20));
-  const zoomOut = () => setVisibleBars((v) => Math.min(200, v + 20));
+  const zoomIn = () => setViewCommand({ seq: Date.now(), action: "zoomIn" });
+  const zoomOut = () => setViewCommand({ seq: Date.now(), action: "zoomOut" });
   const addAlert = (rawPrice?: string) => {
     const fallback = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0);
     const parsed = rawPrice ? Number.parseFloat(rawPrice) : fallback;
@@ -214,7 +169,15 @@ export function ChartPanel() {
     }
   };
 
-  const displayCandles = candles.slice(-visibleBars);
+  const focusCandle = hoverPoint && candles[hoverPoint.index] ? candles[hoverPoint.index] : candles[candles.length - 1] ?? null;
+  const focusTime = focusCandle
+    ? new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(focusCandle.t))
+    : "—";
   const windowSymbols = React.useMemo(() => {
     const base = tickets.slice(0, 4);
     if (base.includes(activeSymbol)) return base;
@@ -323,14 +286,15 @@ export function ChartPanel() {
             </div>
           </div>
         )}
-        {displayCandles.length > 0 ? (
+        {candles.length > 0 ? (
           <CandlestickChart
-            candles={displayCandles}
+            candles={candles}
             markers={isActive ? markers : []}
             annotations={isActive ? activeAnnotations : []}
             draftAnnotation={isActive ? draftAnnotation : null}
             crosshair={isActive && drawingTool === "crosshair"}
             activePoint={isActive ? hoverPoint : null}
+            viewCommand={isActive ? viewCommand ?? undefined : undefined}
             onPointSelect={isActive ? handleChartPointSelect : undefined}
             onPointHover={isActive ? handleChartPointHover : undefined}
             height={chartHeight}
@@ -397,6 +361,15 @@ export function ChartPanel() {
               {sseStatus === "open" ? "LIVE" : sseStatus === "connecting" ? "…" : "OFF"}
             </span>
           </div>
+          {focusCandle && (
+            <div className="hidden items-center gap-2 rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fgdim lg:flex">
+              <span>{focusTime}</span>
+              <span>O <span className="text-fg">{focusCandle.o.toFixed(symMeta?.digits ?? 5)}</span></span>
+              <span>H <span className="text-fg">{focusCandle.h.toFixed(symMeta?.digits ?? 5)}</span></span>
+              <span>L <span className="text-fg">{focusCandle.l.toFixed(symMeta?.digits ?? 5)}</span></span>
+              <span>C <span className="text-fg">{focusCandle.c.toFixed(symMeta?.digits ?? 5)}</span></span>
+            </div>
+          )}
         </div>
         <div className="flex items-center gap-1">
           {TIMEFRAMES.map((tf) => (
@@ -404,7 +377,7 @@ export function ChartPanel() {
               key={tf}
               onClick={() => setTimeframe(tf)}
               className={cn(
-                "rounded border px-1.5 py-0.5 text-2xs",
+                "rounded border px-1.5 py-0.5 text-xs",
                 timeframe === tf
                   ? "border-brand-500/40 bg-brand-500/10 text-brand-400"
                   : "border-line bg-ink-700 text-fgdim hover:text-fg"
@@ -420,30 +393,54 @@ export function ChartPanel() {
           <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Crosshair"><Crosshair className="h-3.5 w-3.5" /></button>
           <button onClick={() => setDrawingTool("trendline")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "trendline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Trendline"><PencilRuler className="h-3.5 w-3.5" /></button>
           <button onClick={() => setDrawingTool("pointer")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "pointer" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Pointer"><MousePointer2 className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool("hline")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "hline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Horizontal line">H-Line</button>
-          <button onClick={() => setDrawingTool("rect")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "rect" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Rectangle">Rect</button>
-          <button onClick={() => setDrawingTool("fib")} className={cn("rounded px-1.5 py-0.5 text-2xs hover:bg-ink-700 hover:text-fg", drawingTool === "fib" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Fibonacci retracement">Fib</button>
-          <button onClick={() => { setAnnotationsBySymbol((prev) => ({ ...prev, [activeSymbol]: [] })); setDraftAnnotation(null); setToast("Chart drawings cleared"); }} className="rounded px-1.5 py-0.5 text-2xs text-fgdim hover:bg-ink-700 hover:text-fg" title="Clear drawings">Clear</button>
+          <button onClick={() => setDrawingTool("hline")} className={cn("rounded px-1.5 py-0.5 text-xs hover:bg-ink-700 hover:text-fg", drawingTool === "hline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Horizontal line">H-Line</button>
+          <button onClick={() => setDrawingTool("rect")} className={cn("rounded px-1.5 py-0.5 text-xs hover:bg-ink-700 hover:text-fg", drawingTool === "rect" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Rectangle">Rect</button>
+          <button onClick={() => setDrawingTool("fib")} className={cn("rounded px-1.5 py-0.5 text-xs hover:bg-ink-700 hover:text-fg", drawingTool === "fib" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Fibonacci retracement">Fib</button>
+          <button onClick={() => { setAnnotationsBySymbol((prev) => ({ ...prev, [activeSymbol]: [] })); setDraftAnnotation(null); setToast("Chart drawings cleared"); }} className="rounded px-1.5 py-0.5 text-xs text-fgdim hover:bg-ink-700 hover:text-fg" title="Clear drawings">Clear</button>
           <button onClick={zoomIn} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom in"><Plus className="h-3.5 w-3.5" /></button>
           <button onClick={zoomOut} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom out"><Minus className="h-3.5 w-3.5" /></button>
           <button onClick={() => { const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0); setAlertPrice(p > 0 ? p.toFixed(5) : ""); setAlertOpen(true); }} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Alert"><Bell className="h-3.5 w-3.5" /></button>
           <button onClick={() => setIndicatorOpen(true)} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", (showSma || showEma) ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Indicators"><Settings2 className="h-3.5 w-3.5" /></button>
           <button onClick={enterFullscreen} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Full screen"><Maximize2 className="h-3.5 w-3.5" /></button>
+
           <div className="mx-1 h-4 w-px bg-line" />
-          <Button variant="brand" size="sm" onClick={() => setTicketOpen(true)}>New Order</Button>
+
+          <button
+            onClick={() => setOneClickTrading(!oneClickTrading)}
+            className={cn(
+              "rounded border px-2 py-0.5 text-[11px] font-semibold",
+              oneClickTrading ? "border-brand-500/40 bg-brand-500/12 text-brand-300" : "border-line bg-ink-700 text-fgdim hover:text-fg"
+            )}
+            title="Enable one-click execution"
+          >
+            1-Click {oneClickTrading ? "On" : "Off"}
+          </button>
+          <button
+            onClick={() => runQuickTrade("BUY")}
+            className="rounded border border-good/45 bg-good/12 px-2 py-0.5 text-[11px] font-semibold text-good hover:bg-good/18"
+            title="Buy active symbol"
+          >
+            Buy
+          </button>
+          <button
+            onClick={() => runQuickTrade("SELL")}
+            className="rounded border border-bad/45 bg-bad/12 px-2 py-0.5 text-[11px] font-semibold text-bad hover:bg-bad/18"
+            title="Sell active symbol"
+          >
+            Sell
+          </button>
+          <button
+            onClick={() => openTradeTicket()}
+            className="rounded border border-line bg-ink-700 px-2 py-0.5 text-[11px] text-fgdim hover:bg-ink-600 hover:text-fg"
+            title="Open order ticket"
+          >
+            New Order
+          </button>
         </div>
       </div>
 
       {/* Chart windows */}
       <div className={cn("relative flex-1 overflow-hidden", drawingTool !== "pointer" && "cursor-crosshair")}>
-        <div className="absolute right-2 top-2 z-30 flex flex-col gap-1 rounded border border-line bg-ink-800/95 p-1 shadow-lg">
-          <button onClick={zoomIn} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom in"><Plus className="h-3.5 w-3.5" /></button>
-          <button onClick={zoomOut} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom out"><Minus className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Crosshair"><Crosshair className="h-3.5 w-3.5" /></button>
-          <button onClick={() => { const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0); setAlertPrice(p > 0 ? p.toFixed(5) : ""); setAlertOpen(true); }} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Alert"><Bell className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setIndicatorOpen(true)} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", (showSma || showEma) ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Indicator"><Settings2 className="h-3.5 w-3.5" /></button>
-        </div>
-
         {windowLayout === "tile" && !maximizedTicket ? (
           <div className="grid h-full grid-cols-1 gap-2 p-2 md:grid-cols-2">
             {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
@@ -547,11 +544,11 @@ export function ChartPanel() {
               <span>Simple Moving Average (SMA)</span>
               <input type="checkbox" checked={showSma} onChange={(e) => setShowSma(e.target.checked)} />
             </label>
-            <label className="flex items-center justify-between rounded border border-line/60 bg-ink-900/60 px-2 py-2 text-fgdim" title="Not enabled in this phase">
+            <label className="chart-disabled-surface flex items-center justify-between rounded border border-line px-2 py-2 text-fgdim" title="Not enabled in this phase">
               <span>Exponential Moving Average (EMA)</span>
               <input type="checkbox" checked={showEma} onChange={(e) => setShowEma(e.target.checked)} disabled />
             </label>
-            <div className="rounded border border-line/60 bg-ink-900/60 px-2 py-1 text-2xs text-fgdim">
+            <div className="chart-disabled-surface rounded border border-line px-2 py-1 text-2xs text-fgdim">
               EMA is not enabled in this phase.
             </div>
             <button

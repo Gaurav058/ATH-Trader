@@ -17,7 +17,7 @@ export const Button = React.forwardRef<
   };
   const variants: Record<Variant, string> = {
     default: "bg-ink-600 border-line text-fg hover:bg-ink-500 hover:border-ink-400",
-    ghost: "bg-transparent border-transparent text-fgdim hover:text-fg hover:bg-ink-600/60",
+    ghost: "bg-transparent border-transparent text-fgdim hover:text-fg hover:bg-ink-600",
     outline: "bg-transparent border-line text-fg hover:bg-ink-700 hover:border-ink-500",
     brand: "bg-gradient-to-r from-brand-600 to-brand-500 border-brand-500/50 text-white hover:from-brand-500 hover:to-brand-400 shadow-sm",
     danger: "bg-bad/10 border-bad/30 text-bad hover:bg-bad/20 hover:border-bad/50",

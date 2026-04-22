@@ -37,6 +37,7 @@ export function CandlestickChart({
   const [visibleCount, setVisibleCount] = React.useState(140);
   const [viewEndIndex, setViewEndIndex] = React.useState<number>(0);
   const [autoFollow, setAutoFollow] = React.useState(true);
+  const [isPanning, setIsPanning] = React.useState(false);
   React.useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -45,7 +46,7 @@ export function CandlestickChart({
     return () => ro.disconnect();
   }, []);
 
-  const padL = 10, padR = 70, padT = 10, padB = 22;
+  const padL = 10, padR = 70, padT = 10, padB = 38;
   const innerW = Math.max(200, w - padL - padR);
   const innerH = height - padT - padB;
 
@@ -106,6 +107,7 @@ export function CandlestickChart({
   const xOfLocal = (index: number) => padL + index * step + step / 2;
   const toLocal = (globalIndex: number) => globalIndex - start;
   const xOfGlobal = (globalIndex: number) => xOfLocal(Math.max(0, Math.min(visibleCandles.length - 1, toLocal(globalIndex))));
+  const clamp = (value: number, minValue: number, maxValue: number) => Math.min(maxValue, Math.max(minValue, value));
 
   const toChartPoint = React.useCallback((clientX: number, clientY: number): ChartPoint => {
     if (visibleCandles.length === 0) return { index: 0, price: 0 };
@@ -119,6 +121,7 @@ export function CandlestickChart({
   }, [visibleCandles, innerH, innerW, max, range, start, step]);
 
   const activeCrosshairPoint = activePoint && safeCandles[activePoint.index] ? activePoint : null;
+  const activeCrosshairCandle = activeCrosshairPoint ? safeCandles[activeCrosshairPoint.index] : null;
 
   if (visibleCandles.length === 0) {
     return (
@@ -226,6 +229,7 @@ export function CandlestickChart({
 
   function onMouseDown(e: React.MouseEvent<SVGRectElement>) {
     dragRef.current = { x: e.clientX, endIndex: viewEndIndex };
+    setIsPanning(true);
   }
 
   function onMouseMove(e: React.MouseEvent<SVGRectElement>) {
@@ -241,6 +245,7 @@ export function CandlestickChart({
 
   function onMouseUp() {
     dragRef.current = null;
+    setIsPanning(false);
   }
 
   const bottomTickCount = 6;
@@ -251,7 +256,7 @@ export function CandlestickChart({
   const formatTime = (t: number) => {
     const d = new Date(t);
     if (Number.isNaN(d.getTime())) return "";
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   };
 
   return (
@@ -285,7 +290,7 @@ export function CandlestickChart({
             const highY = yOf(c.h);
             const lowY = yOf(c.l);
             const up = c.c >= c.o;
-            const color = up ? "#19c37d" : "#ef4457";
+            const color = up ? "var(--chart-up)" : "var(--chart-down)";
             return (
               <g key={i}>
                 <line x1={x + cw / 2} x2={x + cw / 2} y1={highY} y2={lowY} stroke={color} strokeWidth={1} />
@@ -301,7 +306,7 @@ export function CandlestickChart({
             );
           })
         ) : mode === "line" ? (
-          <path d={linePath} fill="none" stroke="#5aa2ff" strokeWidth={1.5} />
+          <path d={linePath} fill="none" stroke="var(--chart-line)" strokeWidth={1.5} />
         ) : (
           visibleCandles.map((c, i) => {
             const x = xOfLocal(i);
@@ -310,7 +315,7 @@ export function CandlestickChart({
             const highY = yOf(c.h);
             const lowY = yOf(c.l);
             const up = c.c >= c.o;
-            const color = up ? "#19c37d" : "#ef4457";
+            const color = up ? "var(--chart-up)" : "var(--chart-down)";
             return (
               <g key={i}>
                 <line x1={x} x2={x} y1={highY} y2={lowY} stroke={color} strokeWidth={1} />
@@ -331,7 +336,7 @@ export function CandlestickChart({
         {markers.map((m, i) => {
           const y = yOf(m.price);
           const color =
-            m.kind === "ENTRY" ? "#5aa2ff" : m.kind === "TP" ? "#19c37d" : m.kind === "SL" ? "#ef4457" : "#f5a524";
+            m.kind === "ENTRY" ? "var(--chart-line)" : m.kind === "TP" ? "var(--chart-up)" : m.kind === "SL" ? "var(--chart-down)" : "#f5a524";
           return (
             <g key={i}>
               <line x1={padL} x2={padL + innerW} y1={y} y2={y} stroke={color} strokeDasharray="4 4" strokeWidth={1} />
@@ -352,7 +357,7 @@ export function CandlestickChart({
         {(() => {
           const last = visibleCandles[visibleCandles.length - 1];
           const y = yOf(last.c);
-          const color = last.c >= last.o ? "#19c37d" : "#ef4457";
+          const color = last.c >= last.o ? "var(--chart-up)" : "var(--chart-down)";
           return (
             <g>
               <line x1={padL} x2={padL + innerW} y1={y} y2={y} stroke={color} strokeDasharray="1 3" opacity={0.4} />
@@ -364,13 +369,33 @@ export function CandlestickChart({
           );
         })()}
 
-        {(crosshair || draftAnnotation) && activeCrosshairPoint && (
+        {(crosshair || draftAnnotation) && activeCrosshairPoint && activeCrosshairCandle && (
           <g pointerEvents="none">
-            <line x1={padL} x2={padL + innerW} y1={yOf(activeCrosshairPoint.price)} y2={yOf(activeCrosshairPoint.price)} stroke="#8fb7ff" strokeDasharray="3 3" opacity={0.8} />
-            <line x1={xOfGlobal(activeCrosshairPoint.index)} x2={xOfGlobal(activeCrosshairPoint.index)} y1={padT} y2={padT + innerH} stroke="#8fb7ff" strokeDasharray="3 3" opacity={0.8} />
-            <rect x={padL + innerW} y={yOf(activeCrosshairPoint.price) - 9} width={60} height={18} fill="#5aa2ff" opacity={0.9} />
+            <line x1={padL} x2={padL + innerW} y1={yOf(activeCrosshairPoint.price)} y2={yOf(activeCrosshairPoint.price)} stroke="var(--chart-crosshair)" strokeDasharray="3 3" opacity={0.85} />
+            <line x1={xOfGlobal(activeCrosshairPoint.index)} x2={xOfGlobal(activeCrosshairPoint.index)} y1={padT} y2={padT + innerH} stroke="var(--chart-crosshair)" strokeDasharray="3 3" opacity={0.85} />
+            <rect x={padL + innerW} y={yOf(activeCrosshairPoint.price) - 9} width={60} height={18} fill="var(--chart-guide-bg)" opacity={0.96} />
             <text x={padL + innerW + 6} y={yOf(activeCrosshairPoint.price) + 4} fontSize="10" fill="var(--chart-price-text)" fontWeight="bold" fontFamily="ui-monospace">
               {activeCrosshairPoint.price.toFixed(2)}
+            </text>
+            <rect
+              x={clamp(xOfGlobal(activeCrosshairPoint.index) - 36, padL, Math.max(padL, padL + innerW - 72))}
+              y={padT + innerH + 6}
+              width={72}
+              height={16}
+              rx={3}
+              fill="var(--chart-guide-bg)"
+              opacity={0.94}
+            />
+            <text
+              x={clamp(xOfGlobal(activeCrosshairPoint.index), padL + 36, Math.max(padL + 36, padL + innerW - 36))}
+              y={padT + innerH + 17}
+              textAnchor="middle"
+              fontSize="10"
+              fill="var(--chart-guide-fg)"
+              fontWeight="bold"
+              fontFamily="ui-monospace"
+            >
+              {formatTime(activeCrosshairCandle.t)}
             </text>
           </g>
         )}
@@ -388,6 +413,33 @@ export function CandlestickChart({
           );
         })}
 
+        {safeCandles.length > visibleBars && (
+          <g>
+            <rect x={padL} y={height - 8} width={innerW} height={4} rx={2} fill="var(--chart-range-track)" opacity={0.95} />
+            <rect
+              x={padL + (start / safeCandles.length) * innerW}
+              y={height - 10}
+              width={Math.max(24, (visibleBars / safeCandles.length) * innerW)}
+              height={8}
+              rx={4}
+              fill="var(--chart-range-window)"
+              stroke="var(--chart-range-border)"
+              strokeWidth={1}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                const rect = ref.current?.getBoundingClientRect();
+                if (!rect) return;
+                const localX = clamp(e.clientX - rect.left - padL, 0, innerW);
+                const centerIndex = Math.round((localX / innerW) * (safeCandles.length - 1));
+                const nextEnd = clamp(centerIndex + Math.floor(visibleBars / 2), visibleBars - 1, safeCandles.length - 1);
+                setAutoFollow(false);
+                setViewEndIndex(nextEnd);
+              }}
+            />
+          </g>
+        )}
+
         <rect
           x={padL}
           y={padT}
@@ -403,6 +455,7 @@ export function CandlestickChart({
           onMouseUp={onMouseUp}
           onMouseMove={onMouseMove}
           onClick={(e) => onPointSelect?.(toChartPoint(e.clientX, e.clientY))}
+          className={crosshair ? "cursor-crosshair" : isPanning ? "cursor-grabbing" : "cursor-grab"}
         />
       </svg>
 

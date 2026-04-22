@@ -20,7 +20,12 @@ export function RealmGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (status === "anon" && !onLogin && !onRegister) {
-      router.replace(`/login?next=${encodeURIComponent(pathname || "/")}`);
+      // Preserve root terminal-home contract: / resolves through /terminal first.
+      if (pathname === "/") {
+        router.replace("/terminal");
+      } else {
+        router.replace(`/login?next=${encodeURIComponent(pathname || "/")}`);
+      }
     }
     // Redirect to change-password page when mustChangePassword is true
     if (status === "authed" && user?.mustChangePassword && !onChangePassword && !onLogin && !onRegister) {
