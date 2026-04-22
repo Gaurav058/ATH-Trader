@@ -46,7 +46,7 @@ export function CandlestickChart({
     return () => ro.disconnect();
   }, []);
 
-  const padL = 10, padR = 70, padT = 10, padB = 38;
+  const padL = 10, padR = 70, padT = 10, padB = 46;
   const innerW = Math.max(200, w - padL - padR);
   const innerH = height - padT - padB;
 
@@ -369,10 +369,14 @@ export function CandlestickChart({
           );
         })()}
 
-        {(crosshair || draftAnnotation) && activeCrosshairPoint && activeCrosshairCandle && (
+        {(crosshair || draftAnnotation || activePoint) && activeCrosshairPoint && activeCrosshairCandle && (
           <g pointerEvents="none">
-            <line x1={padL} x2={padL + innerW} y1={yOf(activeCrosshairPoint.price)} y2={yOf(activeCrosshairPoint.price)} stroke="var(--chart-crosshair)" strokeDasharray="3 3" opacity={0.85} />
-            <line x1={xOfGlobal(activeCrosshairPoint.index)} x2={xOfGlobal(activeCrosshairPoint.index)} y1={padT} y2={padT + innerH} stroke="var(--chart-crosshair)" strokeDasharray="3 3" opacity={0.85} />
+            <line x1={padL} x2={padL + innerW} y1={yOf(activeCrosshairPoint.price)} y2={yOf(activeCrosshairPoint.price)} stroke="var(--chart-crosshair)" strokeDasharray="4 4" opacity={0.92} />
+            <line x1={xOfGlobal(activeCrosshairPoint.index)} x2={xOfGlobal(activeCrosshairPoint.index)} y1={padT} y2={padT + innerH} stroke="var(--chart-crosshair)" strokeDasharray="4 4" opacity={0.92} />
+            <rect x={padL + 6} y={padT + 6} width={198} height={16} rx={3} fill="var(--bg-1)" opacity={0.9} />
+            <text x={padL + 10} y={padT + 17} fontSize="10" fill="var(--fg-1)" fontFamily="ui-monospace">
+              O {activeCrosshairCandle.o.toFixed(5)} H {activeCrosshairCandle.h.toFixed(5)} L {activeCrosshairCandle.l.toFixed(5)} C {activeCrosshairCandle.c.toFixed(5)}
+            </text>
             <rect x={padL + innerW} y={yOf(activeCrosshairPoint.price) - 9} width={60} height={18} fill="var(--chart-guide-bg)" opacity={0.96} />
             <text x={padL + innerW + 6} y={yOf(activeCrosshairPoint.price) + 4} fontSize="10" fill="var(--chart-price-text)" fontWeight="bold" fontFamily="ui-monospace">
               {activeCrosshairPoint.price.toFixed(2)}
@@ -403,10 +407,11 @@ export function CandlestickChart({
         {timeTickLocalIndexes.map((localIdx, i) => {
           const candle = visibleCandles[localIdx];
           const x = xOfLocal(localIdx);
+          const labelX = clamp(x, padL + 30, Math.max(padL + 30, padL + innerW - 30));
           return (
             <g key={`time-${i}`}>
               <line x1={x} x2={x} y1={padT + innerH} y2={padT + innerH + 4} stroke="var(--chart-grid)" />
-              <text x={x - 14} y={padT + innerH + 16} fontSize="10" fill="var(--chart-axis)" fontFamily="ui-monospace">
+              <text x={labelX} y={padT + innerH + 17} textAnchor="middle" fontSize="10.5" fill="var(--chart-axis)" fontFamily="ui-monospace" fontWeight="600">
                 {formatTime(candle?.t ?? 0)}
               </text>
             </g>

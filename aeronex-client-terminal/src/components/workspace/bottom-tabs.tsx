@@ -225,6 +225,7 @@ export function BottomTabs() {
               selectedTradeId={selectedTradeId}
               onSelectTrade={(trade) => setSelectedTradeId(trade.id)}
               onOpenTradeActions={openTradeActions}
+              onQuickCloseTrade={(trade) => setCloseTrade({ trade, initialAction: "close" })}
             />
           )}
           {tab === "Orders" && <OrdersTable trades={orders} />}
@@ -365,12 +366,14 @@ function PositionsTable({
   selectedTradeId,
   onSelectTrade,
   onOpenTradeActions,
+  onQuickCloseTrade,
 }: {
   trades: ApiTrade[];
   positionMode: "HEDGING" | "NETTING";
   selectedTradeId: string | null;
   onSelectTrade: (trade: ApiTrade) => void;
   onOpenTradeActions: (trade: ApiTrade) => void;
+  onQuickCloseTrade: (trade: ApiTrade) => void;
 }) {
   const displayTrades = positionMode === "NETTING" ? getNettedTrades(trades) : trades;
   if (!displayTrades.length) return <div className="blotter-empty">No open positions.</div>;
@@ -420,9 +423,26 @@ function PositionsTable({
                 </span>
               </Td>
               <Td align="right">
-                <button className="blotter-action-button rounded px-2 py-0.5 text-[11px]" onClick={(event) => { event.stopPropagation(); onOpenTradeActions(t); }}>
-                  Manage
-                </button>
+                <div className="flex items-center justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="blotter-icon-action"
+                    title="Modify TP/SL"
+                    aria-label="Modify TP/SL"
+                    onClick={() => onOpenTradeActions(t)}
+                  >
+                    <PenLine className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className="blotter-icon-action blotter-icon-action-close"
+                    title="Close Position"
+                    aria-label="Close Position"
+                    onClick={() => onQuickCloseTrade(t)}
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </Td>
             </tr>
           );

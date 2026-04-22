@@ -192,7 +192,7 @@ export function ChartPanel() {
   function renderChartWindow(symbol: string, index: number) {
     const isActive = symbol === activeSymbol;
     const compact = windowLayout !== "single" && !maximizedTicket;
-    const chartHeight = compact ? 230 : 460;
+    const chartHeight = compact ? 250 : 520;
     const cascadeSlotClass = [
       "left-2 top-2 z-30 h-[calc(100%-14px)] w-[calc(100%-14px)]",
       "left-8 top-7 z-40 h-[calc(100%-24px)] w-[calc(100%-24px)]",
@@ -247,7 +247,7 @@ export function ChartPanel() {
             markers={isActive ? markers : []}
             annotations={isActive ? activeAnnotations : []}
             draftAnnotation={isActive ? draftAnnotation : null}
-            crosshair={isActive && drawingTool === "crosshair"}
+            crosshair={isActive && (drawingTool === "crosshair" || drawingTool === "pointer")}
             activePoint={isActive ? hoverPoint : null}
             viewCommand={isActive ? viewCommand ?? undefined : undefined}
             onPointSelect={isActive ? handleChartPointSelect : undefined}
@@ -298,7 +298,7 @@ export function ChartPanel() {
       </div>
 
       {/* Chart header strip (Slice A) */}
-      <div data-testid="chart-header-strip" className="flex items-center justify-between border-b border-line bg-ink-900 px-3 py-1.5">
+      <div data-testid="chart-header-strip" className="flex items-center justify-between border-b border-line bg-ink-900 px-3 py-2">
         <div className="min-w-0 flex items-baseline gap-2 whitespace-nowrap">
           <span className="text-[15px] font-semibold leading-5 text-fg">{activeSymbol}</span>
           {symMeta?.description ? (
@@ -332,14 +332,14 @@ export function ChartPanel() {
       </div>
 
       {/* Toolbar controls */}
-      <div data-testid="chart-toolbar" className="flex items-center justify-end border-b border-line bg-ink-900 px-2 py-1">
-        <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+      <div data-testid="chart-toolbar" className="flex items-center justify-start border-b border-line bg-ink-900 px-2.5 py-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap">
           {TIMEFRAMES.map((tf) => (
             <button
               key={tf}
               onClick={() => setTimeframe(tf)}
               className={cn(
-                "rounded border px-1.5 py-0.5 text-xs",
+                "rounded border px-2 py-0.5 text-xs",
                 timeframe === tf
                   ? "border-brand-500/40 bg-brand-500/10 text-brand-400"
                   : "border-line bg-ink-700 text-fgdim hover:text-fg"
@@ -352,7 +352,7 @@ export function ChartPanel() {
           <button onClick={() => setChartMode("candles")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "candles" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Candles"><CandleIcon className="h-4 w-4" /></button>
           <button onClick={() => setChartMode("line")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "line" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Line"><LineChart className="h-4 w-4" /></button>
           <button onClick={() => setChartMode("bar")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "bar" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Bars"><BarChart2 className="h-4 w-4" /></button>
-          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Crosshair"><Crosshair className="h-4 w-4" /></button>
+          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300 ring-1 ring-brand-500/40" : "text-fgdim")} title="Crosshair"><Crosshair className="h-4 w-4" /></button>
           <button onClick={() => setDrawingTool("trendline")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "trendline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Trendline"><PencilRuler className="h-4 w-4" /></button>
           <button onClick={() => setDrawingTool("pointer")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "pointer" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Pointer"><MousePointer2 className="h-4 w-4" /></button>
           <button onClick={() => setDrawingTool("hline")} className={cn("rounded px-1.5 py-0.5 text-xs hover:bg-ink-700 hover:text-fg", drawingTool === "hline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Horizontal line">H-Line</button>
@@ -361,13 +361,31 @@ export function ChartPanel() {
           <button onClick={() => { setAnnotationsBySymbol((prev) => ({ ...prev, [activeSymbol]: [] })); setDraftAnnotation(null); setToast("Chart drawings cleared"); }} className="rounded px-1.5 py-0.5 text-xs text-fgdim hover:bg-ink-700 hover:text-fg" title="Clear drawings">Clear</button>
           <button onClick={zoomIn} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom in"><Plus className="h-4 w-4" /></button>
           <button onClick={zoomOut} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom out"><Minus className="h-4 w-4" /></button>
-          <button onClick={() => setIndicatorOpen(true)} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", (showSma || showEma) ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Chart settings"><Settings2 className="h-4 w-4" /></button>
         </div>
       </div>
 
-      {/* Chart windows + right-side icon rail (Slice C) */}
-      <div className="flex flex-1 min-h-0 gap-2 overflow-hidden p-2">
-        <div className={cn("relative min-w-0 flex-1 overflow-hidden rounded border border-line bg-ink-900", drawingTool !== "pointer" && "cursor-crosshair")}>
+      {/* Chart windows + utility rail + trade context */}
+      <div className="flex flex-1 min-h-0 gap-2 overflow-hidden px-2 pb-2 pt-2.5">
+        <aside
+          data-testid="chart-icon-rail"
+          className="chart-mini-rail mt-1.5 flex w-10 shrink-0 flex-col items-center gap-1 rounded border border-line bg-ink-900/95 px-1 py-2"
+          aria-label="Chart indicator rail"
+        >
+          <button
+            onClick={() => setIndicatorOpen(true)}
+            title="Indicators"
+            aria-label="Indicators"
+            className={cn(
+              "chart-mini-rail-btn flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg",
+              (showSma || showEma) && "border-brand-500/40 bg-brand-500/10 text-brand-300"
+            )}
+          >
+            <Settings2 className="h-[17px] w-[17px]" />
+          </button>
+          <span className={cn("mt-1 h-1.5 w-1.5 rounded-full", (showSma || showEma) ? "bg-brand-400" : "bg-fgdim/60")} />
+        </aside>
+
+        <div className={cn("relative min-w-0 flex-1 overflow-hidden rounded border border-line bg-ink-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]", drawingTool !== "pointer" && "cursor-crosshair")}>
           {windowLayout === "tile" && !maximizedTicket ? (
             <div className="grid h-full grid-cols-1 gap-2 p-2 md:grid-cols-2">
               {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
@@ -385,7 +403,7 @@ export function ChartPanel() {
             </div>
           )}
           {drawingTool !== "pointer" && (
-            <div className="pointer-events-none absolute bottom-2 right-2 rounded border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-brand-300">
+            <div className="pointer-events-none absolute right-2 top-2 rounded border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-brand-300">
               {drawingTool} tool active — click on chart to place
             </div>
           )}
@@ -393,24 +411,24 @@ export function ChartPanel() {
 
         <aside
           data-testid="trade-context-postcard"
-          className="hidden w-[252px] shrink-0 rounded border border-line bg-ink-900/90 p-2 lg:flex"
+          className="mt-1.5 hidden w-[248px] shrink-0 rounded border border-line bg-ink-900/90 p-2 lg:flex"
           aria-label="Trade context postcard"
         >
-          <div className="flex h-full w-full flex-col rounded border border-line/80 bg-ink-900 px-2.5 py-2">
-            <div className="mb-2">
-              <div className="text-[11px] uppercase tracking-[0.08em] text-fgdim">Trade Context</div>
-              <div className="mt-0.5 flex items-baseline justify-between gap-2">
+          <div className="flex h-full w-full flex-col rounded border border-line/80 bg-gradient-to-b from-ink-800 to-ink-900 px-2.5 py-2">
+            <div className="mb-2 border-b border-line/70 pb-1.5">
+              <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-fgdim">Trade Context</div>
+              <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span className="truncate text-[15px] font-semibold text-fg">{activeSymbol}</span>
-                <span className="text-[11px] text-fgdim">{timeframe}</span>
+                <span className="rounded border border-line/80 bg-ink-900 px-1.5 py-0.5 text-[10px] text-fgdim">{timeframe}</span>
               </div>
             </div>
 
-            <div className="mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-800 p-0.5">
+            <div className="mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-900 p-0.5">
               <button
                 onClick={() => setCardSide("BUY")}
                 className={cn(
-                  "rounded px-2 py-1 text-[12px] font-semibold transition-colors",
-                  cardSide === "BUY" ? "bg-good/15 text-good" : "text-fgdim hover:text-fg"
+                  "rounded px-2 py-1 text-[11.5px] font-semibold transition-colors",
+                  cardSide === "BUY" ? "border border-good/30 bg-good/15 text-good" : "text-fgdim hover:text-fg"
                 )}
               >
                 Buy
@@ -418,8 +436,8 @@ export function ChartPanel() {
               <button
                 onClick={() => setCardSide("SELL")}
                 className={cn(
-                  "rounded px-2 py-1 text-[12px] font-semibold transition-colors",
-                  cardSide === "SELL" ? "bg-bad/15 text-bad" : "text-fgdim hover:text-fg"
+                  "rounded px-2 py-1 text-[11.5px] font-semibold transition-colors",
+                  cardSide === "SELL" ? "border border-bad/30 bg-bad/15 text-bad" : "text-fgdim hover:text-fg"
                 )}
               >
                 Sell
@@ -433,7 +451,7 @@ export function ChartPanel() {
                   value={cardVolume}
                   onChange={(e) => setCardVolume(e.target.value)}
                   inputMode="decimal"
-                  className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
+                  className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                 />
               </label>
 
@@ -443,36 +461,42 @@ export function ChartPanel() {
                   value={cardLeverage}
                   onChange={(e) => setCardLeverage(e.target.value)}
                   inputMode="numeric"
-                  className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
+                  className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                 />
               </label>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                <label className="block">
+              <div className="rounded border border-line/70 bg-ink-900/60 p-1.5">
+                <div className="mb-1 flex items-center justify-between text-[10px] text-fgdim">
+                  <span className="uppercase tracking-[0.08em]">Bracket Controls</span>
+                  <span className="mono-tab">Est Margin ${(Number(cardVolume || 0) * 100000 / Math.max(Number(cardLeverage) || 1, 1)).toFixed(0)}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 items-start">
+                  <label className="block">
                   <span className="mb-0.5 block text-[11px] text-fgdim">TP</span>
                   <input
                     value={cardTp}
                     onChange={(e) => setCardTp(e.target.value)}
-                    className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
+                    className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                     placeholder="Optional"
                   />
-                </label>
-                <label className="block">
+                  </label>
+                  <label className="block">
                   <span className="mb-0.5 block text-[11px] text-fgdim">SL</span>
                   <input
                     value={cardSl}
                     onChange={(e) => setCardSl(e.target.value)}
-                    className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
+                    className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                     placeholder="Optional"
                   />
-                </label>
+                  </label>
+                </div>
               </div>
             </div>
 
             <button
               onClick={openTradeFromPostcard}
               className={cn(
-                "mt-2 h-8 rounded border text-[12px] font-semibold transition-colors",
+                "mt-2 h-8 rounded border text-[12px] font-semibold tracking-[0.01em] transition-colors",
                 cardSide === "BUY"
                   ? "border-good/40 bg-good/12 text-good hover:bg-good/20"
                   : "border-bad/40 bg-bad/12 text-bad hover:bg-bad/20"
@@ -485,56 +509,6 @@ export function ChartPanel() {
           </div>
         </aside>
 
-        <aside
-          data-testid="chart-icon-rail"
-          className="flex w-10 shrink-0 flex-col items-center gap-1 rounded border border-line bg-ink-900/95 px-1 py-2"
-          aria-label="Chart utility rail"
-        >
-          <button
-            onClick={() => setIndicatorOpen(true)}
-            title="Chart settings"
-            aria-label="Chart settings"
-            className={cn(
-              "flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg",
-              (showSma || showEma) && "border-brand-500/40 bg-brand-500/10 text-brand-300"
-            )}
-          >
-            <Settings2 className="h-[17px] w-[17px]" />
-          </button>
-
-          <button
-            onClick={() => setDrawingTool((t) => (t === "trendline" ? "pointer" : "trendline"))}
-            title="Drawing shortcut"
-            aria-label="Drawing shortcut"
-            className={cn(
-              "flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg",
-              drawingTool === "trendline" && "border-brand-500/40 bg-brand-500/10 text-brand-300"
-            )}
-          >
-            <PencilRuler className="h-[17px] w-[17px]" />
-          </button>
-
-          <button
-            onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))}
-            title="Crosshair"
-            aria-label="Crosshair"
-            className={cn(
-              "flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg",
-              drawingTool === "crosshair" && "border-brand-500/40 bg-brand-500/10 text-brand-300"
-            )}
-          >
-            <Crosshair className="h-[17px] w-[17px]" />
-          </button>
-
-          <button
-            onClick={() => setViewCommand({ seq: Date.now(), action: "live" })}
-            title="Live return"
-            aria-label="Live return"
-            className="flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg"
-          >
-            <LineChart className="h-[17px] w-[17px]" />
-          </button>
-        </aside>
       </div>
 
       {ticketOpen && <TradeTicket symbol={activeSymbol} initialSide={ticketSide} onClose={() => setTicketOpen(false)} />}
@@ -607,12 +581,15 @@ export function ChartPanel() {
       )}
 
       {indicatorOpen && (
-        <div className="absolute right-4 top-32 z-20 w-80 rounded border border-line bg-ink-800 shadow-2xl">
+        <div className="absolute left-14 top-32 z-20 w-80 rounded border border-line bg-ink-800 shadow-2xl">
           <div className="flex items-center justify-between border-b border-line bg-ink-700 px-3 py-2 text-xs font-semibold">
             <span>Indicator Selector</span>
             <button className="text-fgdim hover:text-fg" onClick={() => setIndicatorOpen(false)}>×</button>
           </div>
           <div className="space-y-2 p-3 text-xs">
+            <div className="rounded border border-line/70 bg-ink-900 px-2 py-1.5 text-2xs text-fgdim">
+              Available now: SMA. EMA is reserved for a later phase.
+            </div>
             <label className="flex items-center justify-between rounded border border-line bg-ink-900 px-2 py-2">
               <span>Simple Moving Average (SMA)</span>
               <input type="checkbox" checked={showSma} onChange={(e) => setShowSma(e.target.checked)} />
