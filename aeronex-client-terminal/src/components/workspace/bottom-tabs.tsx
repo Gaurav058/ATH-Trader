@@ -1,7 +1,6 @@
 "use client";
 import * as React from "react";
 import { CloseTradeDialog } from "@/components/dialogs/close-trade-dialog";
-import { ModifySLTPDialog } from "@/components/dialogs/modify-sltp-dialog";
 import { Modal } from "@/components/ui/modal";
 import { useShell } from "@/components/shell/shell-context";
 import { useApiWithRefetch } from "@/lib/use-api-with-refetch";
@@ -35,8 +34,13 @@ export function BottomTabs() {
   const [hint, setHint] = React.useState<string | null>(null);
   const [selectedTradeId, setSelectedTradeId] = React.useState<string | null>(null);
   const [actionTrade, setActionTrade] = React.useState<ApiTrade | null>(null);
-  const [modifyTrade, setModifyTrade] = React.useState<ApiTrade | null>(null);
-  const [closeTrade, setCloseTrade] = React.useState<{ trade: ApiTrade; initialCloseVolume?: number } | null>(null);
+  const [closeTrade, setCloseTrade] = React.useState<{
+    trade: ApiTrade;
+    initialCloseVolume?: number;
+    initialAction?: "modify" | "close" | "partial";
+    marketPrice?: number;
+    floatingPnl?: number | null;
+  } | null>(null);
 
   // Live data from API with external refetch capability — scoped to selected account
   const acctQ = account ? `&accountId=${account}` : "";
@@ -96,15 +100,15 @@ export function BottomTabs() {
         const trade = positions[0];
         setSelectedTradeId(trade.id);
         if (action === "modify" || action === "sltp") {
-          setModifyTrade(trade);
+          setCloseTrade({ trade, initialAction: "modify" });
           return;
         }
         if (action === "close") {
-          setCloseTrade({ trade });
+          setCloseTrade({ trade, initialAction: "close" });
           return;
         }
         if (action === "partial") {
-          setCloseTrade({ trade, initialCloseVolume: Math.max(0.01, Number((trade.volume / 2).toFixed(2))) });
+          setCloseTrade({ trade, initialAction: "partial", initialCloseVolume: Math.max(0.01, Number((trade.volume / 2).toFixed(2))) });
           return;
         }
       }
@@ -265,7 +269,12 @@ export function BottomTabs() {
             <div className="grid gap-2">
               <button
                 onClick={() => {
-                  setModifyTrade(actionTrade);
+                  setCloseTrade({
+                    trade: actionTrade,
+                    initialAction: "modify",
+                    marketPrice: markPrice ?? Number(actionTrade.openPrice),
+                    floatingPnl: livePnl,
+                  });
                   setActionTrade(null);
                 }}
                 className="blotter-action-button flex items-center gap-2 rounded px-3 py-2 text-left"
@@ -275,7 +284,13 @@ export function BottomTabs() {
               </button>
               <button
                 onClick={() => {
-                  setCloseTrade({ trade: actionTrade, initialCloseVolume: Math.max(0.01, Number((actionTrade.volume / 2).toFixed(2))) });
+                  setCloseTrade({
+                    trade: actionTrade,
+                    initialAction: "partial",
+                    initialCloseVolume: Math.max(0.01, Number((actionTrade.volume / 2).toFixed(2))),
+                    marketPrice: markPrice ?? Number(actionTrade.openPrice),
+                    floatingPnl: livePnl,
+                  });
                   setActionTrade(null);
                 }}
                 className="blotter-action-button flex items-center gap-2 rounded px-3 py-2 text-left"
@@ -285,7 +300,12 @@ export function BottomTabs() {
               </button>
               <button
                 onClick={() => {
-                  setCloseTrade({ trade: actionTrade });
+                  setCloseTrade({
+                    trade: actionTrade,
+                    initialAction: "close",
+                    marketPrice: markPrice ?? Number(actionTrade.openPrice),
+                    floatingPnl: livePnl,
+                  });
                   setActionTrade(null);
                 }}
                 className="flex items-center gap-2 rounded border border-bad/40 bg-bad/10 px-3 py-2 text-left text-bad hover:bg-bad/20"
@@ -298,18 +318,6 @@ export function BottomTabs() {
         </Modal>
       )}
 
-      {modifyTrade && (
-        <ModifySLTPDialog
-          open={!!modifyTrade}
-          onClose={() => setModifyTrade(null)}
-          onSaved={refreshTrades}
-          tradeId={modifyTrade.id}
-          symbol={modifyTrade.symbol}
-          currentSl={modifyTrade.sl ?? null}
-          currentTp={modifyTrade.tp ?? null}
-        />
-      )}
-
       {closeTrade && (
         <CloseTradeDialog
           open={!!closeTrade}
@@ -319,7 +327,12 @@ export function BottomTabs() {
           symbol={closeTrade.trade.symbol}
           side={closeTrade.trade.side}
           volume={Number(closeTrade.trade.volume)}
-          currentPrice={Number(closeTrade.trade.closePrice ?? closeTrade.trade.openPrice)}
+          openPrice={Number(closeTrade.trade.openPrice)}
+          currentPrice={Number(closeTrade.marketPrice ?? closeTrade.trade.closePrice ?? closeTrade.trade.openPrice)}
+          floatingPnl={closeTrade.floatingPnl ?? closeTrade.trade.pnl ?? closeTrade.trade.profit ?? null}
+          currentTp={closeTrade.trade.tp ?? null}
+          currentSl={closeTrade.trade.sl ?? null}
+          initialAction={closeTrade.initialAction}
           initialCloseVolume={closeTrade.initialCloseVolume}
         />
       )}
