@@ -30,7 +30,12 @@ export function ChartPanel() {
   const symMeta = symbolsData?.find((s) => s.code === activeSymbol);
   const [tickets, setTickets] = React.useState<string[]>([activeSymbol]);
   const [ticketOpen, setTicketOpen] = React.useState(false);
-  const [ticketSide] = React.useState<"BUY" | "SELL" | undefined>(undefined);
+  const [ticketSide, setTicketSide] = React.useState<"BUY" | "SELL" | undefined>(undefined);
+  const [cardSide, setCardSide] = React.useState<"BUY" | "SELL">("BUY");
+  const [cardVolume, setCardVolume] = React.useState("0.10");
+  const [cardLeverage, setCardLeverage] = React.useState("200");
+  const [cardTp, setCardTp] = React.useState("");
+  const [cardSl, setCardSl] = React.useState("");
   const [drawingTool, setDrawingTool] = React.useState<DrawingTool>("pointer");
   const [chartMode, setChartMode] = React.useState<"candles" | "line" | "bar">("candles");
   const [showSma, setShowSma] = React.useState(false);
@@ -121,6 +126,12 @@ export function ChartPanel() {
     setAlertOpen(false);
     setToast(`Alert added at ${parsed.toFixed(5)}`);
   };
+
+  const openTradeFromPostcard = React.useCallback(() => {
+    setTicketSide(cardSide);
+    setTicketOpen(true);
+    setToast(`${cardSide === "BUY" ? "Buy" : "Sell"} context ready for ${activeSymbol}`);
+  }, [activeSymbol, cardSide]);
 
   const windowSymbols = React.useMemo(() => {
     const base = tickets.slice(0, 4);
@@ -379,6 +390,98 @@ export function ChartPanel() {
             </div>
           )}
         </div>
+
+        <aside
+          data-testid="trade-context-postcard"
+          className="hidden w-64 shrink-0 border-l border-line bg-ink-900/90 p-2 lg:flex"
+          aria-label="Trade context postcard"
+        >
+          <div className="flex h-full w-full flex-col rounded border border-line/80 bg-ink-900 px-2.5 py-2">
+            <div className="mb-2">
+              <div className="text-[11px] uppercase tracking-[0.08em] text-fgdim">Trade Context</div>
+              <div className="mt-0.5 flex items-baseline justify-between gap-2">
+                <span className="truncate text-[15px] font-semibold text-fg">{activeSymbol}</span>
+                <span className="text-[11px] text-fgdim">{timeframe}</span>
+              </div>
+            </div>
+
+            <div className="mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-800 p-0.5">
+              <button
+                onClick={() => setCardSide("BUY")}
+                className={cn(
+                  "rounded px-2 py-1 text-[12px] font-semibold transition-colors",
+                  cardSide === "BUY" ? "bg-good/15 text-good" : "text-fgdim hover:text-fg"
+                )}
+              >
+                Buy
+              </button>
+              <button
+                onClick={() => setCardSide("SELL")}
+                className={cn(
+                  "rounded px-2 py-1 text-[12px] font-semibold transition-colors",
+                  cardSide === "SELL" ? "bg-bad/15 text-bad" : "text-fgdim hover:text-fg"
+                )}
+              >
+                Sell
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block">
+                <span className="mb-0.5 block text-[11px] text-fgdim">Amount (lots)</span>
+                <input
+                  value={cardVolume}
+                  onChange={(e) => setCardVolume(e.target.value)}
+                  className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
+                />
+              </label>
+
+              <label className="block">
+                <span className="mb-0.5 block text-[11px] text-fgdim">Leverage</span>
+                <input
+                  value={cardLeverage}
+                  onChange={(e) => setCardLeverage(e.target.value)}
+                  className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <label className="block">
+                  <span className="mb-0.5 block text-[11px] text-fgdim">TP</span>
+                  <input
+                    value={cardTp}
+                    onChange={(e) => setCardTp(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
+                    placeholder="Optional"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-0.5 block text-[11px] text-fgdim">SL</span>
+                  <input
+                    value={cardSl}
+                    onChange={(e) => setCardSl(e.target.value)}
+                    className="h-8 w-full rounded border border-line bg-ink-800 px-2 text-[12px] text-fg outline-none"
+                    placeholder="Optional"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <button
+              onClick={openTradeFromPostcard}
+              className={cn(
+                "mt-2 h-8 rounded border text-[12px] font-semibold transition-colors",
+                cardSide === "BUY"
+                  ? "border-good/40 bg-good/12 text-good hover:bg-good/20"
+                  : "border-bad/40 bg-bad/12 text-bad hover:bg-bad/20"
+              )}
+            >
+              {cardSide === "BUY" ? "Place Buy" : "Place Sell"}
+            </button>
+
+            <p className="mt-1 text-[11px] text-fgdim">Review and confirm in order ticket.</p>
+          </div>
+        </aside>
 
         <aside
           data-testid="chart-icon-rail"
