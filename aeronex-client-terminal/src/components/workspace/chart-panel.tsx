@@ -366,8 +366,8 @@ export function ChartPanel() {
       </div>
 
       {/* Chart windows + right-side icon rail (Slice C) */}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <div className={cn("relative min-w-0 flex-1 overflow-hidden", drawingTool !== "pointer" && "cursor-crosshair")}>
+      <div className="flex flex-1 min-h-0 gap-2 overflow-hidden p-2">
+        <div className={cn("relative min-w-0 flex-1 overflow-hidden rounded border border-line bg-ink-900", drawingTool !== "pointer" && "cursor-crosshair")}>
           {windowLayout === "tile" && !maximizedTicket ? (
             <div className="grid h-full grid-cols-1 gap-2 p-2 md:grid-cols-2">
               {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
@@ -393,7 +393,7 @@ export function ChartPanel() {
 
         <aside
           data-testid="trade-context-postcard"
-          className="hidden w-64 shrink-0 border-l border-line bg-ink-900/90 p-2 lg:flex"
+          className="hidden w-[252px] shrink-0 rounded border border-line bg-ink-900/90 p-2 lg:flex"
           aria-label="Trade context postcard"
         >
           <div className="flex h-full w-full flex-col rounded border border-line/80 bg-ink-900 px-2.5 py-2">
@@ -487,7 +487,7 @@ export function ChartPanel() {
 
         <aside
           data-testid="chart-icon-rail"
-          className="flex w-10 shrink-0 flex-col items-center gap-1 border-l border-line bg-ink-900/95 px-1 py-2"
+          className="flex w-10 shrink-0 flex-col items-center gap-1 rounded border border-line bg-ink-900/95 px-1 py-2"
           aria-label="Chart utility rail"
         >
           <button
