@@ -354,29 +354,82 @@ export function ChartPanel() {
         </div>
       </div>
 
-      {/* Chart windows */}
-      <div className={cn("relative flex-1 overflow-hidden", drawingTool !== "pointer" && "cursor-crosshair")}>
-        {windowLayout === "tile" && !maximizedTicket ? (
-          <div className="grid h-full grid-cols-1 gap-2 p-2 md:grid-cols-2">
-            {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
-          </div>
-        ) : windowLayout === "cascade" && !maximizedTicket ? (
-          <div className="relative h-full p-2">
-            {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
-          </div>
-        ) : (
-          renderChartWindow(visibleWindowSymbols[0], 0)
-        )}
-        {toast && (
-          <div className="absolute left-3 top-3 rounded border border-line bg-ink-800 px-2 py-1 text-2xs text-fg">
-            {toast}
-          </div>
-        )}
-        {drawingTool !== "pointer" && (
-          <div className="pointer-events-none absolute bottom-2 right-2 rounded border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-brand-300">
-            {drawingTool} tool active — click on chart to place
-          </div>
-        )}
+      {/* Chart windows + right-side icon rail (Slice C) */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        <div className={cn("relative min-w-0 flex-1 overflow-hidden", drawingTool !== "pointer" && "cursor-crosshair")}>
+          {windowLayout === "tile" && !maximizedTicket ? (
+            <div className="grid h-full grid-cols-1 gap-2 p-2 md:grid-cols-2">
+              {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
+            </div>
+          ) : windowLayout === "cascade" && !maximizedTicket ? (
+            <div className="relative h-full p-2">
+              {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
+            </div>
+          ) : (
+            renderChartWindow(visibleWindowSymbols[0], 0)
+          )}
+          {toast && (
+            <div className="absolute left-3 top-3 rounded border border-line bg-ink-800 px-2 py-1 text-2xs text-fg">
+              {toast}
+            </div>
+          )}
+          {drawingTool !== "pointer" && (
+            <div className="pointer-events-none absolute bottom-2 right-2 rounded border border-brand-500/40 bg-brand-500/10 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wider text-brand-300">
+              {drawingTool} tool active — click on chart to place
+            </div>
+          )}
+        </div>
+
+        <aside
+          data-testid="chart-icon-rail"
+          className="flex w-10 shrink-0 flex-col items-center gap-1 border-l border-line bg-ink-900/95 px-1 py-2"
+          aria-label="Chart utility rail"
+        >
+          <button
+            onClick={() => setIndicatorOpen(true)}
+            title="Chart settings"
+            aria-label="Chart settings"
+            className={cn(
+              "flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg",
+              (showSma || showEma) && "border-brand-500/40 bg-brand-500/10 text-brand-300"
+            )}
+          >
+            <Settings2 className="h-[17px] w-[17px]" />
+          </button>
+
+          <button
+            onClick={() => setDrawingTool((t) => (t === "trendline" ? "pointer" : "trendline"))}
+            title="Drawing shortcut"
+            aria-label="Drawing shortcut"
+            className={cn(
+              "flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg",
+              drawingTool === "trendline" && "border-brand-500/40 bg-brand-500/10 text-brand-300"
+            )}
+          >
+            <PencilRuler className="h-[17px] w-[17px]" />
+          </button>
+
+          <button
+            onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))}
+            title="Crosshair"
+            aria-label="Crosshair"
+            className={cn(
+              "flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg",
+              drawingTool === "crosshair" && "border-brand-500/40 bg-brand-500/10 text-brand-300"
+            )}
+          >
+            <Crosshair className="h-[17px] w-[17px]" />
+          </button>
+
+          <button
+            onClick={() => setViewCommand({ seq: Date.now(), action: "live" })}
+            title="Live return"
+            aria-label="Live return"
+            className="flex h-7 w-7 items-center justify-center rounded border border-line/80 text-fgdim transition-colors hover:bg-ink-700 hover:text-fg"
+          >
+            <LineChart className="h-[17px] w-[17px]" />
+          </button>
+        </aside>
       </div>
 
       {ticketOpen && <TradeTicket symbol={activeSymbol} initialSide={ticketSide} onClose={() => setTicketOpen(false)} />}
