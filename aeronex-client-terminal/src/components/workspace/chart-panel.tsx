@@ -1,8 +1,8 @@
 "use client";
 import * as React from "react";
 import {
-  Crosshair, Maximize2, Minus, Plus, LineChart, CandlestickChart as CandleIcon,
-  PencilRuler, MousePointer2, Bell, Settings2, BarChart2,
+  Crosshair, Minus, Plus, LineChart, CandlestickChart as CandleIcon,
+  PencilRuler, MousePointer2, Settings2, BarChart2,
 } from "lucide-react";
 import { CandlestickChart } from "@/components/chart/candlestick-chart";
 import { useShell } from "@/components/shell/shell-context";
@@ -10,7 +10,6 @@ import { cn } from "@/lib/cn";
 import { TradeTicket } from "./trade-ticket";
 import { useSSE } from "@/lib/use-sse";
 import { useApi } from "@/lib/use-api";
-import { apiPost } from "@/lib/api-client";
 import type { Candle, ChartAnnotation, ChartPoint } from "@/types";
 
 type QuoteTick = { symbol: string; bid: number; ask: number; t: number };
@@ -26,13 +25,12 @@ const TF_MAP: Record<string, string> = {
 type DrawingTool = "pointer" | "crosshair" | "trendline" | "hline" | "rect" | "fib";
 
 export function ChartPanel() {
-  const { activeSymbol, timeframe, setTimeframe, setActiveSymbol, oneClickTrading, setOneClickTrading, account } = useShell();
+  const { activeSymbol, timeframe, setTimeframe, setActiveSymbol } = useShell();
   const { data: symbolsData } = useApi<Array<{ code: string; description: string; digits?: number }>>("/api/symbols");
-  const { data: accountsData } = useApi<Array<{ id: string }>>("/api/accounts");
   const symMeta = symbolsData?.find((s) => s.code === activeSymbol);
   const [tickets, setTickets] = React.useState<string[]>([activeSymbol]);
   const [ticketOpen, setTicketOpen] = React.useState(false);
-  const [ticketSide, setTicketSide] = React.useState<"BUY" | "SELL" | undefined>(undefined);
+  const [ticketSide] = React.useState<"BUY" | "SELL" | undefined>(undefined);
   const [drawingTool, setDrawingTool] = React.useState<DrawingTool>("pointer");
   const [chartMode, setChartMode] = React.useState<"candles" | "line" | "bar">("candles");
   const [showSma, setShowSma] = React.useState(false);
@@ -52,15 +50,6 @@ export function ChartPanel() {
   const [annotationsBySymbol, setAnnotationsBySymbol] = React.useState<Record<string, ChartAnnotation[]>>({});
   const [hoverPoint, setHoverPoint] = React.useState<ChartPoint | null>(null);
   const [draftAnnotation, setDraftAnnotation] = React.useState<ChartAnnotation | null>(null);
-  const resolvedAccountId = React.useMemo(() => {
-    const rows = accountsData ?? [];
-    if (rows.length === 0) return "";
-    const exact = rows.find((row) => row.id === account);
-    if (exact) return exact.id;
-    const partial = rows.find((row) => row.id.includes(account));
-    return partial?.id ?? rows[0].id;
-  }, [account, accountsData]);
-
   // Fetch OHLC candles from API — re-fetches when symbol or timeframe changes
   const apiTf = TF_MAP[timeframe] ?? "1h";
   const { data: ohlcData } = useApi<{ symbol: string; tf: string; bars: Candle[] }>(
@@ -70,34 +59,6 @@ export function ChartPanel() {
   React.useEffect(() => {
     setCandles(ohlcData?.bars ?? []);
   }, [ohlcData]);
-
-  const openTradeTicket = React.useCallback((side?: "BUY" | "SELL") => {
-    setTicketSide(side);
-    setTicketOpen(true);
-  }, []);
-
-  const runQuickTrade = React.useCallback(async (side: "BUY" | "SELL") => {
-    if (!resolvedAccountId) {
-      setToast("Select a trading account first");
-      return;
-    }
-    if (!oneClickTrading) {
-      openTradeTicket(side);
-      return;
-    }
-    try {
-      await apiPost("/api/trades", {
-        accountId: resolvedAccountId,
-        symbol: activeSymbol,
-        side,
-        volume: 0.1,
-      });
-      window.dispatchEvent(new CustomEvent("trades-created"));
-      setToast(`${side} ${activeSymbol} · 0.10 lots`);
-    } catch {
-      setToast("One-click order failed");
-    }
-  }, [activeSymbol, oneClickTrading, openTradeTicket, resolvedAccountId]);
 
   React.useEffect(() => {
     setTickets((t) => (t.includes(activeSymbol) ? t : [...t, activeSymbol]));
@@ -159,14 +120,6 @@ export function ChartPanel() {
     setAlertMarkers((m) => [...m, { price: parsed, kind: "ALERT", label: activeSymbol }]);
     setAlertOpen(false);
     setToast(`Alert added at ${parsed.toFixed(5)}`);
-  };
-
-  const enterFullscreen = async () => {
-    try {
-      await document.documentElement.requestFullscreen();
-    } catch {
-      setToast("Fullscreen is blocked by browser policy");
-    }
   };
 
   const windowSymbols = React.useMemo(() => {
@@ -385,55 +338,19 @@ export function ChartPanel() {
             </button>
           ))}
           <div className="mx-1 h-4 w-px bg-line" />
-          <button onClick={() => setChartMode("candles")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "candles" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Candles"><CandleIcon className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setChartMode("line")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "line" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Line"><LineChart className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setChartMode("bar")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "bar" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Bars"><BarChart2 className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Crosshair"><Crosshair className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool("trendline")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "trendline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Trendline"><PencilRuler className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setDrawingTool("pointer")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "pointer" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Pointer"><MousePointer2 className="h-3.5 w-3.5" /></button>
+          <button onClick={() => setChartMode("candles")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "candles" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Candles"><CandleIcon className="h-4 w-4" /></button>
+          <button onClick={() => setChartMode("line")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "line" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Line"><LineChart className="h-4 w-4" /></button>
+          <button onClick={() => setChartMode("bar")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "bar" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Bars"><BarChart2 className="h-4 w-4" /></button>
+          <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Crosshair"><Crosshair className="h-4 w-4" /></button>
+          <button onClick={() => setDrawingTool("trendline")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "trendline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Trendline"><PencilRuler className="h-4 w-4" /></button>
+          <button onClick={() => setDrawingTool("pointer")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "pointer" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Pointer"><MousePointer2 className="h-4 w-4" /></button>
           <button onClick={() => setDrawingTool("hline")} className={cn("rounded px-1.5 py-0.5 text-xs hover:bg-ink-700 hover:text-fg", drawingTool === "hline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Horizontal line">H-Line</button>
           <button onClick={() => setDrawingTool("rect")} className={cn("rounded px-1.5 py-0.5 text-xs hover:bg-ink-700 hover:text-fg", drawingTool === "rect" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Rectangle">Rect</button>
           <button onClick={() => setDrawingTool("fib")} className={cn("rounded px-1.5 py-0.5 text-xs hover:bg-ink-700 hover:text-fg", drawingTool === "fib" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Fibonacci retracement">Fib</button>
           <button onClick={() => { setAnnotationsBySymbol((prev) => ({ ...prev, [activeSymbol]: [] })); setDraftAnnotation(null); setToast("Chart drawings cleared"); }} className="rounded px-1.5 py-0.5 text-xs text-fgdim hover:bg-ink-700 hover:text-fg" title="Clear drawings">Clear</button>
-          <button onClick={zoomIn} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom in"><Plus className="h-3.5 w-3.5" /></button>
-          <button onClick={zoomOut} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom out"><Minus className="h-3.5 w-3.5" /></button>
-          <button onClick={() => { const p = live ? Number(((live.bid + live.ask) / 2).toFixed(5)) : (candles[candles.length - 1]?.c ?? 0); setAlertPrice(p > 0 ? p.toFixed(5) : ""); setAlertOpen(true); }} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Alert"><Bell className="h-3.5 w-3.5" /></button>
-          <button onClick={() => setIndicatorOpen(true)} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", (showSma || showEma) ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Indicators"><Settings2 className="h-3.5 w-3.5" /></button>
-          <button onClick={enterFullscreen} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Full screen"><Maximize2 className="h-3.5 w-3.5" /></button>
-
-          <div className="mx-1 h-4 w-px bg-line" />
-
-          <button
-            onClick={() => setOneClickTrading(!oneClickTrading)}
-            className={cn(
-              "rounded border px-2 py-0.5 text-[11px] font-semibold",
-              oneClickTrading ? "border-brand-500/40 bg-brand-500/12 text-brand-300" : "border-line bg-ink-700 text-fgdim hover:text-fg"
-            )}
-            title="Enable one-click execution"
-          >
-            1-Click {oneClickTrading ? "On" : "Off"}
-          </button>
-          <button
-            onClick={() => runQuickTrade("BUY")}
-            className="rounded border border-good/45 bg-good/12 px-2 py-0.5 text-[11px] font-semibold text-good hover:bg-good/18"
-            title="Buy active symbol"
-          >
-            Buy
-          </button>
-          <button
-            onClick={() => runQuickTrade("SELL")}
-            className="rounded border border-bad/45 bg-bad/12 px-2 py-0.5 text-[11px] font-semibold text-bad hover:bg-bad/18"
-            title="Sell active symbol"
-          >
-            Sell
-          </button>
-          <button
-            onClick={() => openTradeTicket()}
-            className="rounded border border-line bg-ink-700 px-2 py-0.5 text-[11px] text-fgdim hover:bg-ink-600 hover:text-fg"
-            title="Open order ticket"
-          >
-            New Order
-          </button>
+          <button onClick={zoomIn} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom in"><Plus className="h-4 w-4" /></button>
+          <button onClick={zoomOut} className="rounded p-1 text-fgdim hover:bg-ink-700 hover:text-fg" title="Zoom out"><Minus className="h-4 w-4" /></button>
+          <button onClick={() => setIndicatorOpen(true)} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", (showSma || showEma) ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Chart settings"><Settings2 className="h-4 w-4" /></button>
         </div>
       </div>
 
