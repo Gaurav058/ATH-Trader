@@ -169,15 +169,6 @@ export function ChartPanel() {
     }
   };
 
-  const focusCandle = hoverPoint && candles[hoverPoint.index] ? candles[hoverPoint.index] : candles[candles.length - 1] ?? null;
-  const focusTime = focusCandle
-    ? new Intl.DateTimeFormat("en-GB", {
-        day: "2-digit",
-        month: "short",
-        hour: "2-digit",
-        minute: "2-digit",
-      }).format(new Date(focusCandle.t))
-    : "—";
   const windowSymbols = React.useMemo(() => {
     const base = tickets.slice(0, 4);
     if (base.includes(activeSymbol)) return base;
@@ -311,7 +302,7 @@ export function ChartPanel() {
   return (
     <div className="flex h-full flex-col">
       {/* Symbol tabs */}
-      <div className="flex items-center border-b border-line bg-ink-800">
+      <div className="flex items-center overflow-x-auto border-b border-line bg-ink-800 whitespace-nowrap">
         {tickets.map((t) => (
           <button
             key={t}
@@ -342,36 +333,43 @@ export function ChartPanel() {
         >+</button>
       </div>
 
-      {/* Toolbar */}
-      <div data-testid="chart-toolbar" className="flex items-center justify-between border-b border-line bg-ink-900 px-2 py-1">
-        <div className="flex items-center gap-2">
-          <div className="mono-tab flex items-baseline gap-2">
-            <span className="text-sm font-semibold">{activeSymbol}</span>
-            {symMeta && <span className="text-2xs text-fgdim">{symMeta.description}</span>}
-            <span className="text-bad">{live ? live.bid.toFixed(symMeta?.digits ?? 5) : "—"}</span>
-            <span className="text-good">{live ? live.ask.toFixed(symMeta?.digits ?? 5) : "—"}</span>
-            <span
-              className={cn(
-                "ml-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs",
-                sseStatus === "open" ? "bg-good/10 text-good" : sseStatus === "connecting" ? "bg-warn/10 text-warn" : "bg-bad/10 text-bad",
-              )}
-              title={`stream ${sseStatus}`}
-            >
-              <span className={cn("h-1.5 w-1.5 rounded-full", sseStatus === "open" ? "bg-good" : sseStatus === "connecting" ? "bg-warn" : "bg-bad")} />
-              {sseStatus === "open" ? "LIVE" : sseStatus === "connecting" ? "…" : "OFF"}
+      {/* Chart header strip (Slice A) */}
+      <div data-testid="chart-header-strip" className="flex items-center justify-between border-b border-line bg-ink-900 px-3 py-1.5">
+        <div className="min-w-0 flex items-baseline gap-2 whitespace-nowrap">
+          <span className="text-[15px] font-semibold leading-5 text-fg">{activeSymbol}</span>
+          {symMeta?.description ? (
+            <span className="max-w-[260px] truncate text-[11px] leading-4 text-fgdim" title={symMeta.description}>
+              {symMeta.description}
             </span>
-          </div>
-          {focusCandle && (
-            <div className="hidden items-center gap-2 rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fgdim lg:flex">
-              <span>{focusTime}</span>
-              <span>O <span className="text-fg">{focusCandle.o.toFixed(symMeta?.digits ?? 5)}</span></span>
-              <span>H <span className="text-fg">{focusCandle.h.toFixed(symMeta?.digits ?? 5)}</span></span>
-              <span>L <span className="text-fg">{focusCandle.l.toFixed(symMeta?.digits ?? 5)}</span></span>
-              <span>C <span className="text-fg">{focusCandle.c.toFixed(symMeta?.digits ?? 5)}</span></span>
-            </div>
-          )}
+          ) : null}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="ml-3 flex shrink-0 items-center gap-3 whitespace-nowrap">
+          <span className="text-[11px] text-fgdim">
+            Bid <span className="text-[12px] font-medium text-bad">{live ? live.bid.toFixed(symMeta?.digits ?? 5) : "—"}</span>
+          </span>
+          <span className="text-[11px] text-fgdim">
+            Ask <span className="text-[12px] font-medium text-good">{live ? live.ask.toFixed(symMeta?.digits ?? 5) : "—"}</span>
+          </span>
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] leading-4",
+              sseStatus === "open"
+                ? "border-good/30 bg-good/10 text-good"
+                : sseStatus === "connecting"
+                ? "border-warn/30 bg-warn/10 text-warn"
+                : "border-bad/30 bg-bad/10 text-bad"
+            )}
+            title={`stream ${sseStatus}`}
+          >
+            <span className={cn("h-1.5 w-1.5 rounded-full", sseStatus === "open" ? "bg-good" : sseStatus === "connecting" ? "bg-warn" : "bg-bad")} />
+            {sseStatus === "open" ? "LIVE" : sseStatus === "connecting" ? "SYNC" : "OFF"}
+          </span>
+        </div>
+      </div>
+
+      {/* Toolbar controls */}
+      <div data-testid="chart-toolbar" className="flex items-center justify-end border-b border-line bg-ink-900 px-2 py-1">
+        <div className="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
           {TIMEFRAMES.map((tf) => (
             <button
               key={tf}
