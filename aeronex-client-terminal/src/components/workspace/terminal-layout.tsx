@@ -25,12 +25,12 @@ import * as React from "react";
 
 const LEFT_RAIL_KEY = "aeronex.client.terminal.leftRailWidth";
 const LEFT_RAIL_NAVIGATOR_KEY = "aeronex.client.terminal.navigatorHeight";
-const LEFT_RAIL_DEFAULT = 308;
-const LEFT_RAIL_MIN = 260;
+const LEFT_RAIL_DEFAULT = 395;
+const LEFT_RAIL_MIN = 300;
 const LEFT_RAIL_MAX = 420;
-const NAVIGATOR_PANEL_DEFAULT = 236;
-const NAVIGATOR_PANEL_MIN = 180;
-const MARKET_PANEL_MIN = 220;
+const NAVIGATOR_PANEL_DEFAULT = 330;
+const NAVIGATOR_PANEL_MIN = 200;
+const MARKET_PANEL_MIN = 250;
 const H_SPLITTER_SIZE = 4;
 
 function readLeftRailWidth(): number {

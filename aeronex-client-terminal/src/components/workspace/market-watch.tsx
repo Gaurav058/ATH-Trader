@@ -118,8 +118,8 @@ export function MarketWatch() {
   return (
     <div className="flex h-full flex-col border-r border-line bg-ink-900">
       <div className="border-b border-line bg-ink-800 p-2">
-        <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.12em] text-fgdim">
-          <span>Watch List</span>
+        <div className="mb-2 flex items-center justify-between text-[13px] font-semibold text-fg">
+          <span>Market Watch</span>
           {accountId ? <span className="mono-tab text-[11px] normal-case tracking-normal text-fgdim">Acct {accountId.slice(0, 8)}</span> : null}
         </div>
         <div className="flex items-center gap-1 rounded border border-line bg-ink-700 px-2">
