@@ -135,11 +135,11 @@ export function TerminalLayout() {
       <div
         className="grid h-screen w-screen overflow-hidden"
         style={{
-          gridTemplateRows: "44px 1fr 20px",
+          gridTemplateRows: "63px 1fr 20px",
           background: "var(--bg-0)",
         }}
       >
-        {/* Row 1 — Essential global chrome */}
+        {/* Row 1 — Essential global chrome (63px header) */}
         <UtilityHeader />
 
         {/* Row 2 — Main workspace area */}
