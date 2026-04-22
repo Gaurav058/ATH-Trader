@@ -54,3 +54,11 @@ docs/reports/*.html
 /package-lock.json
 
 aeronex-client-terminal/build-output.txt
+
+aeronex-broker-terminal/4100
+
+aeronex-client-terminal/4101
+
+aeronex-infraos/4102
+
+scripts/last-run.json
