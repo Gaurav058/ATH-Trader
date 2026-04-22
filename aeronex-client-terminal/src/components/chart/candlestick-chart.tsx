@@ -122,6 +122,8 @@ export function CandlestickChart({
 
   const activeCrosshairPoint = activePoint && safeCandles[activePoint.index] ? activePoint : null;
   const activeCrosshairCandle = activeCrosshairPoint ? safeCandles[activeCrosshairPoint.index] : null;
+  const showGuideLines = !!activeCrosshairPoint && !!activeCrosshairCandle && (crosshair || !!draftAnnotation);
+  const showHoverReadout = !!activeCrosshairPoint && !!activeCrosshairCandle;
 
   if (visibleCandles.length === 0) {
     return (
@@ -275,7 +277,7 @@ export function CandlestickChart({
           return (
             <g key={i}>
               <line x1={padL} x2={padL + innerW} y1={y} y2={y} stroke="var(--chart-grid)" strokeDasharray="2 3" />
-              <text x={padL + innerW + 6} y={y + 3} fontSize="10" fill="var(--chart-axis)" fontFamily="ui-monospace">
+              <text x={padL + innerW + 6} y={y + 3} fontSize="10.5" fill="var(--chart-axis)" fontWeight="600" fontFamily="ui-monospace">
                 {t.toFixed(2)}
               </text>
             </g>
@@ -369,10 +371,14 @@ export function CandlestickChart({
           );
         })()}
 
-        {(crosshair || draftAnnotation || activePoint) && activeCrosshairPoint && activeCrosshairCandle && (
+        {showHoverReadout && activeCrosshairPoint && activeCrosshairCandle && (
           <g pointerEvents="none">
-            <line x1={padL} x2={padL + innerW} y1={yOf(activeCrosshairPoint.price)} y2={yOf(activeCrosshairPoint.price)} stroke="var(--chart-crosshair)" strokeDasharray="4 4" opacity={0.92} />
-            <line x1={xOfGlobal(activeCrosshairPoint.index)} x2={xOfGlobal(activeCrosshairPoint.index)} y1={padT} y2={padT + innerH} stroke="var(--chart-crosshair)" strokeDasharray="4 4" opacity={0.92} />
+            {showGuideLines && (
+              <>
+                <line x1={padL} x2={padL + innerW} y1={yOf(activeCrosshairPoint.price)} y2={yOf(activeCrosshairPoint.price)} stroke="var(--chart-crosshair)" strokeDasharray="4 4" opacity={0.92} />
+                <line x1={xOfGlobal(activeCrosshairPoint.index)} x2={xOfGlobal(activeCrosshairPoint.index)} y1={padT} y2={padT + innerH} stroke="var(--chart-crosshair)" strokeDasharray="4 4" opacity={0.92} />
+              </>
+            )}
             <rect x={padL + 6} y={padT + 6} width={198} height={16} rx={3} fill="var(--bg-1)" opacity={0.9} />
             <text x={padL + 10} y={padT + 17} fontSize="10" fill="var(--fg-1)" fontFamily="ui-monospace">
               O {activeCrosshairCandle.o.toFixed(5)} H {activeCrosshairCandle.h.toFixed(5)} L {activeCrosshairCandle.l.toFixed(5)} C {activeCrosshairCandle.c.toFixed(5)}

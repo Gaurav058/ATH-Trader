@@ -63,11 +63,11 @@ export function BottomTabs() {
   const isLoadingTx = txCtx.loading;
   const isLoadingNotices = notCtx.loading;
 
-  const positions  = positionsData ?? [];
-  const orders     = ordersData ?? [];
-  const history    = historyData ?? [];
-  const txRows     = txData ?? [];
-  const notices    = noticesData ?? [];
+  const positions = React.useMemo(() => positionsData ?? [], [positionsData]);
+  const orders = React.useMemo(() => ordersData ?? [], [ordersData]);
+  const history = React.useMemo(() => historyData ?? [], [historyData]);
+  const txRows = React.useMemo(() => txData ?? [], [txData]);
+  const notices = React.useMemo(() => noticesData ?? [], [noticesData]);
   const { data: markRows } = useApi<Array<{ symbol: string; bid: number; ask: number }>>(
     actionTrade ? `/api/quotes?symbols=${encodeURIComponent(actionTrade.symbol)}` : null,
   );

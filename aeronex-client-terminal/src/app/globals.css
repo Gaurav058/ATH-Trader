@@ -59,11 +59,11 @@
 html[data-theme="light"] {
   --bg-0: #f5f6f8;
   --bg-1: #ffffff;
-  --bg-2: #f0f2f5;
-  --bg-3: #e6e9ee;
-  --bg-4: #dce1e8;
-  --line: #e3e6ea;
-  --line-2: #d0d5dc;
+  --bg-2: #edf1f5;
+  --bg-3: #e2e8ef;
+  --bg-4: #d4dce6;
+  --line: #d2dae4;
+  --line-2: #bec8d4;
   --fg-0: #0e1116;
   --fg-1: #2b323b;
   --fg-2: #5b636c;
@@ -128,10 +128,15 @@ html, body {
 .terminal-header-surface {
   padding-inline: var(--shell-gutter);
   background: linear-gradient(90deg, var(--header-bg-start) 0%, var(--header-bg-mid) 48%, var(--header-bg-end) 100%);
+  border-bottom: 1px solid var(--line);
 }
 
 .terminal-shell-main {
   padding: 0 var(--shell-gutter);
+}
+
+html[data-theme="light"] .terminal-shell-main {
+  background: linear-gradient(180deg, #f8fafc 0%, #f3f6fa 100%);
 }
 
 .chart-disabled-surface {
@@ -274,7 +279,7 @@ html, body {
 .account-strip .cell .v.pos { color: var(--buy); }
 .account-strip .cell .v.neg { color: var(--sell); }
 
-.account-strip > div:last-child {
+.account-strip-actions {
   height: 100%;
   display: flex;
   align-items: center;
@@ -303,6 +308,47 @@ html, body {
 .account-strip .t-btn:hover {
   background: color-mix(in oklab, var(--bg-3) 86%, transparent);
   color: var(--fg-0);
+}
+
+.account-strip-meter {
+  position: relative;
+  height: 6px;
+  width: 62px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--bg-3) 88%, transparent);
+  border: 1px solid color-mix(in oklab, var(--line) 78%, transparent);
+}
+
+.account-strip-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent) 0%, color-mix(in oklab, var(--buy) 60%, var(--accent)) 100%);
+}
+
+html[data-theme="light"] .account-strip,
+html[data-theme="light"] .statusbar,
+html[data-theme="light"] .blotter-panel {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.68);
+}
+
+html[data-theme="light"] .account-strip .t-btn,
+html[data-theme="light"] .t-chip,
+html[data-theme="light"] .chart-mini-rail-btn,
+html[data-theme="light"] .blotter-icon-action {
+  border-color: var(--line-2);
+  background: color-mix(in oklab, #ffffff 78%, var(--bg-2));
+}
+
+html[data-theme="light"] .blot-tabs,
+html[data-theme="light"] .tbl thead th,
+html[data-theme="light"] .blot-th {
+  background: linear-gradient(180deg, #f6f8fb 0%, #edf2f7 100%);
+}
+
+html[data-theme="light"] .chart-mini-rail {
+  background: linear-gradient(180deg, #ffffff 0%, #eef3f8 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.82), 0 0 0 1px rgb(190 200 212 / 0.35);
 }
 
 /* ─── Status Bar ─── */

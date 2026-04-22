@@ -86,15 +86,15 @@ export function AccountStrip() {
       <div className="cell">
         <span className="l">Exposure</span>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <div className="meter">
-            <div className="fill" style={{ width: `${exposure}%` }} />
+          <div className="account-strip-meter">
+            <div className="account-strip-meter-fill" style={{ width: `${exposure}%` }} />
           </div>
           <span style={{ fontFamily: "var(--mono)", fontSize: 10, color: "var(--fg-1)" }}>
             {exposure.toFixed(0)}%
           </span>
         </div>
       </div>
-      <div style={{ padding: "0 10px", display: "flex", gap: 5 }}>
+      <div className="account-strip-actions">
         <button onClick={() => router.push("/funds/deposit")} className="t-btn ghost">
           <Plus size={12} /> Deposit
         </button>

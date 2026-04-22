@@ -33,7 +33,6 @@ export function ChartPanel() {
   const [ticketSide, setTicketSide] = React.useState<"BUY" | "SELL" | undefined>(undefined);
   const [cardSide, setCardSide] = React.useState<"BUY" | "SELL">("BUY");
   const [cardVolume, setCardVolume] = React.useState("0.10");
-  const [cardLeverage, setCardLeverage] = React.useState("200");
   const [cardTp, setCardTp] = React.useState("");
   const [cardSl, setCardSl] = React.useState("");
   const [drawingTool, setDrawingTool] = React.useState<DrawingTool>("pointer");
@@ -112,6 +111,8 @@ export function ChartPanel() {
 
   const markers = [...alertMarkers];
   const activeAnnotations = annotationsBySymbol[activeSymbol] ?? [];
+  const pendingSupported = false;
+  const spread = live ? Math.max(0, live.ask - live.bid) : null;
 
   const zoomIn = () => setViewCommand({ seq: Date.now(), action: "zoomIn" });
   const zoomOut = () => setViewCommand({ seq: Date.now(), action: "zoomOut" });
@@ -425,6 +426,23 @@ export function ChartPanel() {
 
             <div className="mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-900 p-0.5">
               <button
+                type="button"
+                className="rounded border border-brand-500/30 bg-brand-500/10 px-2 py-1 text-[11px] font-semibold text-brand-300"
+              >
+                Market
+              </button>
+              <button
+                type="button"
+                disabled
+                title="Pending orders stay in the canonical order ticket and are not enabled from this panel."
+                className="rounded px-2 py-1 text-[11px] font-semibold text-fgdim/70 opacity-70"
+              >
+                Pending
+              </button>
+            </div>
+
+            <div className="mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-900 p-0.5">
+              <button
                 onClick={() => setCardSide("BUY")}
                 className={cn(
                   "rounded px-2 py-1 text-[11.5px] font-semibold transition-colors",
@@ -453,28 +471,18 @@ export function ChartPanel() {
                   inputMode="decimal"
                   className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                 />
-              </label>
-
-              <label className="block">
-                <span className="mb-0.5 block text-[11px] text-fgdim">Leverage (x)</span>
-                <input
-                  value={cardLeverage}
-                  onChange={(e) => setCardLeverage(e.target.value)}
-                  inputMode="numeric"
-                  className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
-                />
                 <div className="mt-1 flex items-center gap-1">
-                  {["50", "100", "200", "500"].map((lv) => (
+                  {['0.10', '0.50', '1.00'].map((preset) => (
                     <button
-                      key={lv}
+                      key={preset}
                       type="button"
-                      onClick={() => setCardLeverage(lv)}
+                      onClick={() => setCardVolume(preset)}
                       className={cn(
                         "rounded border px-1.5 py-0.5 text-[10px]",
-                        cardLeverage === lv ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-line bg-ink-800 text-fgdim hover:text-fg"
+                        cardVolume === preset ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-line bg-ink-800 text-fgdim hover:text-fg"
                       )}
                     >
-                      {lv}x
+                      {preset}
                     </button>
                   ))}
                 </div>
@@ -483,7 +491,7 @@ export function ChartPanel() {
               <div className="rounded border border-line/70 bg-ink-900/60 p-1.5">
                 <div className="mb-1 flex items-center justify-between text-[10px] text-fgdim">
                   <span className="uppercase tracking-[0.08em]">Bracket Controls</span>
-                  <span className="mono-tab">Est Margin ${(Number(cardVolume || 0) * 100000 / Math.max(Number(cardLeverage) || 1, 1)).toFixed(0)}</span>
+                  <span className="mono-tab">Ticket review</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 items-start">
                   <label className="block">
@@ -505,6 +513,7 @@ export function ChartPanel() {
                   />
                   </label>
                 </div>
+                <p className="mt-1 text-[10px] leading-4 text-fgdim">SL and TP stay optional here. Final validation happens in the order ticket.</p>
               </div>
             </div>
 
@@ -520,7 +529,13 @@ export function ChartPanel() {
               {cardSide === "BUY" ? "Place Buy" : "Place Sell"}
             </button>
 
-            <p className="mt-1 text-[11px] text-fgdim">Review and confirm in order ticket.</p>
+            <div className="mt-1 space-y-1 text-[10.5px] text-fgdim">
+              <p>Review and confirm in the canonical order ticket.</p>
+              <div className="flex items-center justify-between gap-2 rounded border border-line/70 bg-ink-900/60 px-2 py-1">
+                <span>{pendingSupported ? "Pending available" : "Pending opens only in ticket"}</span>
+                <span className="mono-tab">{spread != null ? `Spread ${spread.toFixed(symMeta?.digits ?? 5)}` : "Spread —"}</span>
+              </div>
+            </div>
           </div>
         </aside>
 
