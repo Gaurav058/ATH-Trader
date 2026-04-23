@@ -2,7 +2,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import { NAV } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 import { useFeatureMap } from "@/lib/features";
@@ -23,36 +23,7 @@ export function Sidebar() {
       })).filter((group) => group.items.length > 0),
     [features]
   );
-
-  const activeGroups = React.useMemo(
-    () =>
-      visibleNav.reduce<Record<string, boolean>>((acc, group) => {
-        acc[group.title] = group.items.some((item) =>
-          item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
-        );
-        return acc;
-      }, {}),
-    [pathname, visibleNav]
-  );
-
-  const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({});
-
-  React.useEffect(() => {
-    setOpenGroups((prev) => {
-      const next: Record<string, boolean> = {};
-      for (const group of visibleNav) {
-        next[group.title] = prev[group.title] ?? activeGroups[group.title] ?? false;
-      }
-      if (visibleNav[0] && next[visibleNav[0].title] === undefined) {
-        next[visibleNav[0].title] = true;
-      }
-      return next;
-    });
-  }, [activeGroups, visibleNav]);
-
-  const toggleGroup = (title: string) => {
-    setOpenGroups((prev) => ({ ...prev, [title]: !prev[title] }));
-  };
+  const flatNav = React.useMemo(() => visibleNav.flatMap((group) => group.items), [visibleNav]);
 
   // Keyboard shortcut: Ctrl+B to toggle collapse
   React.useEffect(() => {
@@ -96,83 +67,52 @@ export function Sidebar() {
       {/* Collapsed mode — icon rail */}
       {isCollapsed ? (
         <div className="flex flex-col items-center gap-1 px-1">
-          {visibleNav.flatMap((group) =>
-            group.items.map((item) => {
-              const Icon = item.icon;
-              const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={cn(
-                    "flex h-9 w-9 items-center justify-center rounded-md transition-colors",
-                    active
-                      ? "bg-brand-500/10 text-brand-400 ring-1 ring-brand-500/40"
-                      : "text-fgdim hover:bg-ink-700 hover:text-fg"
-                  )}
-                  title={item.label}
-                >
-                  <Icon className="h-4 w-4" />
-                </Link>
-              );
-            })
-          )}
+          {flatNav.map((item) => {
+            const Icon = item.icon;
+            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                className={cn(
+                  "flex h-9 w-9 items-center justify-center rounded-md transition-colors",
+                  active
+                    ? "bg-brand-500/10 text-brand-400 ring-1 ring-brand-500/40"
+                    : "text-fgdim hover:bg-ink-700 hover:text-fg"
+                )}
+                title={item.label}
+              >
+                <Icon className="h-4 w-4" />
+              </Link>
+            );
+          })}
         </div>
       ) : (
-        /* Expanded modes — accordion groups */
-        <div className="px-2 flex flex-col gap-2">
-          {visibleNav.map((group) => (
-            <div key={group.title} className="rounded-md border border-line bg-ink-800 shadow-panel">
-              <button
-                type="button"
-                onClick={() => toggleGroup(group.title)}
+        <div className="px-2 flex flex-col gap-0.5">
+          {flatNav.map((item) => {
+            const Icon = item.icon;
+            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
                 className={cn(
-                  "flex w-full items-center justify-between rounded-md px-3 py-2.5 text-left transition-colors",
-                  activeGroups[group.title]
-                    ? "bg-gradient-to-r from-brand-500/15 via-brand-500/5 to-transparent text-fg"
-                    : "text-fgdim hover:text-fg"
+                  "group flex items-center gap-2 rounded-md px-2.5 py-2 transition-colors",
+                  active
+                    ? "bg-brand-500/10 text-fg ring-1 ring-brand-500/40"
+                    : "text-fgdim hover:bg-ink-700 hover:text-fg"
                 )}
               >
-                <span className="text-xs font-semibold uppercase tracking-[0.14em] truncate">{group.title}</span>
-                <ChevronDown
-                  className={cn(
-                    "h-4 w-4 shrink-0 transition-transform",
-                    openGroups[group.title] ? "rotate-0" : "-rotate-90"
-                  )}
-                />
-              </button>
-
-              {openGroups[group.title] && (
-                <ul className="mb-1 space-y-0.5 px-1 pb-2">
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-                    return (
-                      <li key={item.href}>
-                        <Link
-                          href={item.href}
-                          className={cn(
-                            "group flex items-center gap-2 rounded-md px-2.5 py-2 transition-colors",
-                            active
-                              ? "bg-brand-500/10 text-fg ring-1 ring-brand-500/40"
-                              : "text-fgdim hover:bg-ink-700 hover:text-fg"
-                          )}
-                        >
-                          <Icon className={cn("h-4 w-4 shrink-0", active ? "text-brand-400" : "text-fgdim group-hover:text-fg")} />
-                          <span className="flex-1 truncate text-sm">{item.label}</span>
-                          {item.badge && (
-                            <span className="rounded bg-brand-500/20 px-1.5 py-0.5 text-2xs text-brand-400">
-                              {item.badge}
-                            </span>
-                          )}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          ))}
+                <Icon className={cn("h-4 w-4 shrink-0", active ? "text-brand-400" : "text-fgdim group-hover:text-fg")} />
+                <span className="flex-1 truncate text-sm">{item.label}</span>
+                {item.badge && (
+                  <span className="rounded bg-brand-500/20 px-1.5 py-0.5 text-2xs text-brand-400">
+                    {item.badge}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
         </div>
       )}
     </aside>
