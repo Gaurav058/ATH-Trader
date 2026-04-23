@@ -4,7 +4,7 @@
 
 /* ─── ATH Terminal Design Tokens ─── */
 :root {
-  color-scheme: dark;
+  color-scheme: light dark;
 
   /* Dark theme (default) */
   --bg-0: #0b0d10;
@@ -62,7 +62,12 @@
   --frame-pad: 22px;
 }
 
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 html[data-theme="light"] {
+  color-scheme: light;
   --bg-0: #eef2f6;
   --bg-1: #ffffff;
   --bg-2: #f5f8fb;
@@ -622,6 +627,49 @@ html[data-theme="light"] .trade-context-card__cta {
 
 .terminal-input-surface {
   background: var(--bg-2) !important;
+}
+
+html[data-theme="light"] .terminal-input-surface {
+  background: #ffffff !important;
+  border-color: var(--line-2) !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(72 88 107 / 0.08);
+}
+
+.portal-card-surface {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--bg-1) 92%, var(--bg-2)) 0%, color-mix(in oklab, var(--bg-1) 78%, var(--bg-0)) 100%);
+  border-color: color-mix(in oklab, var(--line) 92%, transparent);
+}
+
+.portal-card-header {
+  border-bottom-color: color-mix(in oklab, var(--line) 82%, transparent);
+}
+
+.portal-page-header {
+  border-bottom-color: color-mix(in oklab, var(--line) 84%, transparent);
+}
+
+.portal-sidebar-surface {
+  background: color-mix(in oklab, var(--bg-0) 82%, var(--bg-1));
+}
+
+html[data-theme="light"] .portal-card-surface {
+  background: linear-gradient(180deg, #ffffff 0%, #f7fafd 100%);
+  border-color: var(--line-2);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.92), 0 8px 26px -22px rgb(54 69 87 / 0.36), 0 1px 2px rgb(72 88 107 / 0.12);
+}
+
+html[data-theme="light"] .portal-card-header {
+  border-bottom-color: #ced8e3;
+}
+
+html[data-theme="light"] .portal-page-header {
+  border-bottom-color: #ccd6e1;
+}
+
+html[data-theme="light"] .portal-sidebar-surface {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f8fc 100%);
+  border-right-color: #bcc9d6;
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.85);
 }
 
 .portal-page {

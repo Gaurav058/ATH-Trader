@@ -3,7 +3,7 @@ import { cn } from "@/lib/cn";
 export function Card({ className, elevated, children }: { className?: string; elevated?: boolean; children: React.ReactNode }) {
   return (
     <div className={cn(
-      "overflow-hidden rounded-xl border border-line bg-gradient-to-b from-ink-800 to-ink-900 shadow-[var(--panel-glow)] animate-fade-in",
+      "portal-card-surface overflow-hidden rounded-xl border border-line shadow-[var(--panel-glow)] animate-fade-in",
       elevated && "card-elevated",
       className
     )}>
@@ -14,10 +14,10 @@ export function Card({ className, elevated, children }: { className?: string; el
 
 export function CardHeader({ title, subtitle, right }: { title: React.ReactNode; subtitle?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b border-line/70 px-5 py-3.5">
+    <div className="portal-card-header flex items-start justify-between gap-3 border-b border-line/70 px-5 py-3.5">
       <div className="min-w-0">
         <div className="truncate text-sm font-semibold tracking-[0.01em] text-fg">{title}</div>
-        {subtitle && <div className="mt-1 text-xs leading-5 text-fgdim">{subtitle}</div>}
+        {subtitle && <div className="mt-1 text-xs leading-5 text-[color:var(--fg-1)]">{subtitle}</div>}
       </div>
       {right}
     </div>

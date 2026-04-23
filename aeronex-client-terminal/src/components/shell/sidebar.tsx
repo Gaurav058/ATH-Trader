@@ -6,14 +6,20 @@ import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import { NAV } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 import { useFeatureMap } from "@/lib/features";
-import { useShell, NAV_WIDTHS } from "./shell-context";
+import { useShell } from "./shell-context";
+
+const SIDEBAR_WIDTH_CLASS = {
+  collapsed: "w-[56px]",
+  compact: "w-[160px]",
+  standard: "w-[220px]",
+  wide: "w-[300px]",
+} as const;
 
 export function Sidebar() {
   const pathname = usePathname();
   const features = useFeatureMap();
   const { navMode, setNavMode, cycleNavMode } = useShell();
   const isCollapsed = navMode === "collapsed";
-  const width = NAV_WIDTHS[navMode];
 
   const visibleNav = React.useMemo(
     () =>
@@ -39,8 +45,10 @@ export function Sidebar() {
 
   return (
     <aside
-      className="hidden md:flex shrink-0 overflow-y-auto overflow-x-hidden border-r border-line bg-ink-900 py-3 text-sm flex-col gap-2 transition-[width] duration-200 ease-in-out"
-      style={{ width }}
+      className={cn(
+        "portal-sidebar-surface hidden md:flex shrink-0 overflow-y-auto overflow-x-hidden border-r border-line py-3 text-sm flex-col gap-2 transition-[width] duration-200 ease-in-out",
+        SIDEBAR_WIDTH_CLASS[navMode]
+      )}
     >
       {/* Collapse / expand toggle */}
       <div className={cn("flex items-center mb-1", isCollapsed ? "justify-center px-1" : "justify-end px-2")}>
