@@ -11,6 +11,7 @@ export type CanonicalQuoteSnapshot = {
   bid: number;
   ask: number;
   last: number;
+  spread: number | null;
   dailyHigh: number | null;
   dailyLow: number | null;
   changePct: number;
@@ -43,9 +44,16 @@ export type SymbolAliasResolution = {
   providerKey: string;
   providerSymbol: string;
   canonicalSymbol: string | null;
+  candidateCanonicalSymbol?: string | null;
   matched: boolean;
   reason?: "direct" | "alias" | "search" | "unmapped";
   confidence: number;
+  displayName?: string | null;
+  exchange?: string | null;
+  instrumentType?: string | null;
+  currency?: string | null;
+  baseCurrency?: string | null;
+  quoteCurrency?: string | null;
 };
 
 export type ProviderCapabilityDescription = {

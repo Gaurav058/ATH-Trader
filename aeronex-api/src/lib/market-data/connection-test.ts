@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getMarketDataProvider } from "@/lib/market-data/registry";
-import { resolveMarketDataProviderKey } from "@/lib/market-data/service";
+import { resolveConfiguredMarketDataRuntime, resolveMarketDataProviderKey } from "@/lib/market-data/runtime";
 
 export type ProviderConnectionTestResult = {
   providerId: string;
@@ -47,8 +46,8 @@ export async function runProviderConnectionTest(providerId: string): Promise<Pro
     };
   } else {
     try {
-      const adapter = getMarketDataProvider(providerKey);
-      const health = await adapter.healthCheck();
+      const { adapter, runtime } = await resolveConfiguredMarketDataRuntime({ providerId, allowFallback: false });
+      const health = await adapter.healthCheck({ runtime });
       result = {
         providerId,
         providerKey,

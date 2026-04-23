@@ -42,16 +42,20 @@ export async function GET(req: Request) {
       send("hello", { ok: true, hz, symbols });
 
       const tick = async () => {
-        const envelope = await getCanonicalQuotes({ symbols });
-        const out = applySyntheticQuoteMovement(envelope.quotes).map((quote) => ({
-          symbol: quote.symbol,
-          bid: quote.bid,
-          ask: quote.ask,
-          last: quote.last,
-          changePct: quote.changePct,
-          updatedAt: quote.updatedAt,
-        }));
-        send("quote", out);
+        try {
+          const envelope = await getCanonicalQuotes({ symbols, tenantId: ctx.tenantId });
+          const out = applySyntheticQuoteMovement(envelope.quotes).map((quote) => ({
+            symbol: quote.symbol,
+            bid: quote.bid,
+            ask: quote.ask,
+            last: quote.last,
+            changePct: quote.changePct,
+            updatedAt: quote.updatedAt,
+          }));
+          send("quote", out);
+        } catch (error) {
+          send("error", { message: error instanceof Error ? error.message : "quote stream failed" });
+        }
       };
 
       void tick();

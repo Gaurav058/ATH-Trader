@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     ? symbolsParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
     : null;
 
-  const envelope = await getCanonicalQuotes({ symbols });
+  const envelope = await getCanonicalQuotes({ symbols, tenantId: ctx.tenantId });
   const out = applySyntheticQuoteMovement(envelope.quotes).map((quote) => ({
     symbol: quote.symbol,
     bid: quote.bid,

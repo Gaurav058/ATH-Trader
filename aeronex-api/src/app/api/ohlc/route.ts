@@ -30,7 +30,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    const envelope = await getCanonicalOHLC({ symbol, interval: tf as MarketDataInterval, limit });
+    const envelope = await getCanonicalOHLC({ symbol, interval: tf as MarketDataInterval, limit, tenantId: ctx.tenantId });
     return json({ symbol: envelope.series.symbol, tf, bars: envelope.series.bars });
   } catch (error) {
     return json400(error instanceof Error ? error.message : `unknown symbol ${symbol}`);

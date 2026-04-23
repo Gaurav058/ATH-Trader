@@ -91,6 +91,7 @@ async function main() {
       update: {}, create: b,
     });
   }
+
   const lpBindings = [
     { tenantId: "BRK-1001", lpId: "LP-01", routePolicy: "A-Book Pass-through" },
     { tenantId: "BRK-1002", lpId: "LP-02", routePolicy: "Hybrid by Symbol" },

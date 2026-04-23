@@ -6,6 +6,10 @@ export function registerMarketDataProvider(adapter: MarketDataProviderAdapter) {
   registry.set(adapter.key, adapter);
 }
 
+export function hasMarketDataProvider(providerKey: string) {
+  return registry.has(providerKey);
+}
+
 export function getMarketDataProvider(providerKey: string): MarketDataProviderAdapter {
   const adapter = registry.get(providerKey);
   if (!adapter) {

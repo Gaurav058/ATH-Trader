@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type {
+  HealthCheckRequest,
   MarketDataProviderAdapter,
   LatestQuotesRequest,
   OHLCRequest,
@@ -157,7 +158,7 @@ export class InternalSimulatedMarketDataAdapter implements MarketDataProviderAda
     };
   }
 
-  async healthCheck() {
+  async healthCheck(_input: HealthCheckRequest) {
     const count = await prisma.quote.count();
     return evaluateProviderHealth({
       providerKey: this.key,
