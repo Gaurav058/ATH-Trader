@@ -604,6 +604,15 @@ enum FeedMode {
 model FeedProvider {
   id               String   @id                       // "FP-001"
   name             String
+  providerKey      String?                            // runtime adapter key, e.g. "twelve-data"
+  credentialRef    String?                            // secure secret reference only; never raw API credentials
+  credentialUpdatedAt DateTime?
+  runtimeConfig    Json?                              // non-secret runtime/provider configuration
+  enabled          Boolean  @default(true)
+  capabilityFlags  Json?
+  lastConnectionTestAt DateTime?
+  lastConnectionTestStatus String?
+  lastConnectionTestDetail String?
   mode             FeedMode @default(PRIMARY)
   latencyMs        Int      @default(0)
   uptimePct        Decimal  @default(0) @db.Decimal(6, 3)
@@ -622,9 +631,12 @@ model TenantFeedBinding {
   providerId       String
   provider         FeedProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
   override         String?                              // "Tenant Override" etc.
+  overridePolicy   String?
+  environment      Environment @default(PROD)
+  isDefault        Boolean @default(false)
   createdAt        DateTime @default(now())
 
-  @@unique([tenantId, providerId])
+  @@unique([tenantId, providerId, environment])
 }
 
 enum BridgeKind {

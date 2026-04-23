@@ -1,5 +1,5 @@
 import { authorize, json, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
-import { prisma } from "@/lib/prisma";
+import { applySyntheticQuoteMovement, getCanonicalQuotes } from "@/lib/market-data/service";
 
 /**
  * GET /api/quotes
@@ -21,28 +21,17 @@ export async function GET(req: Request) {
     ? symbolsParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
     : null;
 
-  const rows = await prisma.quote.findMany({
-    where: symbols ? { symbol: { in: symbols } } : {},
-    orderBy: { symbol: "asc" },
-  });
-
-  // Apply micro-jitter (±0.05% band) for live-feed feel
-  const now = Date.now();
-  const out = rows.map((q) => {
-    const scale = q.last.toString().includes(".") && Number(q.last) > 100 ? 0.0002 : 0.00008;
-    const seed = Math.sin(now / 2500 + q.symbol.charCodeAt(0)) * Number(q.last) * scale;
-    const last = Number((Number(q.last) + seed).toFixed(5));
-    const bid  = Number((Number(q.bid)  + seed).toFixed(5));
-    const ask  = Number((Number(q.ask)  + seed).toFixed(5));
-    return {
-      symbol: q.symbol,
-      bid, ask, last,
-      dailyHigh:  Number(q.dailyHigh),
-      dailyLow:   Number(q.dailyLow),
-      changePct:  Number(q.changePct),
-      volume24h:  q.volume24h ? Number(q.volume24h) : null,
-      updatedAt:  new Date().toISOString(),
-    };
-  });
+  const envelope = await getCanonicalQuotes({ symbols });
+  const out = applySyntheticQuoteMovement(envelope.quotes).map((quote) => ({
+    symbol: quote.symbol,
+    bid: quote.bid,
+    ask: quote.ask,
+    last: quote.last,
+    dailyHigh: quote.dailyHigh,
+    dailyLow: quote.dailyLow,
+    changePct: quote.changePct,
+    volume24h: quote.volume24h,
+    updatedAt: quote.updatedAt,
+  }));
   return json(out);
 }

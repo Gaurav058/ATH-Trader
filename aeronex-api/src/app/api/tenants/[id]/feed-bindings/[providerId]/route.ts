@@ -6,11 +6,11 @@ export async function DELETE(req: Request, ctxParams: { params: Promise<{ id: st
   const { id, providerId } = await ctxParams.params;
   const ctx = await authorize(req, { realms: ["INFRAOS"], roles: INFRAOS_WRITE });
   if (!isCtx(ctx)) return ctx;
-  const existing = await prisma.tenantFeedBinding.findUnique({
-    where: { tenantId_providerId: { tenantId: id, providerId } },
+  const existing = await prisma.tenantFeedBinding.findFirst({
+    where: { tenantId: id, providerId },
   });
   if (!existing) return json404("Binding not found");
-  await prisma.tenantFeedBinding.delete({ where: { id: existing.id } });
+  await prisma.tenantFeedBinding.deleteMany({ where: { tenantId: id, providerId } });
   await audit({
     actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
     action: `Feed binding removed: ${providerId} from ${id}`,

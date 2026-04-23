@@ -81,7 +81,13 @@ async function main() {
   ];
   for (const b of bindings) {
     await prisma.tenantFeedBinding.upsert({
-      where: { tenantId_providerId: { tenantId: b.tenantId, providerId: b.providerId } },
+      where: {
+        tenantId_providerId_environment: {
+          tenantId: b.tenantId,
+          providerId: b.providerId,
+          environment: "PROD",
+        },
+      },
       update: {}, create: b,
     });
   }

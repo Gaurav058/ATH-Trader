@@ -1,5 +1,5 @@
 import { authorize, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
-import { prisma } from "@/lib/prisma";
+import { applySyntheticQuoteMovement, getCanonicalQuotes } from "@/lib/market-data/service";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -41,30 +41,21 @@ export async function GET(req: Request) {
 
       send("hello", { ok: true, hz, symbols });
 
-      // Load once, then re-jitter on each tick
-      const rows = await prisma.quote.findMany({
-        where: symbols ? { symbol: { in: symbols } } : {},
-        orderBy: { symbol: "asc" },
-      });
-
-      const tick = () => {
-        const now = Date.now();
-        const out = rows.map((q) => {
-          const scale = Number(q.last) > 100 ? 0.0002 : 0.00008;
-          const seed = Math.sin(now / 2500 + q.symbol.charCodeAt(0)) * Number(q.last) * scale;
-          return {
-            symbol: q.symbol,
-            bid: Number((Number(q.bid) + seed).toFixed(5)),
-            ask: Number((Number(q.ask) + seed).toFixed(5)),
-            last: Number((Number(q.last) + seed).toFixed(5)),
-            changePct: Number(q.changePct),
-            updatedAt: new Date(now).toISOString(),
-          };
-        });
+      const tick = async () => {
+        const envelope = await getCanonicalQuotes({ symbols });
+        const out = applySyntheticQuoteMovement(envelope.quotes).map((quote) => ({
+          symbol: quote.symbol,
+          bid: quote.bid,
+          ask: quote.ask,
+          last: quote.last,
+          changePct: quote.changePct,
+          updatedAt: quote.updatedAt,
+        }));
         send("quote", out);
       };
 
-      const interval = setInterval(tick, intervalMs);
+      void tick();
+      const interval = setInterval(() => { void tick(); }, intervalMs);
       const heartbeat = setInterval(() => send("ping", { t: Date.now() }), 15000);
 
       const abort = () => {
