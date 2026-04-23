@@ -1,21 +1,47 @@
-import { ensureMarketDataRegistry, resolveConfiguredMarketDataRuntime, resolveMarketDataProviderKey } from "@/lib/market-data/runtime";
+import { ensureMarketDataRegistry, resolveConfiguredMarketDataRuntime, resolveMarketDataProviderKey, getInternalSimulatedFallback } from "@/lib/market-data/runtime";
 import type { CanonicalQuoteSnapshot, MarketDataInterval } from "@/lib/market-data/types";
 
 export { ensureMarketDataRegistry, resolveMarketDataProviderKey } from "@/lib/market-data/runtime";
 
 export async function getCanonicalQuotes(args: { symbols?: string[] | null; tenantId?: string | null }) {
-  const { adapter, runtime } = await resolveConfiguredMarketDataRuntime({ tenantId: args.tenantId ?? null });
-  return adapter.getLatestQuotes({ symbols: args.symbols, runtime });
+  const { adapter, runtime, fallback } = await resolveConfiguredMarketDataRuntime({ tenantId: args.tenantId ?? null });
+  try {
+    return await adapter.getLatestQuotes({ symbols: args.symbols, runtime });
+  } catch (error) {
+    if (!fallback) {
+      const { adapter: fallbackAdapter, runtime: fallbackRuntime } = getInternalSimulatedFallback(args);
+      return fallbackAdapter.getLatestQuotes({ symbols: args.symbols, runtime: fallbackRuntime });
+    }
+    throw error;
+  }
 }
 
 export async function getCanonicalOHLC(args: { symbol: string; interval: MarketDataInterval; limit: number; tenantId?: string | null }) {
-  const { adapter, runtime } = await resolveConfiguredMarketDataRuntime({ tenantId: args.tenantId ?? null });
-  return adapter.getOHLC({ ...args, runtime });
+  const { adapter, runtime, fallback } = await resolveConfiguredMarketDataRuntime({ tenantId: args.tenantId ?? null });
+  try {
+    return await adapter.getOHLC({ ...args, runtime });
+  } catch (error) {
+    // If using an external provider that failed (credits exhausted, network error, etc.),
+    // fall back to the internal simulated adapter so charts remain functional.
+    if (!fallback) {
+      const { adapter: fallbackAdapter, runtime: fallbackRuntime } = getInternalSimulatedFallback(args);
+      return fallbackAdapter.getOHLC({ ...args, runtime: fallbackRuntime });
+    }
+    throw error;
+  }
 }
 
 export async function getCanonicalSymbolResolutions(args: { symbols?: string[]; query?: string; tenantId?: string | null }) {
-  const { adapter, runtime } = await resolveConfiguredMarketDataRuntime({ tenantId: args.tenantId ?? null });
-  return adapter.resolveSymbols({ symbols: args.symbols, query: args.query, runtime });
+  const { adapter, runtime, fallback } = await resolveConfiguredMarketDataRuntime({ tenantId: args.tenantId ?? null });
+  try {
+    return await adapter.resolveSymbols({ symbols: args.symbols, query: args.query, runtime });
+  } catch (error) {
+    if (!fallback) {
+      const { adapter: fallbackAdapter, runtime: fallbackRuntime } = getInternalSimulatedFallback(args);
+      return fallbackAdapter.resolveSymbols({ symbols: args.symbols, query: args.query, runtime: fallbackRuntime });
+    }
+    throw error;
+  }
 }
 
 export function applySyntheticQuoteMovement(quotes: CanonicalQuoteSnapshot[], now = Date.now()) {

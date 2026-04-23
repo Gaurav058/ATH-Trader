@@ -85,7 +85,7 @@ export default function AgreementPage() {
             <h1 className="text-lg font-semibold text-fg">Agreement Signed</h1>
             <p className="mt-2 text-sm text-fgdim">You can now continue through the client portal and start trading on AeroNex.</p>
 
-            <div className="mt-6 rounded-xl border border-line/80 bg-ink-800/82 p-4 text-left shadow-[var(--panel-glow)]">
+            <div className="doc-surface-inset mt-6 rounded-xl border p-4 text-left shadow-[var(--panel-glow)]">
               <div className="space-y-3 text-xs">
                 <div className="portal-kv-row">
                   <span className="text-fgdim">Signed by</span>
@@ -123,7 +123,7 @@ export default function AgreementPage() {
             <div
               ref={scrollRef}
               onScroll={handleScroll}
-              className="max-h-[54vh] overflow-y-auto rounded-xl border border-line/80 bg-ink-900/70 p-4 text-xs leading-relaxed text-fgdim"
+              className="doc-reader-surface max-h-[54vh] space-y-5 overflow-y-auto rounded-xl border p-5 text-xs leading-relaxed text-[color:var(--fg-1)]"
             >
               <div>
                 <h2 className="font-semibold text-fg mb-2">Section 1: Terms of Service</h2>
@@ -172,21 +172,21 @@ export default function AgreementPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-line/80 bg-ink-900/75 px-4 py-3">
+            <div className="doc-surface-inset rounded-xl border px-4 py-3">
               <div className="mb-1 flex items-center justify-between text-2xs text-fgdim">
                 <span>Read {scrollProgress}% of agreement</span>
                 {scrollProgress >= 90 && <span className="text-good">✓ Fully read</span>}
               </div>
-              <progress className="h-1 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-ink-700 [&::-webkit-progress-value]:bg-brand-500 [&::-moz-progress-bar]:bg-brand-500" max={100} value={scrollProgress} />
+              <progress className="doc-progress" max={100} value={scrollProgress} />
             </div>
 
-            <div className="space-y-2 rounded-xl border border-line/80 bg-ink-900/65 p-4 shadow-[var(--panel-glow)]">
+            <div className="doc-surface-inset space-y-2 rounded-xl border p-4 shadow-[var(--panel-glow)]">
               <label className="flex cursor-pointer items-start gap-2 text-xs text-fgdim transition-colors hover:text-fg">
               <input
                 type="checkbox"
                 checked={agreeAgreement}
                 onChange={(e) => setAgreeAgreement(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-line bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line accent-brand-500 flex-shrink-0"
               />
               <span>I have read and agree to the Trader Agreement and Risk Disclosure</span>
               </label>
@@ -196,7 +196,7 @@ export default function AgreementPage() {
                 type="checkbox"
                 checked={agreeAge}
                 onChange={(e) => setAgreeAge(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-line bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line accent-brand-500 flex-shrink-0"
               />
               <span>I confirm I am over 18 years of age</span>
               </label>
@@ -206,7 +206,7 @@ export default function AgreementPage() {
                 type="checkbox"
                 checked={agreeCFDRisk}
                 onChange={(e) => setAgreeCFDRisk(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-line bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line accent-brand-500 flex-shrink-0"
               />
               <span>I understand CFDs are complex instruments with high risk of rapid money loss</span>
               </label>

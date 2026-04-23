@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { apiGet } from "@/lib/api-client";
 
 export type NavMode = "collapsed" | "compact" | "standard" | "wide";
 const NAV_STORAGE_KEY = "aeronex.client.navMode";
@@ -75,8 +76,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
 
   // Resolve an initial valid account from API list to avoid stale/hardcoded IDs.
   React.useEffect(() => {
-    fetch("/api/accounts")
-      .then((r) => (r.ok ? r.json() : []))
+    apiGet<Array<{ id: string }>>("/api/accounts")
       .then((rows) => {
         if (!Array.isArray(rows) || rows.length === 0) return;
         const list = rows.filter((x): x is { id: string } => typeof x?.id === "string" && x.id.length > 0);
@@ -92,8 +92,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   // Fetch positionMode from the selected account's broker configuration
   React.useEffect(() => {
     if (!account) return;
-    fetch(`/api/accounts/${account}`)
-      .then((r) => r.ok ? r.json() : null)
+    apiGet<{ positionMode?: "NETTING" | "HEDGING" }>(`/api/accounts/${account}`)
       .then((data) => {
         if (data?.positionMode === "NETTING" || data?.positionMode === "HEDGING") {
           setPositionModeInternal(data.positionMode);

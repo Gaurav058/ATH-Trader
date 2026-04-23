@@ -27,13 +27,15 @@ function normalizeObservedAt(input?: Date | string) {
 }
 
 function normalizeBarTimestamp(value: number | string | Date) {
-  if (value instanceof Date) return Math.floor(value.getTime() / 1000);
+  // Return milliseconds (not seconds) for chart component compatibility
+  if (value instanceof Date) return Math.floor(value.getTime());
   if (typeof value === "number") {
-    return value > 9_999_999_999 ? Math.floor(value / 1000) : Math.floor(value);
+    // If value > 9_999_999_999, assume it's already in milliseconds; otherwise assume seconds
+    return value > 9_999_999_999 ? Math.floor(value) : Math.floor(value * 1000);
   }
   const normalized = value.includes("T") ? value : value.replace(" ", "T");
   const parsed = new Date(normalized.endsWith("Z") ? normalized : `${normalized}Z`);
-  return Number.isNaN(parsed.getTime()) ? Math.floor(Date.now() / 1000) : Math.floor(parsed.getTime() / 1000);
+  return Number.isNaN(parsed.getTime()) ? Math.floor(Date.now()) : Math.floor(parsed.getTime());
 }
 
 function toCanonicalSymbol(value: string | null | undefined) {

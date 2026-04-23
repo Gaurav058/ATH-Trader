@@ -79,6 +79,14 @@ function isProviderUsable(provider: FeedProviderRecord | null | undefined) {
   return Boolean(provider?.enabled && provider.state && ACTIVE_PROVIDER_STATES.includes(provider.state as typeof ACTIVE_PROVIDER_STATES[number]));
 }
 
+export function getInternalSimulatedFallback(args: { tenantId?: string | null; environment?: RuntimeEnvironment }) {
+  ensureMarketDataRegistry();
+  return {
+    adapter: getMarketDataProvider(DEFAULT_MARKET_DATA_PROVIDER_KEY),
+    runtime: toInternalRuntimeContext(args),
+  };
+}
+
 function toRuntimeContext(provider: FeedProviderRecord, args: { tenantId?: string | null; environment?: RuntimeEnvironment }): MarketDataProviderRuntimeContext {
   return {
     providerId: provider.id,

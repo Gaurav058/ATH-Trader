@@ -19,15 +19,16 @@ const TIMEFRAMES = ["M1","M5","M15","H1","H4","D1","W1"] as const;
 
 // Map UI timeframe labels to API tf parameter values
 const TF_MAP: Record<string, string> = {
-  M1: "1m", M5: "5m", M15: "15m", H1: "1h", H4: "4h", D1: "1d", W1: "1d",
+  M1: "1m", M5: "5m", M15: "15m", H1: "1h", H4: "4h", D1: "1d", W1: "1w",
 };
 
 type DrawingTool = "pointer" | "crosshair" | "trendline" | "hline" | "rect" | "fib";
 
 export function ChartPanel() {
   const { activeSymbol, timeframe, setTimeframe, setActiveSymbol } = useShell();
+  const canonicalSymbol = React.useMemo(() => activeSymbol.toUpperCase(), [activeSymbol]);
   const { data: symbolsData } = useApi<Array<{ code: string; description: string; digits?: number }>>("/api/symbols");
-  const symMeta = symbolsData?.find((s) => s.code === activeSymbol);
+  const symMeta = symbolsData?.find((s) => s.code === canonicalSymbol);
   const [tickets, setTickets] = React.useState<string[]>([activeSymbol]);
   const [ticketOpen, setTicketOpen] = React.useState(false);
   const [ticketSide, setTicketSide] = React.useState<"BUY" | "SELL" | undefined>(undefined);
@@ -57,11 +58,15 @@ export function ChartPanel() {
   // Fetch OHLC candles from API — re-fetches when symbol or timeframe changes
   const apiTf = TF_MAP[timeframe] ?? "1h";
   const { data: ohlcData } = useApi<{ symbol: string; tf: string; bars: Candle[] }>(
-    `/api/ohlc?symbol=${activeSymbol}&tf=${apiTf}&limit=200`
+    `/api/ohlc?symbol=${canonicalSymbol}&tf=${apiTf}&limit=200`
   );
   const [candles, setCandles] = React.useState<Candle[]>([]);
+  // Clear candles immediately when symbol or timeframe changes so stale data is not shown
   React.useEffect(() => {
-    setCandles(ohlcData?.bars ?? []);
+    setCandles([]);
+  }, [canonicalSymbol, apiTf]);
+  React.useEffect(() => {
+    if (ohlcData?.bars?.length) setCandles(ohlcData.bars);
   }, [ohlcData]);
 
   React.useEffect(() => {
@@ -71,7 +76,7 @@ export function ChartPanel() {
   React.useEffect(() => {
     setHoverPoint(null);
     setDraftAnnotation(null);
-  }, [activeSymbol, drawingTool]);
+  }, [canonicalSymbol, drawingTool]);
 
   function closeTab(sym: string, e: React.MouseEvent) {
     e.stopPropagation();
@@ -83,10 +88,10 @@ export function ChartPanel() {
   }
 
   // Live quotes via SSE — latest tick for the active symbol.
-  const { data: ticks, status: sseStatus } = useSSE<QuoteTick[]>(`/api/quotes/stream?symbols=${encodeURIComponent(activeSymbol)}&hz=2`, "quote");
+  const { data: ticks, status: sseStatus } = useSSE<QuoteTick[]>(`/api/quotes/stream?symbols=${encodeURIComponent(canonicalSymbol)}&hz=2`, "quote");
   React.useEffect(() => {
     if (!ticks || ticks.length === 0) return;
-    const tick = ticks.find((x) => x.symbol === activeSymbol);
+    const tick = ticks.find((x) => x.symbol === canonicalSymbol);
     if (!tick) return;
     const t = Date.now();
     const mid = Number(((tick.bid + tick.ask) / 2).toFixed(5));
@@ -101,7 +106,7 @@ export function ChartPanel() {
       next[next.length - 1] = last;
       return next;
     });
-  }, [ticks, activeSymbol]);
+  }, [ticks, canonicalSymbol]);
 
   React.useEffect(() => {
     if (!toast) return;
@@ -110,7 +115,7 @@ export function ChartPanel() {
   }, [toast]);
 
   const markers = [...alertMarkers];
-  const activeAnnotations = annotationsBySymbol[activeSymbol] ?? [];
+  const activeAnnotations = annotationsBySymbol[canonicalSymbol] ?? [];
   const pendingSupported = false;
   const spread = live ? Math.max(0, live.ask - live.bid) : null;
 
@@ -149,7 +154,7 @@ export function ChartPanel() {
   function addAnnotation(annotation: ChartAnnotation) {
     setAnnotationsBySymbol((prev) => ({
       ...prev,
-      [activeSymbol]: [...(prev[activeSymbol] ?? []), annotation],
+      [canonicalSymbol]: [...(prev[canonicalSymbol] ?? []), annotation],
     }));
   }
 

@@ -1,9 +1,9 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronsLeft, ChevronsRight } from "lucide-react";
-import { NAV } from "@/lib/nav";
+import { NAV, isNavItemActive } from "@/lib/nav";
 import { cn } from "@/lib/cn";
 import { useFeatureMap } from "@/lib/features";
 import { useShell } from "./shell-context";
@@ -17,6 +17,7 @@ const SIDEBAR_WIDTH_CLASS = {
 
 export function Sidebar() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const features = useFeatureMap();
   const { navMode, setNavMode, cycleNavMode } = useShell();
   const isCollapsed = navMode === "collapsed";
@@ -77,16 +78,14 @@ export function Sidebar() {
         <div className="flex flex-col items-center gap-1 px-1">
           {flatNav.map((item) => {
             const Icon = item.icon;
-            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            const active = isNavItemActive(item, pathname, searchParams);
             return (
               <Link
                 key={item.label}
                 href={item.href}
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-md transition-colors",
-                  active
-                    ? "bg-brand-500/10 text-brand-400 ring-1 ring-brand-500/40"
-                    : "text-fgdim hover:bg-ink-700 hover:text-fg"
+                  "sidebar-nav-item flex h-9 w-9 items-center justify-center rounded-md",
+                  active ? "sidebar-nav-item-active text-brand-400" : "sidebar-nav-item-idle"
                 )}
                 title={item.label}
               >
@@ -99,19 +98,17 @@ export function Sidebar() {
         <div className="px-2 flex flex-col gap-0.5">
           {flatNav.map((item) => {
             const Icon = item.icon;
-            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            const active = isNavItemActive(item, pathname, searchParams);
             return (
               <Link
                 key={item.label}
                 href={item.href}
                 className={cn(
-                  "group flex items-center gap-2 rounded-md px-2.5 py-2 transition-colors",
-                  active
-                    ? "bg-brand-500/10 text-fg ring-1 ring-brand-500/40"
-                    : "text-fgdim hover:bg-ink-700 hover:text-fg"
+                  "sidebar-nav-item group flex items-center gap-2 rounded-md px-2.5 py-2",
+                  active ? "sidebar-nav-item-active" : "sidebar-nav-item-idle"
                 )}
               >
-                <Icon className={cn("h-4 w-4 shrink-0", active ? "text-brand-400" : "text-fgdim group-hover:text-fg")} />
+                <Icon className={cn("h-4 w-4 shrink-0", active ? "text-brand-400" : "sidebar-nav-icon")} />
                 <span className="flex-1 truncate text-sm">{item.label}</span>
                 {item.badge && (
                   <span className="rounded bg-brand-500/20 px-1.5 py-0.5 text-2xs text-brand-400">
