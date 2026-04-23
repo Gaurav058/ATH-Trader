@@ -206,7 +206,7 @@ export function ChartPanel() {
         ? "relative overflow-hidden rounded border border-line bg-ink-900"
         : windowLayout === "cascade"
         ? cn("absolute overflow-hidden rounded border border-line bg-ink-900 shadow-xl", cascadeSlotClass)
-        : "relative h-full overflow-hidden";
+        : "relative h-full";
 
     return (
       <div
@@ -254,6 +254,7 @@ export function ChartPanel() {
             onPointSelect={isActive ? handleChartPointSelect : undefined}
             onPointHover={isActive ? handleChartPointHover : undefined}
             height={chartHeight}
+            timeframeLabel={timeframe}
             mode={chartMode}
             showSma={showSma && isActive}
           />
@@ -386,7 +387,7 @@ export function ChartPanel() {
           <span className={cn("mt-1 h-1.5 w-1.5 rounded-full", (showSma || showEma) ? "bg-brand-400" : "bg-fgdim/60")} />
         </aside>
 
-        <div className={cn("relative min-w-0 flex-1 overflow-hidden rounded border border-line bg-ink-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]", drawingTool !== "pointer" && "cursor-crosshair")}>
+        <div className={cn("relative min-w-0 flex-1 overflow-x-hidden overflow-y-visible rounded border border-line bg-ink-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]", drawingTool !== "pointer" && "cursor-crosshair")}>
           {windowLayout === "tile" && !maximizedTicket ? (
             <div className="grid h-full grid-cols-1 gap-2 p-2 md:grid-cols-2">
               {visibleWindowSymbols.map((symbol, index) => renderChartWindow(symbol, index))}
@@ -412,22 +413,22 @@ export function ChartPanel() {
 
         <aside
           data-testid="trade-context-postcard"
-          className="mt-2.5 hidden w-[248px] shrink-0 rounded border border-line bg-ink-900/90 p-2 lg:flex"
+          className="trade-context-card mt-2.5 hidden w-[248px] shrink-0 rounded border border-line bg-ink-900/90 p-2 lg:flex"
           aria-label="Trade context postcard"
         >
-          <div className="flex h-full w-full flex-col rounded border border-line/80 bg-gradient-to-b from-ink-800 to-ink-900 px-2.5 py-2">
-            <div className="mb-2 border-b border-line/70 pb-1.5">
-              <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-fgdim">Trade Context</div>
+          <div className="trade-context-card__inner flex h-full w-full flex-col rounded border border-line/80 bg-gradient-to-b from-ink-800 to-ink-900 px-2.5 py-2">
+            <div className="trade-context-card__header mb-2 border-b border-line/70 pb-1.5">
+              <div className="trade-context-card__eyebrow text-[10px] font-semibold uppercase tracking-[0.12em] text-fgdim">Trade Context</div>
               <div className="mt-1 flex items-baseline justify-between gap-2">
-                <span className="truncate text-[15px] font-semibold text-fg">{activeSymbol}</span>
-                <span className="rounded border border-line/80 bg-ink-900 px-1.5 py-0.5 text-[10px] text-fgdim">{timeframe}</span>
+                <span className="trade-context-card__symbol truncate text-[15px] font-semibold text-fg">{activeSymbol}</span>
+                <span className="trade-context-card__timeframe rounded border border-line/80 bg-ink-900 px-1.5 py-0.5 text-[10px] text-fgdim">{timeframe}</span>
               </div>
             </div>
 
-            <div className="mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-900 p-0.5">
+            <div className="trade-context-card__mode-row mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-900 p-0.5">
               <button
                 type="button"
-                className="rounded border border-brand-500/30 bg-brand-500/10 px-2 py-1 text-[11px] font-semibold text-brand-300"
+                className="trade-context-card__mode-button trade-context-card__mode-button--active rounded border border-brand-500/30 bg-brand-500/10 px-2 py-1 text-[11px] font-semibold text-brand-300"
               >
                 Market
               </button>
@@ -435,18 +436,18 @@ export function ChartPanel() {
                 type="button"
                 disabled
                 title="Pending orders stay in the canonical order ticket and are not enabled from this panel."
-                className="rounded px-2 py-1 text-[11px] font-semibold text-fgdim/70 opacity-70"
+                className="trade-context-card__mode-button rounded px-2 py-1 text-[11px] font-semibold text-fgdim/70 opacity-70"
               >
                 Pending
               </button>
             </div>
 
-            <div className="mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-900 p-0.5">
+            <div className="trade-context-card__side-row mb-2 grid grid-cols-2 rounded border border-line/80 bg-ink-900 p-0.5">
               <button
                 onClick={() => setCardSide("BUY")}
                 className={cn(
-                  "rounded px-2 py-1 text-[11.5px] font-semibold transition-colors",
-                  cardSide === "BUY" ? "border border-good/30 bg-good/15 text-good" : "text-fgdim hover:text-fg"
+                  "trade-context-card__side-button rounded px-2 py-1 text-[11.5px] font-semibold transition-colors",
+                  cardSide === "BUY" ? "border border-good/30 bg-good/15 text-good trade-context-card__side-button--active-buy" : "text-fgdim hover:text-fg"
                 )}
               >
                 Buy
@@ -454,8 +455,8 @@ export function ChartPanel() {
               <button
                 onClick={() => setCardSide("SELL")}
                 className={cn(
-                  "rounded px-2 py-1 text-[11.5px] font-semibold transition-colors",
-                  cardSide === "SELL" ? "border border-bad/30 bg-bad/15 text-bad" : "text-fgdim hover:text-fg"
+                  "trade-context-card__side-button rounded px-2 py-1 text-[11.5px] font-semibold transition-colors",
+                  cardSide === "SELL" ? "border border-bad/30 bg-bad/15 text-bad trade-context-card__side-button--active-sell" : "text-fgdim hover:text-fg"
                 )}
               >
                 Sell
@@ -464,12 +465,12 @@ export function ChartPanel() {
 
             <div className="space-y-1.5">
               <label className="block">
-                <span className="mb-0.5 block text-[11px] text-fgdim">Volume (lots)</span>
+                <span className="trade-context-card__label mb-0.5 block text-[11px] text-fgdim">Volume (lots)</span>
                 <input
                   value={cardVolume}
                   onChange={(e) => setCardVolume(e.target.value)}
                   inputMode="decimal"
-                  className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
+                  className="trade-context-card__input h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                 />
                 <div className="mt-1 flex items-center gap-1">
                   {['0.10', '0.50', '1.00'].map((preset) => (
@@ -478,7 +479,7 @@ export function ChartPanel() {
                       type="button"
                       onClick={() => setCardVolume(preset)}
                       className={cn(
-                        "rounded border px-1.5 py-0.5 text-[10px]",
+                        "trade-context-card__preset rounded border px-1.5 py-0.5 text-[10px]",
                         cardVolume === preset ? "border-brand-500/40 bg-brand-500/10 text-brand-300" : "border-line bg-ink-800 text-fgdim hover:text-fg"
                       )}
                     >
@@ -488,39 +489,39 @@ export function ChartPanel() {
                 </div>
               </label>
 
-              <div className="rounded border border-line/70 bg-ink-900/60 p-1.5">
+              <div className="trade-context-card__bracket rounded border border-line/70 bg-ink-900/60 p-1.5">
                 <div className="mb-1 flex items-center justify-between text-[10px] text-fgdim">
-                  <span className="uppercase tracking-[0.08em]">Bracket Controls</span>
-                  <span className="mono-tab">Ticket review</span>
+                  <span className="trade-context-card__label uppercase tracking-[0.08em]">Bracket Controls</span>
+                  <span className="trade-context-card__helper mono-tab">Ticket review</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 items-start">
                   <label className="block">
-                  <span className="mb-0.5 block text-[11px] text-fgdim">TP</span>
+                  <span className="trade-context-card__label mb-0.5 block text-[11px] text-fgdim">TP</span>
                   <input
                     value={cardTp}
                     onChange={(e) => setCardTp(e.target.value)}
-                    className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
+                    className="trade-context-card__input h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                     placeholder="Optional"
                   />
                   </label>
                   <label className="block">
-                  <span className="mb-0.5 block text-[11px] text-fgdim">SL</span>
+                  <span className="trade-context-card__label mb-0.5 block text-[11px] text-fgdim">SL</span>
                   <input
                     value={cardSl}
                     onChange={(e) => setCardSl(e.target.value)}
-                    className="h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
+                    className="trade-context-card__input h-7.5 w-full rounded border border-line bg-ink-900 px-2 text-[12px] text-fg outline-none"
                     placeholder="Optional"
                   />
                   </label>
                 </div>
-                <p className="mt-1 text-[10px] leading-4 text-fgdim">SL and TP stay optional here. Final validation happens in the order ticket.</p>
+                <p className="trade-context-card__helper mt-1 text-[10px] leading-4 text-fgdim">SL and TP stay optional here. Final validation happens in the order ticket.</p>
               </div>
             </div>
 
             <button
               onClick={openTradeFromPostcard}
               className={cn(
-                "mt-2 h-8 rounded border text-[12px] font-semibold tracking-[0.01em] transition-colors",
+                "trade-context-card__cta mt-2 h-8 rounded border text-[12px] font-semibold tracking-[0.01em] transition-colors",
                 cardSide === "BUY"
                   ? "border-good/40 bg-good/12 text-good hover:bg-good/20"
                   : "border-bad/40 bg-bad/12 text-bad hover:bg-bad/20"
@@ -529,9 +530,9 @@ export function ChartPanel() {
               {cardSide === "BUY" ? "Place Buy" : "Place Sell"}
             </button>
 
-            <div className="mt-1 space-y-1 text-[10.5px] text-fgdim">
-              <p>Review and confirm in the canonical order ticket.</p>
-              <div className="flex items-center justify-between gap-2 rounded border border-line/70 bg-ink-900/60 px-2 py-1">
+            <div className="trade-context-card__footer mt-1 space-y-1 text-[10.5px] text-fgdim">
+              <p className="trade-context-card__helper">Review and confirm in the canonical order ticket.</p>
+              <div className="trade-context-card__meta flex items-center justify-between gap-2 rounded border border-line/70 bg-ink-900/60 px-2 py-1">
                 <span>{pendingSupported ? "Pending available" : "Pending opens only in ticket"}</span>
                 <span className="mono-tab">{spread != null ? `Spread ${spread.toFixed(symMeta?.digits ?? 5)}` : "Spread —"}</span>
               </div>

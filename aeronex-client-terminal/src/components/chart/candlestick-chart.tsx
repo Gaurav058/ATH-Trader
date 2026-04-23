@@ -6,6 +6,7 @@ type Props = {
   candles: Candle[];
   markers?: { price: number; kind: "SL" | "TP" | "ENTRY" | "ALERT"; label?: string }[];
   height?: number;
+  timeframeLabel?: string;
   mode?: "candles" | "line" | "bar";
   viewCommand?: { seq: number; action: "zoomIn" | "zoomOut" | "live" };
   showSma?: boolean;
@@ -21,6 +22,7 @@ export function CandlestickChart({
   candles,
   markers = [],
   height = 420,
+  timeframeLabel,
   mode = "candles",
   viewCommand,
   showSma = false,
@@ -33,6 +35,7 @@ export function CandlestickChart({
 }: Props) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [w, setW] = React.useState(900);
+  const [measuredH, setMeasuredH] = React.useState(0);
   const dragRef = React.useRef<{ x: number; endIndex: number } | null>(null);
   const [visibleCount, setVisibleCount] = React.useState(140);
   const [viewEndIndex, setViewEndIndex] = React.useState<number>(0);
@@ -41,14 +44,19 @@ export function CandlestickChart({
   React.useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver((entries) => setW(entries[0].contentRect.width));
+    const ro = new ResizeObserver((entries) => {
+      setW(entries[0].contentRect.width);
+      const ch = entries[0].contentRect.height;
+      if (ch > 0) setMeasuredH(ch);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  const padL = 10, padR = 70, padT = 10, padB = 50;
+  const svgH = measuredH > 0 ? measuredH : height;
+  const padL = 10, padR = 70, padT = 10, padB = 60;
   const innerW = Math.max(200, w - padL - padR);
-  const innerH = height - padT - padB;
+  const innerH = svgH - padT - padB;
 
   // Defensive normalization: runtime feeds may momentarily deliver empty/malformed bars.
   const safeCandles = React.useMemo(
@@ -127,8 +135,8 @@ export function CandlestickChart({
 
   if (visibleCandles.length === 0) {
     return (
-      <div ref={ref} className="relative w-full">
-        <svg width={w} height={height} className="bg-ink-900">
+      <div ref={ref} className="relative h-full w-full">
+        <svg width={w} height={svgH} className="bg-ink-900">
           <rect x={0} y={0} width={w} height={height} fill="var(--chart-bg-bottom)" />
           <text x={w / 2} y={height / 2} textAnchor="middle" fontSize="12" fill="var(--chart-axis)" fontFamily="ui-monospace">
             Waiting for market data...
@@ -261,9 +269,18 @@ export function CandlestickChart({
     return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
   };
 
+  const formatAxisLabel = (t: number) => {
+    const d = new Date(t);
+    if (Number.isNaN(d.getTime())) return { date: "", time: "" };
+    return {
+      date: `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`,
+      time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
+    };
+  };
+
   return (
-    <div ref={ref} className="relative w-full" data-testid="candlestick-chart" data-view-start={start} data-view-end={end} data-visible-bars={visibleBars} data-auto-follow={autoFollow ? "1" : "0"}>
-      <svg width={w} height={height} className="bg-ink-900">
+    <div ref={ref} className="relative h-full w-full" data-testid="candlestick-chart" data-view-start={start} data-view-end={end} data-visible-bars={visibleBars} data-auto-follow={autoFollow ? "1" : "0"}>
+      <svg width={w} height={svgH} className="bg-ink-900">
         <defs>
           <linearGradient id="bg" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0" stopColor="var(--chart-bg-top)" />
@@ -272,13 +289,13 @@ export function CandlestickChart({
         </defs>
         <rect x={0} y={0} width={w} height={height} fill="url(#bg)" />
 
-        {ticks.map((t, i) => {
-          const y = yOf(t);
+        {ticks.map((tick, i) => {
+          const y = yOf(tick);
           return (
             <g key={i}>
               <line x1={padL} x2={padL + innerW} y1={y} y2={y} stroke="var(--chart-grid)" strokeDasharray="2 3" />
               <text x={padL + innerW + 6} y={y + 3} fontSize="10.5" fill="var(--chart-axis)" fontWeight="600" fontFamily="ui-monospace">
-                {t.toFixed(2)}
+                {tick.toFixed(2)}
               </text>
             </g>
           );
@@ -414,32 +431,66 @@ export function CandlestickChart({
           x={padL}
           y={padT + innerH + 1}
           width={innerW}
-          height={22}
-          fill="var(--bg-1)"
-          opacity={0.32}
+          height={34}
+          rx={6}
+          fill="var(--chart-axis-band)"
+          stroke="var(--chart-axis-band-border)"
+          strokeWidth={1}
+          opacity={0.98}
           pointerEvents="none"
         />
 
         {timeTickLocalIndexes.map((localIdx, i) => {
           const candle = visibleCandles[localIdx];
-          const x = xOfLocal(localIdx);
-          const labelX = clamp(x, padL + 30, Math.max(padL + 30, padL + innerW - 30));
+          const rawX = xOfLocal(localIdx);
+          const labelX = clamp(rawX, padL + 10, Math.max(padL + 10, padL + innerW - 10));
+          const anchor = i === 0 ? "start" : i === timeTickLocalIndexes.length - 1 ? "end" : "middle";
+          const label = formatAxisLabel(candle?.t ?? 0);
           return (
             <g key={`time-${i}`}>
-              <line x1={x} x2={x} y1={padT + innerH} y2={padT + innerH + 5} stroke="var(--chart-grid)" opacity={0.85} />
-              <text x={labelX} y={padT + innerH + 19} textAnchor="middle" fontSize="10.5" fill="var(--chart-axis)" fontFamily="ui-monospace" fontWeight="700">
-                {formatTime(candle?.t ?? 0)}
+              <line x1={rawX} x2={rawX} y1={padT + innerH} y2={padT + innerH + 7} stroke="var(--chart-grid)" opacity={0.9} />
+              <text x={labelX} y={padT + innerH + 17} textAnchor={anchor} fontSize="10.5" fill="var(--chart-axis-strong)" fontFamily="ui-monospace" fontWeight="700">
+                {label.time}
+              </text>
+              <text x={labelX} y={padT + innerH + 29} textAnchor={anchor} fontSize="9.5" fill="var(--chart-axis)" fontFamily="ui-monospace" fontWeight="600">
+                {label.date}
               </text>
             </g>
           );
         })}
 
+        {timeframeLabel ? (
+          <g pointerEvents="none">
+            <rect
+              x={padL + 6}
+              y={padT + innerH + 8}
+              width={38}
+              height={18}
+              rx={4}
+              fill="var(--chart-timeframe-bg)"
+              stroke="var(--chart-timeframe-border)"
+              strokeWidth={1}
+            />
+            <text
+              x={padL + 25}
+              y={padT + innerH + 20}
+              textAnchor="middle"
+              fontSize="10"
+              fill="var(--chart-timeframe-fg)"
+              fontFamily="ui-monospace"
+              fontWeight="700"
+            >
+              {timeframeLabel}
+            </text>
+          </g>
+        ) : null}
+
         {safeCandles.length > visibleBars && (
           <g>
-            <rect x={padL} y={height - 8} width={innerW} height={4} rx={2} fill="var(--chart-range-track)" opacity={0.95} />
+            <rect x={padL} y={svgH - 8} width={innerW} height={4} rx={2} fill="var(--chart-range-track)" opacity={0.95} />
             <rect
               x={padL + (start / safeCandles.length) * innerW}
-              y={height - 10}
+              y={svgH - 10}
               width={Math.max(24, (visibleBars / safeCandles.length) * innerW)}
               height={8}
               rx={4}

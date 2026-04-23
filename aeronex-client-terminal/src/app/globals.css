@@ -51,23 +51,29 @@
   --chart-range-track: #1d2228;
   --chart-range-window: rgb(90 162 255 / 0.22);
   --chart-range-border: rgb(90 162 255 / 0.7);
+  --chart-axis-band: rgb(12 15 19 / 0.92);
+  --chart-axis-band-border: rgb(46 56 68 / 0.9);
+  --chart-axis-strong: #d5dde6;
+  --chart-timeframe-bg: rgb(16 22 30 / 0.96);
+  --chart-timeframe-border: rgb(76 95 120 / 0.72);
+  --chart-timeframe-fg: #d7e6ff;
 
   --row-h: 30px;
   --frame-pad: 22px;
 }
 
 html[data-theme="light"] {
-  --bg-0: #f5f6f8;
+  --bg-0: #eef2f6;
   --bg-1: #ffffff;
-  --bg-2: #edf1f5;
-  --bg-3: #e2e8ef;
-  --bg-4: #d4dce6;
-  --line: #d2dae4;
-  --line-2: #bec8d4;
+  --bg-2: #f5f8fb;
+  --bg-3: #e7edf4;
+  --bg-4: #d6e0ea;
+  --line: #c7d1dc;
+  --line-2: #aebaca;
   --fg-0: #0e1116;
-  --fg-1: #2b323b;
-  --fg-2: #5b636c;
-  --fg-3: #8a9199;
+  --fg-1: #232b35;
+  --fg-2: #51606f;
+  --fg-3: #788494;
   --accent-fg: #ffffff;
 
   --panel-glow: 0 1px 0 0 rgb(255 255 255 / 0.55) inset, 0 1px 2px rgb(58 69 84 / 0.08);
@@ -76,9 +82,9 @@ html[data-theme="light"] {
   --header-bg-end: #eef2f6;
 
   --chart-bg-top: #ffffff;
-  --chart-bg-bottom: #eef2f6;
-  --chart-grid: rgb(127 140 156 / 0.24);
-  --chart-axis: #4a5562;
+  --chart-bg-bottom: #edf2f7;
+  --chart-grid: rgb(116 131 148 / 0.28);
+  --chart-axis: #526172;
   --chart-line: #2c7be5;
   --chart-price-text: #ffffff;
   --chart-crosshair: #2c7be5;
@@ -86,9 +92,15 @@ html[data-theme="light"] {
   --chart-guide-fg: #ffffff;
   --chart-up: #158a5d;
   --chart-down: #cf374d;
-  --chart-range-track: #dce1e8;
-  --chart-range-window: rgb(44 123 229 / 0.16);
-  --chart-range-border: rgb(44 123 229 / 0.5);
+  --chart-range-track: #d7e0ea;
+  --chart-range-window: rgb(44 123 229 / 0.2);
+  --chart-range-border: rgb(44 123 229 / 0.56);
+  --chart-axis-band: rgb(242 246 250 / 0.98);
+  --chart-axis-band-border: rgb(191 202 215 / 0.95);
+  --chart-axis-strong: #314153;
+  --chart-timeframe-bg: rgb(234 240 247 / 0.98);
+  --chart-timeframe-border: rgb(148 167 190 / 0.8);
+  --chart-timeframe-fg: #234a78;
 }
 
 html[data-density="compact"]  { --row-h: 26px; }
@@ -136,7 +148,7 @@ html, body {
 }
 
 html[data-theme="light"] .terminal-shell-main {
-  background: linear-gradient(180deg, #f8fafc 0%, #f3f6fa 100%);
+  background: linear-gradient(180deg, #f8fafc 0%, #eef3f8 100%);
 }
 
 .chart-disabled-surface {
@@ -329,7 +341,7 @@ html[data-theme="light"] .terminal-shell-main {
 html[data-theme="light"] .account-strip,
 html[data-theme="light"] .statusbar,
 html[data-theme="light"] .blotter-panel {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.68);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.72), 0 1px 0 rgb(174 186 202 / 0.24);
 }
 
 html[data-theme="light"] .account-strip .t-btn,
@@ -349,6 +361,184 @@ html[data-theme="light"] .blot-th {
 html[data-theme="light"] .chart-mini-rail {
   background: linear-gradient(180deg, #ffffff 0%, #eef3f8 100%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.82), 0 0 0 1px rgb(190 200 212 / 0.35);
+}
+
+html[data-theme="light"] [data-testid="chart-header-strip"],
+html[data-theme="light"] [data-testid="chart-toolbar"],
+html[data-theme="light"] [data-testid="trade-context-postcard"],
+html[data-theme="light"] [data-testid="candlestick-chart"] {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.78);
+}
+
+html[data-theme="light"] [data-testid="chart-header-strip"] {
+  background: linear-gradient(180deg, #ffffff 0%, #f5f8fb 100%);
+  border-bottom-color: var(--line-2) !important;
+}
+
+html[data-theme="light"] [data-testid="chart-toolbar"] {
+  background: linear-gradient(180deg, #f9fbfd 0%, #eff4f8 100%);
+  border-bottom-color: var(--line) !important;
+}
+
+html[data-theme="light"] .blotter-panel,
+html[data-theme="light"] .account-strip,
+html[data-theme="light"] .statusbar,
+html[data-theme="light"] [data-testid="chart-header-strip"],
+html[data-theme="light"] [data-testid="chart-toolbar"],
+html[data-theme="light"] .navigator-card,
+html[data-theme="light"] .navigator-list-button,
+html[data-theme="light"] [data-testid="left-rail"] {
+  border-color: var(--line-2);
+}
+
+html[data-theme="light"] [data-testid="left-rail"] {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7fa 100%) !important;
+}
+
+html[data-theme="light"] .terminal-header-surface {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.84);
+}
+
+html[data-theme="light"] .tbl,
+html[data-theme="light"] .blotter-panel {
+  background: #ffffff;
+}
+
+html[data-theme="light"] .tbl thead th,
+html[data-theme="light"] .blot-th {
+  color: #51606f;
+  border-bottom-color: #c7d1dc;
+}
+
+html[data-theme="light"] .tbl tbody tr:nth-child(even) td {
+  background: #f7f9fc;
+}
+
+html[data-theme="light"] .tbl tbody tr:hover td {
+  background: #edf3f8;
+}
+
+.trade-context-card {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 12px 28px -18px rgb(0 0 0 / 0.55);
+}
+
+.trade-context-card__inner {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+}
+
+.trade-context-card__eyebrow,
+.trade-context-card__label {
+  color: var(--fg-2);
+}
+
+.trade-context-card__helper {
+  color: var(--fg-2);
+}
+
+.trade-context-card__timeframe,
+.trade-context-card__mode-row,
+.trade-context-card__side-row,
+.trade-context-card__bracket,
+.trade-context-card__meta {
+  backdrop-filter: saturate(112%);
+}
+
+.trade-context-card__input {
+  border-color: color-mix(in oklab, var(--line) 86%, var(--line-2));
+  background: color-mix(in oklab, var(--bg-0) 82%, var(--bg-1));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+}
+
+.trade-context-card__input::placeholder {
+  color: var(--fg-3);
+}
+
+.trade-context-card__input:focus {
+  border-color: color-mix(in oklab, var(--accent) 42%, var(--line-2));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 34%, transparent);
+}
+
+.trade-context-card__preset {
+  transition: border-color .12s ease, background .12s ease, color .12s ease;
+}
+
+.trade-context-card__cta {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+}
+
+html[data-theme="light"] .trade-context-card {
+  background: linear-gradient(180deg, #ffffff 0%, #f6f9fc 100%) !important;
+  border-color: #bcc8d5 !important;
+  box-shadow: 0 16px 34px -24px rgb(45 61 79 / 0.34), 0 0 0 1px rgb(205 214 224 / 0.62);
+}
+
+html[data-theme="light"] .trade-context-card__inner {
+  background: linear-gradient(180deg, #ffffff 0%, #f4f7fb 100%) !important;
+  border-color: #c8d2de !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), 0 1px 0 rgb(188 200 214 / 0.18);
+}
+
+html[data-theme="light"] .trade-context-card__header {
+  border-bottom-color: #d3dbe5 !important;
+}
+
+html[data-theme="light"] .trade-context-card__eyebrow {
+  color: #607082 !important;
+}
+
+html[data-theme="light"] .trade-context-card__symbol {
+  color: #0f1720 !important;
+}
+
+html[data-theme="light"] .trade-context-card__timeframe,
+html[data-theme="light"] .trade-context-card__mode-row,
+html[data-theme="light"] .trade-context-card__side-row,
+html[data-theme="light"] .trade-context-card__bracket,
+html[data-theme="light"] .trade-context-card__meta {
+  background: linear-gradient(180deg, #fdfefe 0%, #edf3f8 100%) !important;
+  border-color: #ccd7e2 !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.92);
+}
+
+html[data-theme="light"] .trade-context-card__mode-button,
+html[data-theme="light"] .trade-context-card__side-button,
+html[data-theme="light"] .trade-context-card__preset {
+  color: #5a6777;
+}
+
+html[data-theme="light"] .trade-context-card__mode-button--active {
+  border-color: rgb(71 128 206 / 0.38) !important;
+  background: linear-gradient(180deg, rgb(44 123 229 / 0.14) 0%, rgb(44 123 229 / 0.08) 100%) !important;
+  color: #225a96 !important;
+}
+
+html[data-theme="light"] .trade-context-card__side-button--active-buy {
+  border-color: rgb(21 138 93 / 0.35) !important;
+  background: linear-gradient(180deg, rgb(21 138 93 / 0.14) 0%, rgb(21 138 93 / 0.08) 100%) !important;
+  color: #0d7a50 !important;
+}
+
+html[data-theme="light"] .trade-context-card__side-button--active-sell {
+  border-color: rgb(207 55 77 / 0.34) !important;
+  background: linear-gradient(180deg, rgb(207 55 77 / 0.14) 0%, rgb(207 55 77 / 0.08) 100%) !important;
+  color: #b42b42 !important;
+}
+
+html[data-theme="light"] .trade-context-card__label,
+html[data-theme="light"] .trade-context-card__helper,
+html[data-theme="light"] .trade-context-card__footer {
+  color: #5a6777 !important;
+}
+
+html[data-theme="light"] .trade-context-card__input {
+  background: #ffffff !important;
+  border-color: #bcc8d5 !important;
+  color: #0f1720 !important;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.96), 0 1px 1px rgb(65 84 105 / 0.05);
+}
+
+html[data-theme="light"] .trade-context-card__cta {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.6), 0 8px 18px -16px rgb(31 41 55 / 0.45);
 }
 
 /* ─── Status Bar ─── */
