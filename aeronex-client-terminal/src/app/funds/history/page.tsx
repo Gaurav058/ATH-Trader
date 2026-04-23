@@ -37,18 +37,19 @@ export default function Page() {
     : [];
 
   return (
-    <div className="space-y-3 p-4">
+    <div className="portal-page portal-page-stack">
       <PageHeader
         crumbs={["Funds", "History"]}
         title="Transaction History"
+        subtitle="Recent deposits, withdrawals, transfers, and balance adjustments for the selected account."
         actions={err ? <Badge tone="warn">API offline · showing mock</Badge> : rows ? <Badge tone="brand">Live</Badge> : null}
       />
       <Card>
         <CardHeader title={`Recent money operations (${moneyRows.length})`} />
-        <CardBody>
+        <CardBody className="p-0">
           <div className="overflow-x-auto">
-            <table className="mono-tab w-full text-xs">
-              <thead className="text-fgdim">
+            <table className="portal-table mono-tab">
+              <thead>
                 <tr>
                   <Th>ID</Th>
                   <Th>Kind</Th>
@@ -63,7 +64,7 @@ export default function Page() {
                 {moneyRows.map((r) => {
                   const amt = Number(r.amount);
                   return (
-                    <tr key={r.id} className="border-t border-line/60">
+                    <tr key={r.id}>
                       <Td>{r.id.slice(0, 8)}</Td>
                       <Td>
                         <Badge tone={amt >= 0 ? "brand" : "warn"}>{r.kind}</Badge>
@@ -91,8 +92,8 @@ export default function Page() {
 }
 
 function Th({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <th className={"px-2 py-1 text-left font-normal " + className}>{children}</th>;
+  return <th className={className}>{children}</th>;
 }
 function Td({ children, className = "" }: { children?: React.ReactNode; className?: string }) {
-  return <td className={"px-2 py-1 align-middle " + className} colSpan={className.includes("p-6") ? 7 : undefined}>{children}</td>;
+  return <td className={className} colSpan={className.includes("p-6") ? 7 : undefined}>{children}</td>;
 }

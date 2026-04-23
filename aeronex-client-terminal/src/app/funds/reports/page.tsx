@@ -97,10 +97,11 @@ export default function Page() {
   };
 
   return (
-    <div className="space-y-3 p-4">
+    <div className="portal-page portal-page-stack">
       <PageHeader
         crumbs={["Funds", "Reports"]}
-        title="Deposit & Withdrawal Reports"
+        title="Reports"
+        subtitle="Filter, review, and export deposit and withdrawal activity without leaving the client portal."
         actions={
           <>
             <Button variant="outline" onClick={handleExportCSV} disabled={filtered.length === 0}>
@@ -110,21 +111,21 @@ export default function Page() {
         }
       />
 
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid gap-3 md:grid-cols-3">
         <Card>
-          <CardBody className="flex flex-col items-center justify-center p-4">
+          <CardBody className="portal-stat flex flex-col items-center justify-center">
             <div className="text-2xs uppercase tracking-wider text-fgdim">Total Deposited</div>
             <div className="mono-tab mt-2 text-xl font-semibold text-good">+${totalDeposited.toLocaleString()}</div>
           </CardBody>
         </Card>
         <Card>
-          <CardBody className="flex flex-col items-center justify-center p-4">
+          <CardBody className="portal-stat flex flex-col items-center justify-center">
             <div className="text-2xs uppercase tracking-wider text-fgdim">Total Withdrawn</div>
             <div className="mono-tab mt-2 text-xl font-semibold text-bad">-${totalWithdrawn.toLocaleString()}</div>
           </CardBody>
         </Card>
         <Card>
-          <CardBody className="flex flex-col items-center justify-center p-4">
+          <CardBody className="portal-stat flex flex-col items-center justify-center">
             <div className="text-2xs uppercase tracking-wider text-fgdim">Net Flow</div>
             <div className={`mono-tab mt-2 text-xl font-semibold ${netFlow >= 0 ? "text-good" : "text-bad"}`}>
               {netFlow >= 0 ? "+" : ""}{netFlow.toLocaleString()}
@@ -135,31 +136,37 @@ export default function Page() {
 
       <Card>
         <CardHeader title="Filters" />
-        <CardBody className="grid grid-cols-4 gap-3">
+        <CardBody className="grid gap-3 md:grid-cols-4">
           <div>
-            <label className="block text-xs uppercase tracking-wider text-fgdim mb-1">From Date</label>
+            <label className="portal-field-label">From Date</label>
             <input
               type="date"
+              title="From date"
+              aria-label="From date"
               value={fromDate}
               onChange={(e) => setFromDate(e.target.value)}
-              className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg focus:border-brand-500 focus:outline-none"
+              className="portal-control"
             />
           </div>
           <div>
-            <label className="block text-xs uppercase tracking-wider text-fgdim mb-1">To Date</label>
+            <label className="portal-field-label">To Date</label>
             <input
               type="date"
+              title="To date"
+              aria-label="To date"
               value={toDate}
               onChange={(e) => setToDate(e.target.value)}
-              className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg focus:border-brand-500 focus:outline-none"
+              className="portal-control"
             />
           </div>
           <div>
-            <label className="block text-xs uppercase tracking-wider text-fgdim mb-1">Type</label>
+            <label className="portal-field-label">Type</label>
             <select
+              title="Transaction type filter"
+              aria-label="Transaction type filter"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as "DEPOSIT" | "TRANSFER" | "WITHDRAWAL" | "ALL")}
-              className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg focus:border-brand-500 focus:outline-none"
+              className="portal-control portal-select"
             >
               <option value="ALL">All Types</option>
               <option value="DEPOSIT">Deposits</option>
@@ -186,10 +193,10 @@ export default function Page() {
       <Card>
         <CardHeader title={`Transactions (${filtered.length})`} />
         <CardBody>
-          {err && <div className="text-xs text-warn mb-2">API offline · showing mock data</div>}
+          {err && <div className="px-5 pb-2 text-xs text-warn">API offline · showing mock data</div>}
           <div className="overflow-x-auto">
-            <table className="mono-tab w-full text-xs">
-              <thead className="text-fgdim">
+            <table className="portal-table mono-tab">
+              <thead>
                 <tr>
                   <Th>ID</Th>
                   <Th>Type</Th>
@@ -211,7 +218,7 @@ export default function Page() {
                 {filtered.map((r) => {
                   const amt = Number(r.amount);
                   return (
-                    <tr key={r.id} className="border-t border-line/60">
+                    <tr key={r.id}>
                       <Td>{r.id.slice(0, 8)}</Td>
                       <Td>
                         <Badge
@@ -246,11 +253,11 @@ export default function Page() {
 }
 
 function Th({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <th className={"px-2 py-1 text-left font-normal " + className}>{children}</th>;
+  return <th className={className}>{children}</th>;
 }
 function Td({ children, className = "", colSpan }: { children?: React.ReactNode; className?: string; colSpan?: number }) {
   return (
-    <td className={"px-2 py-1 align-middle " + className} colSpan={colSpan}>
+    <td className={className} colSpan={colSpan}>
       {children}
     </td>
   );

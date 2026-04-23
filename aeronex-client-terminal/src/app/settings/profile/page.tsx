@@ -20,9 +20,9 @@ export default function Page() {
   if (err && !me) return <div className="p-4 text-bad">{err}</div>;
   if (!me) return <div className="p-4 text-fgdim">Loading…</div>;
   return (
-    <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Settings", "Profile"]} title="Profile" />
-      <div className="grid grid-cols-2 gap-3">
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Settings", "Profile"]} title="My Profile" subtitle="Identity, broker relationship, and profile metadata for this client portal." />
+      <div className="grid gap-3 md:grid-cols-2">
         <Card>
           <CardHeader title="Personal Details" subtitle="Contact your broker to update your name or email" />
           <CardBody className="text-xs">
@@ -49,7 +49,7 @@ export default function Page() {
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between border-b border-line py-1 last:border-none">
+    <div className="portal-kv-row text-xs">
       <span className="text-fgdim">{k}</span>
       <span className="mono-tab">{v}</span>
     </div>

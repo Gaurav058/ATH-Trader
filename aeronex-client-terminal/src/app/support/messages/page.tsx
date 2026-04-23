@@ -27,11 +27,11 @@ export default function Page() {
   }, []);
 
   return (
-    <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Support", "Messages"]} title="Messages" />
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Support", "Messages"]} title="Emails" subtitle="Read broker communications and route replies through support tickets when action is required." />
       {err && <div className="rounded border border-bad/40 bg-bad/10 p-2 text-bad">{err}</div>}
 
-      <div className="grid grid-cols-[320px,1fr] gap-3">
+      <div className="grid gap-3 xl:grid-cols-[320px,1fr]">
         <Card>
           <CardHeader title="Inbox" subtitle={rows ? `${rows.length} messages` : "Loading…"} />
           <CardBody className="p-0">
@@ -40,7 +40,7 @@ export default function Page() {
                 {rows.map((n) => (
                   <li key={n.id}
                       onClick={() => setActive(n)}
-                      className={"cursor-pointer px-3 py-2 hover:bg-ink-800 " + (active?.id === n.id ? "bg-ink-800" : "")}>
+                      className={"portal-list-item cursor-pointer " + (active?.id === n.id ? "bg-ink-800" : "")}> 
                     <div className="flex items-center justify-between">
                       <span className="font-medium truncate max-w-[180px]">{n.subject}</span>
                       <Badge tone={n.severity === "CRIT" ? "bad" : n.severity === "WARN" ? "warn" : "info"}>{n.severity}</Badge>

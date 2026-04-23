@@ -25,11 +25,11 @@ export default function Page() {
   const info = rows?.filter((n) => n.severity === "INFO") ?? [];
 
   return (
-    <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Accounts", "Notices / Restrictions"]} title="Notices / Restrictions" />
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Accounts", "Notices"]} title="Notices" subtitle="Broker notices, restrictions, and account-level alerts that require your attention." />
       {err && <div className="rounded border border-bad/40 bg-bad/10 p-2 text-bad">{err}</div>}
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid gap-2 md:grid-cols-3">
         <Stat label="Critical" value={crit.length} tone="bad" />
         <Stat label="Warnings" value={warn.length} tone="warn" />
         <Stat label="Info" value={info.length} tone="info" />
@@ -41,7 +41,7 @@ export default function Page() {
           {rows && rows.length > 0 ? (
             <ul className="divide-y divide-line text-xs">
               {rows.map((n) => (
-                <li key={n.id} className="flex items-start justify-between gap-3 px-3 py-2 hover:bg-ink-800">
+                <li key={n.id} className="portal-list-item">
                   <Link href={`/accounts/notices/${n.id}`} className="flex-1">
                     <div className="font-medium text-brand-400 hover:underline">{n.title}</div>
                     <div className="mt-0.5 line-clamp-2 text-2xs text-fgdim">{n.body}</div>
@@ -62,7 +62,7 @@ export default function Page() {
 
 function Stat({ label, value, tone }: { label: string; value: number; tone: "bad" | "warn" | "info" }) {
   return (
-    <div className="rounded border border-line bg-ink-800 p-3">
+    <div className="portal-stat">
       <div className="flex items-center justify-between">
         <div className="text-2xs font-semibold uppercase tracking-wider text-fgdim">{label}</div>
         <Badge tone={tone}>{tone.toUpperCase()}</Badge>

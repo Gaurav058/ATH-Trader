@@ -17,10 +17,11 @@ export default function Page() {
   const openTrades = trades ?? [];
 
   return (
-    <div className="space-y-3 p-4">
+    <div className="portal-page portal-page-stack">
       <PageHeader
         crumbs={["Trading", "Copy Trading"]}
         title="Copy Trading"
+        subtitle="Provider access, copied exposure, and disclosures in the same shell language as the rest of AeroNex."
         actions={<Badge tone={enabled ? "good" : "warn"}>{state}</Badge>}
       />
 
@@ -83,7 +84,7 @@ export default function Page() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 md:grid-cols-2">
         <Card>
           <CardHeader title="When enabled, you'll see" />
           <CardBody className="text-xs text-fgdim">

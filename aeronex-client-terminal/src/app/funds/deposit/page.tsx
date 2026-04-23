@@ -96,8 +96,8 @@ export default function Page() {
   const m = METHODS.find((x) => x.id === method)!;
 
   return (
-    <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Funds", "Deposit"]} title="Deposit" />
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Funds", "Deposit"]} title="Deposit" subtitle="Fund an eligible trading account and attach payment proof when needed." />
       <div className="grid gap-3 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Method" />
@@ -127,11 +127,11 @@ export default function Page() {
 
             <div className="grid grid-cols-2 gap-2 pt-2">
               <label className="block">
-                <span className="text-2xs uppercase tracking-wider text-fgdim">Destination account</span>
+                <span className="portal-field-label">Destination account</span>
                 <select
                   value={accountId}
                   onChange={(e) => setAccountId(e.target.value)}
-                  className="mono-tab mt-1 h-7 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:outline-none"
+                  className="portal-control portal-select mono-tab"
                 >
                   {accountRows.map((row) => (
                     <option key={row.key} value={row.value} disabled={!row.hasValidId}>
@@ -141,18 +141,18 @@ export default function Page() {
                 </select>
               </label>
               <label className="block">
-                <span className="text-2xs uppercase tracking-wider text-fgdim">Amount</span>
-                <Input value={amount} onChange={(e) => setAmount(e.target.value)} className="mono-tab mt-1" />
+                <span className="portal-field-label">Amount</span>
+                <Input value={amount} onChange={(e) => setAmount(e.target.value)} className="mono-tab" />
               </label>
             </div>
 
             <label className="block">
-              <span className="text-2xs uppercase tracking-wider text-fgdim">Reference (optional)</span>
-              <Input value={reference} onChange={(e) => setReference(e.target.value)} className="mono-tab mt-1" placeholder="Wire ref, card last-4, txn hash…" />
+              <span className="portal-field-label">Reference (optional)</span>
+              <Input value={reference} onChange={(e) => setReference(e.target.value)} className="mono-tab" placeholder="Wire ref, card last-4, txn hash…" />
             </label>
 
             <div>
-              <span className="text-2xs uppercase tracking-wider text-fgdim">Proof of Payment (optional)</span>
+              <span className="portal-field-label">Proof of Payment (optional)</span>
               <div className="mt-1 flex items-center gap-2">
                 <label className="flex-1 cursor-pointer rounded border border-dashed border-line bg-ink-800 p-3 text-center text-xs text-fgdim hover:border-brand-400 hover:text-fg transition-colors">
                   <input
@@ -174,7 +174,7 @@ export default function Page() {
               <div className="text-2xs text-fgdim mt-1">Accepted: JPG, PNG, WebP, PDF (max 10MB)</div>
             </div>
 
-            <div className="rounded border border-info/30 bg-info/5 p-2 text-2xs text-info">
+            <div className="portal-note text-2xs text-info">
               <ShieldCheck className="mr-1 inline h-3 w-3" />
               Funds are protected in segregated accounts where regulatory rules apply.
             </div>
@@ -210,7 +210,7 @@ export default function Page() {
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="portal-kv-row">
       <span className="text-fgdim">{k}</span>
       <span className="mono-tab">{v}</span>
     </div>

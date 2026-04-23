@@ -66,19 +66,19 @@ export default function Page() {
   const enoughBal = from ? Number(from.balance) >= Number(amount || 0) : false;
 
   return (
-    <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Funds", "Transfer"]} title="Internal Transfer" />
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Funds", "Transfer"]} title="Internal Transfer" subtitle="Move funds between eligible accounts without leaving the client portal." />
       <div className="grid gap-3 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Accounts" right={<Badge tone={sameCcy ? "brand" : "warn"}>{sameCcy ? "Same currency" : "FX not supported"}</Badge>} />
           <CardBody className="space-y-3">
             <div className="grid grid-cols-[1fr,auto,1fr] items-end gap-2">
               <label className="block">
-                <span className="text-2xs uppercase tracking-wider text-fgdim">From</span>
+                <span className="portal-field-label">From</span>
                 <select
                   value={fromId}
                   onChange={(e) => setFromId(e.target.value)}
-                  className="mono-tab mt-1 h-8 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:outline-none"
+                  className="portal-control portal-select mono-tab"
                 >
                   {accountRows.map((row) => (
                     <option key={`from:${row.key}`} value={row.value} disabled={!row.hasValidId}>
@@ -89,11 +89,11 @@ export default function Page() {
               </label>
               <div className="mb-2 flex items-center justify-center"><ArrowRightLeft className="h-4 w-4 text-fgdim" /></div>
               <label className="block">
-                <span className="text-2xs uppercase tracking-wider text-fgdim">To</span>
+                <span className="portal-field-label">To</span>
                 <select
                   value={toId}
                   onChange={(e) => setToId(e.target.value)}
-                  className="mono-tab mt-1 h-8 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:outline-none"
+                  className="portal-control portal-select mono-tab"
                 >
                   {accountRows.map((row) => (
                     <option key={`to:${row.key}`} value={row.value} disabled={!row.hasValidId}>
@@ -105,8 +105,8 @@ export default function Page() {
             </div>
 
             <label className="block">
-              <span className="text-2xs uppercase tracking-wider text-fgdim">Amount</span>
-              <Input value={amount} onChange={(e) => setAmount(e.target.value)} className="mono-tab mt-1" />
+              <span className="portal-field-label">Amount</span>
+              <Input value={amount} onChange={(e) => setAmount(e.target.value)} className="mono-tab" />
             </label>
 
             {msg && <div className="rounded border border-emerald-500/30 bg-emerald-500/10 p-2 text-2xs text-emerald-300">{msg}</div>}
@@ -139,7 +139,7 @@ export default function Page() {
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="portal-kv-row">
       <span className="text-fgdim">{k}</span>
       <span className="mono-tab">{v}</span>
     </div>

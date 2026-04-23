@@ -80,11 +80,11 @@ export default function KycPage() {
   const tone = (t: string) => t === "FULL" ? "good" : t === "BASIC" ? "warn" : t === "REJECTED" ? "bad" : "info";
 
   return (
-    <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Settings", "KYC"]} title="KYC Verification" />
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Settings", "KYC"]} title="KYC" subtitle="Verification status, document submission, and compliance review history." />
 
-      {err && <div className="rounded border border-bad/40 bg-bad/10 p-2 text-xs text-bad">{err}</div>}
-      {ok && <div className="rounded border border-good/40 bg-good/10 p-2 text-xs text-good">{ok}</div>}
+      {err && <div className="portal-note text-xs text-bad">{err}</div>}
+      {ok && <div className="portal-note text-xs text-good">{ok}</div>}
 
       {state && (
         <Card>
@@ -113,13 +113,13 @@ export default function KycPage() {
           <CardHeader title="Submit a new KYC packet" subtitle="Select a tier and attach the required documents." />
           <CardBody className="space-y-3 text-xs">
             <div>
-              <label className="mb-1 block text-fgdim">Target tier</label>
+              <label className="portal-field-label">Target tier</label>
               <select
                 title="Select KYC target tier"
                 aria-label="Select KYC target tier"
                 value={tier}
                 onChange={(e) => setTier(e.target.value as "BASIC" | "FULL")}
-                className="rounded border border-line bg-ink-900 p-1"
+                className="portal-control portal-select"
               >
                 <option value="BASIC">BASIC — deposits & light trading</option>
                 <option value="FULL">FULL — full product access & higher limits</option>
@@ -138,11 +138,11 @@ export default function KycPage() {
                     aria-label="Select document type"
                     value={d.kind}
                     onChange={(e) => updateDoc(i, { kind: e.target.value })}
-                    className="rounded border border-line bg-ink-900 p-1"
+                    className="portal-control portal-select max-w-[220px]"
                   >
                     {DOC_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
                   </select>
-                  <label className="flex-1 cursor-pointer rounded border border-dashed border-line bg-ink-900 p-1.5 text-center text-fgdim hover:border-brand-400 hover:text-fg transition-colors">
+                  <label className="flex-1 cursor-pointer rounded-xl border border-dashed border-line bg-ink-900/80 p-2.5 text-center text-fgdim hover:border-brand-400 hover:text-fg transition-colors">
                     <input
                       type="file"
                       accept=".jpg,.jpeg,.png,.webp,.pdf"
@@ -173,13 +173,13 @@ export default function KycPage() {
         <Card>
           <CardHeader title="History" subtitle={`${state.submissions.length} submission(s)`} />
           <CardBody className="p-0">
-            <table className="w-full text-xs">
-              <thead className="border-b border-line text-2xs uppercase text-fgdim">
+            <table className="portal-table">
+              <thead>
                 <tr><th className="p-2 text-left">When</th><th className="p-2 text-left">Tier</th><th className="p-2 text-left">Status</th><th className="p-2 text-left">Docs</th><th className="p-2 text-left">Reviewer note</th></tr>
               </thead>
               <tbody>
                 {state.submissions.map((s) => (
-                  <tr key={s.id} className="border-b border-line last:border-none">
+                  <tr key={s.id}>
                     <td className="p-2">{new Date(s.createdAt).toLocaleString()}</td>
                     <td className="p-2">{s.tierRequested}</td>
                     <td className="p-2"><Badge tone={s.status === "APPROVED" ? "good" : s.status === "REJECTED" ? "bad" : "warn"}>{s.status}</Badge></td>
