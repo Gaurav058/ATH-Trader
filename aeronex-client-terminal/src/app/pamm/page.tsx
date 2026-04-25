@@ -17,10 +17,11 @@ export default function Page() {
   const pammAccounts = accounts ?? [];
 
   return (
-    <div className="space-y-3 p-4">
+    <div className="portal-page portal-page-stack">
       <PageHeader
         crumbs={["Trading", "PAMM / MAM"]}
-        title="PAMM / MAM"
+        title="MAM/PAMM"
+        subtitle="Managed allocation account information, investor disclosures, and broker-enabled access status."
         actions={<Badge tone={enabled ? "good" : "warn"}>{state}</Badge>}
       />
 
@@ -82,7 +83,7 @@ export default function Page() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 md:grid-cols-2">
         <Card>
           <CardHeader title="For investors" />
           <CardBody className="text-xs text-fgdim">

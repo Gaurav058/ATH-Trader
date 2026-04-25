@@ -10,17 +10,17 @@ export function Badge({
   className?: string;
 }) {
   const tones: Record<string, string> = {
-    neutral: "bg-ink-600 text-fgdim border-line",
-    good: "bg-good/10 text-good border-good/30",
-    warn: "bg-warn/10 text-warn border-warn/30",
-    bad: "bg-bad/10 text-bad border-bad/30",
-    info: "bg-info/10 text-info border-info/30",
-    brand: "bg-brand-500/15 text-brand-400 border-brand-500/30",
+    neutral: "terminal-badge-neutral",
+    good: "bg-good/8 text-good border-good/20",
+    warn: "bg-warn/8 text-warn border-warn/20",
+    bad: "bg-bad/8 text-bad border-bad/20",
+    info: "bg-info/8 text-info border-info/20",
+    brand: "bg-brand-500/10 text-brand-400 border-brand-500/20",
   };
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide",
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium tracking-wide",
         tones[tone],
         className
       )}

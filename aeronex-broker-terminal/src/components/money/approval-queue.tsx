@@ -18,6 +18,7 @@ export type MoneyRow = {
   method?: string | null;
   destination?: string | null;
   reference?: string | null;
+  proofUrl?: string | null;
   rejectReason?: string | null;
   submittedBy?: string | null;
   account?: { id?: string; client?: { name?: string } | null } | null;
@@ -116,6 +117,7 @@ export function ApprovalQueue({ kind, title, crumbs }: Props) {
                   <Th className="text-right">Amount</Th>
                   <Th>{isTransfer ? "" : "Method"}</Th>
                   <Th>{kind === "withdrawals" ? "Destination" : kind === "deposits" ? "Reference" : ""}</Th>
+                  <Th>{kind === "deposits" ? "Proof" : ""}</Th>
                   <Th>Submitted</Th>
                   <Th className="text-right">Actions</Th>
                 </tr>
@@ -138,6 +140,7 @@ export function ApprovalQueue({ kind, title, crumbs }: Props) {
                       <Td className="text-right">{Number(r.amount).toLocaleString()} {r.currency}</Td>
                       <Td>{isTransfer ? "—" : r.method ?? "—"}</Td>
                       <Td className="text-fgdim">{kind === "withdrawals" ? r.destination : kind === "deposits" ? r.reference ?? "—" : "—"}</Td>
+                      <Td className="text-fgdim">{kind === "deposits" ? (r.proofUrl ? <a href={r.proofUrl} target="_blank" rel="noopener noreferrer" className="text-brand-400 hover:underline">View Proof</a> : "—") : ""}</Td>
                       <Td className="text-fgdim">{new Date(r.createdAt).toLocaleString()}</Td>
                       <Td>
                         <div className="flex justify-end gap-1">
@@ -163,7 +166,7 @@ export function ApprovalQueue({ kind, title, crumbs }: Props) {
                   );
                 })}
                 {rows && !rows.length && (
-                  <tr><td className="p-6 text-center text-fgdim" colSpan={9}>No {KIND_LABEL[kind]}s match this filter.</td></tr>
+                  <tr><td className="p-6 text-center text-fgdim" colSpan={10}>No {KIND_LABEL[kind]}s match this filter.</td></tr>
                 )}
               </tbody>
             </table>

@@ -241,6 +241,29 @@ export interface KycLimits {
   maxDailyWithdrawal: number;
 }
 
+/**
+ * Query the 24-hour deposit or withdrawal volume for an account.
+ * Used to enforce daily KYC tier limits.
+ */
+export async function getDailyVolume(
+  prisma: { deposit: any; withdrawal: any },
+  accountId: string,
+  type: "deposit" | "withdrawal",
+): Promise<number> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  // Only count PENDING + APPROVED + SETTLED (not REJECTED/CANCELED/FAILED)
+  const activeFn = type === "deposit" ? prisma.deposit : prisma.withdrawal;
+  const result = await activeFn.aggregate({
+    where: {
+      accountId,
+      createdAt: { gte: since },
+      status: { in: ["PENDING", "APPROVED", "SETTLED"] },
+    },
+    _sum: { amount: true },
+  });
+  return Number(result._sum?.amount ?? 0);
+}
+
 /** Limits per KYC tier. Amounts in USD. */
 export const KYC_TIER_LIMITS: Record<string, KycLimits> = {
   NONE: {

@@ -91,7 +91,7 @@ src/
 │  ├─ security/{cybersecurity,access,audit,compliance}
 │  └─ config/{system,flags,templates,automation,dealing-policy}
 ├─ components/
-│  ├─ shell/    # shell-context, utility-header, command-menu, sidebar, right-drawer, command-palette, page-header, stub-page
+│  ├─ shell/    # shell-context, utility-header, command-menu, sidebar, right-drawer, command-palette, page-header
 │  ├─ ui/       # button, badge, card, input
 │  └─ data/     # data-grid, summary-card
 ├─ lib/         # nav, mock-data, cn

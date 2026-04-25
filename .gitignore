@@ -11,6 +11,7 @@ dist/
 .env
 .env.*
 !.env.example
+!.env.local.example
 
 # ─── Database ─────────────────────────────────────────────────────
 backups/
@@ -28,6 +29,36 @@ Thumbs.db
 # ─── Logs ─────────────────────────────────────────────────────────
 *.log
 npm-debug.log*
+logs/
+
+# ─── Test / Debug Artifacts ───────────────────────────────────────
+ck_*.txt
+cookies.txt
+headers*.txt
+login_*.txt
+lb*.txt
+lc*.txt
+pw.json
+tmp*.sql
+*.sql.bak
 
 # ─── Sentry ───────────────────────────────────────────────────────
 .sentryclirc
+
+# ─── Binary docs (keep in docs/reports/ but don't track) ─────────
+*.docx
+*.pdf
+docs/reports/*.html
+
+# ─── Root lock file (each sub-project has its own) ───────────────
+/package-lock.json
+
+aeronex-client-terminal/build-output.txt
+
+aeronex-broker-terminal/4100
+
+aeronex-client-terminal/4101
+
+aeronex-infraos/4102
+
+scripts/last-run.json

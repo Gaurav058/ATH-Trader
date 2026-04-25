@@ -3,20 +3,30 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useShell } from "./shell-context";
 import { X, ExternalLink } from "lucide-react";
-import { tenants as mockTenants, feedProviders as mockFeeds, lps as mockLps, symbols as mockSymbols, tickets as mockTickets, incidents as mockIncidents } from "@/lib/mock-data";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/use-api";
-import type { Tenant, FeedProvider, LiquidityProvider, SupportTicket } from "@/lib/api-types";
+import type { Tenant, FeedProvider, SupportTicket, LiquidityProvider } from "@/lib/api-types";
+
+type ApiSymbol = {
+  code: string; description: string; group: string; status?: string;
+  pipSize: number; contractSize: number; digits: number;
+  tenantsMapped?: number; health?: string;
+};
+
+type ApiIncident = {
+  id: string; title: string; service: string;
+  severity: string; status: string; startedAt: string; tenantsImpacted?: number;
+};
 
 export function RightDrawer() {
   const { drawerOpen, setDrawerOpen, drawerEntity } = useShell();
   if (!drawerOpen || !drawerEntity) return null;
   return (
-    <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-line bg-ink-900 text-xs">
+    <aside className="flex h-full w-[360px] shrink-0 flex-col border-l border-line bg-ink-900 panel-glow text-xs">
       <div className="flex items-center justify-between border-b border-line px-3 py-2">
-        <div className="font-semibold">Context Preview</div>
-        <button onClick={() => setDrawerOpen(false)} className="rounded p-1 hover:bg-ink-800"><X className="h-3.5 w-3.5" /></button>
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-fg-1">Context Preview</div>
+        <button onClick={() => setDrawerOpen(false)} className="rounded p-1 hover:bg-ink-800" aria-label="Close drawer"><X className="h-3.5 w-3.5" /></button>
       </div>
       <div className="flex-1 overflow-y-auto p-3">
         <DrawerBody entity={drawerEntity} />
@@ -58,192 +68,151 @@ function DrawerBody({ entity }: { entity: NonNullable<ReturnType<typeof useShell
   return null;
 }
 
-/* ─── Entity previews with API + mock fallback ─── */
-
 function TenantPreview({ id }: { id: string }) {
-  const { data } = useApi<Tenant>(`/api/tenants/${id}`);
-  const mock = mockTenants.find(x => x.id === id);
-
-  if (data) {
-    return (
-      <div className="space-y-3">
-        <Section title="Identity">
-          <Kv k="Broker ID" v={data.id} />
-          <Kv k="Name" v={data.name} />
-          <Kv k="Legal Entity" v={data.legalEntity ?? "—"} />
-          <Kv k="Region" v={data.region} />
-          <Kv k="Domain" v={data.primaryDomain ?? "—"} />
-        </Section>
-        <Section title="Operational">
-          <Kv k="Lifecycle" v={<Badge tone={lifecycleTone(data.lifecycle)}>{data.lifecycle}</Badge>} />
-          <Kv k="Environment" v={data.environment} />
-          <Kv k="Plan" v={data.plan} />
-        </Section>
-        <Section title="Commercial">
-          <Kv k="Payment" v={<Badge tone={paymentTone(data.payment)}>{data.payment.replace("_"," ")}</Badge>} />
-          <Kv k="White Label" v={data.whiteLabel} />
-        </Section>
-        <Section title="Risk">
-          <Kv k="Compliance" v={data.compliance} />
-          <Kv k="Security" v={<Badge tone={securityTone(data.security)}>{data.security.replace("_"," ")}</Badge>} />
-        </Section>
-        {data.feedBindings && data.feedBindings.length > 0 && (
-          <Section title="Feed Bindings">
-            {data.feedBindings.map(b => (
-              <Kv key={b.id} k={b.provider?.name ?? b.providerId} v={<Badge tone="info">{b.override ?? "default"}</Badge>} />
-            ))}
-          </Section>
-        )}
-        {data.lpBindings && data.lpBindings.length > 0 && (
-          <Section title="LP Bindings">
-            {data.lpBindings.map(b => (
-              <Kv key={b.id} k={b.lp?.name ?? b.lpId} v={<Badge tone="info">{b.routePolicy}</Badge>} />
-            ))}
-          </Section>
-        )}
-      </div>
-    );
-  }
-
-  if (!mock) return <p className="text-fgdim">Tenant not found.</p>;
+  const { data, loading } = useApi<Tenant>(`/api/tenants/${id}`);
+  if (loading) return <p className="text-fgdim">Loading…</p>;
+  if (!data) return <p className="text-fgdim">Tenant not found.</p>;
   return (
     <div className="space-y-3">
       <Section title="Identity">
-        <Kv k="Broker ID" v={mock.id} />
-        <Kv k="Name" v={mock.name} />
-        <Kv k="Legal Entity" v={mock.legalEntity} />
-        <Kv k="Region" v={mock.region} />
-        <Kv k="Domain" v={mock.primaryDomain} />
+        <Kv k="Broker ID" v={data.id} />
+        <Kv k="Name" v={data.name} />
+        <Kv k="Legal Entity" v={data.legalEntity ?? "—"} />
+        <Kv k="Region" v={data.region} />
+        <Kv k="Domain" v={data.primaryDomain ?? "—"} />
       </Section>
       <Section title="Operational">
-        <Kv k="Lifecycle" v={<Badge tone={lifecycleTone(mock.lifecycle)}>{mock.lifecycle}</Badge>} />
-        <Kv k="Launch" v={mock.launch} />
-        <Kv k="Environment" v={mock.environment} />
+        <Kv k="Lifecycle" v={<Badge tone={lifecycleTone(data.lifecycle)}>{data.lifecycle}</Badge>} />
+        <Kv k="Environment" v={data.environment} />
+        <Kv k="Plan" v={data.plan} />
       </Section>
       <Section title="Commercial">
-        <Kv k="Plan" v={mock.plan} />
-        <Kv k="Payment" v={<Badge tone={paymentTone(mock.payment)}>{mock.payment.replace("_"," ")}</Badge>} />
-        <Kv k="Outstanding" v={`$${mock.outstanding.toLocaleString()}`} />
+        <Kv k="Payment" v={<Badge tone={paymentTone(data.payment)}>{data.payment.replace("_", " ")}</Badge>} />
+        <Kv k="White Label" v={data.whiteLabel} />
       </Section>
       <Section title="Risk">
-        <Kv k="Compliance" v={mock.compliance} />
-        <Kv k="Security" v={<Badge tone={securityTone(mock.security)}>{mock.security.replace("_"," ")}</Badge>} />
-        <Kv k="Critical Alerts" v={mock.criticalAlerts} />
+        <Kv k="Compliance" v={data.compliance} />
+        <Kv k="Security" v={<Badge tone={securityTone(data.security)}>{data.security.replace("_", " ")}</Badge>} />
       </Section>
+      {data.feedBindings && data.feedBindings.length > 0 && (
+        <Section title="Feed Bindings">
+          {data.feedBindings.map((b) => (
+            <Kv key={b.id} k={b.provider?.name ?? b.providerId} v={<Badge tone="info">{b.override ?? "default"}</Badge>} />
+          ))}
+        </Section>
+      )}
+      {data.lpBindings && data.lpBindings.length > 0 && (
+        <Section title="LP Bindings">
+          {data.lpBindings.map((b) => (
+            <Kv key={b.id} k={b.lp?.name ?? b.lpId} v={<Badge tone="info">{b.routePolicy}</Badge>} />
+          ))}
+        </Section>
+      )}
     </div>
   );
 }
 
 function FeedPreview({ id }: { id: string }) {
-  const { data } = useApi<FeedProvider>(`/api/feed-providers/${id}`);
-  const mock = mockFeeds.find(x => x.id === id);
-  const f = data ?? mock;
-  if (!f) return <p className="text-fgdim">Feed provider not found.</p>;
+  const { data, loading } = useApi<FeedProvider>(`/api/feed-providers/${id}`);
+  if (loading) return <p className="text-fgdim">Loading…</p>;
+  if (!data) return <p className="text-fgdim">Feed provider not found.</p>;
   return (
     <div className="space-y-3">
       <Section title="Feed Provider">
-        <Kv k="Name" v={f.name} />
-        <Kv k="Mode" v={data ? data.mode : mock!.type} />
-        <Kv k="State" v={<Badge tone={serviceTone(f.state)}>{f.state.replace("_"," ")}</Badge>} />
+        <Kv k="Name" v={data.name} />
+        <Kv k="Mode" v={data.mode} />
+        <Kv k="State" v={<Badge tone={serviceTone(data.state)}>{data.state.replace("_", " ")}</Badge>} />
       </Section>
       <Section title="Performance">
-        <Kv k="Latency" v={`${f.latencyMs} ms`} />
-        <Kv k="Uptime (30d)" v={`${f.uptimePct}%`} />
-        <Kv k="Tick Delay" v={`${f.tickDelayMs} ms`} />
-        <Kv k="Quality Score" v={f.qualityScore} />
+        <Kv k="Latency" v={`${data.latencyMs} ms`} />
+        <Kv k="Uptime (30d)" v={`${data.uptimePct}%`} />
+        <Kv k="Tick Delay" v={`${data.tickDelayMs} ms`} />
+        <Kv k="Quality Score" v={data.qualityScore} />
       </Section>
       <Section title="Scope">
-        <Kv k="Symbols" v={f.symbols} />
+        <Kv k="Symbols" v={data.symbols} />
       </Section>
     </div>
   );
 }
 
 function LPPreview({ id }: { id: string }) {
-  const mock = mockLps.find(x => x.id === id);
-  if (!mock) return <p className="text-fgdim">LP not found.</p>;
+  const { data, loading } = useApi<LiquidityProvider>(`/api/lps/${id}`);
+  if (loading) return <p className="text-fgdim">Loading…</p>;
+  if (!data) return <p className="text-fgdim">LP not found.</p>;
   return (
     <div className="space-y-3">
       <Section title="Liquidity Provider">
-        <Kv k="Name" v={mock.name} />
-        <Kv k="Region" v={mock.region} />
-        <Kv k="Environment" v={mock.environment} />
-        <Kv k="Bridge" v={mock.bridge} />
-        <Kv k="State" v={<Badge tone={serviceTone(mock.state)}>{mock.state.replace("_"," ")}</Badge>} />
-      </Section>
-      <Section title="Routing Quality">
-        <Kv k="Avg Spread" v={mock.avgSpread} />
-        <Kv k="Reject Rate" v={`${mock.rejectRate}%`} />
-        <Kv k="Slippage" v={`${mock.slippageBps} bps`} />
-        <Kv k="Route Policies" v={mock.routePolicies} />
-        <Kv k="Bound Tenants" v={mock.boundTenants} />
+        <Kv k="Name" v={data.name} />
+        <Kv k="Region" v={data.region} />
+        <Kv k="Bridge" v={data.bridge} />
+        <Kv k="State" v={<Badge tone={serviceTone(data.state)}>{data.state.replace("_", " ")}</Badge>} />
       </Section>
     </div>
   );
 }
 
 function SymbolPreview({ code }: { code: string }) {
-  const mock = mockSymbols.find(x => x.code === code);
-  if (!mock) return <p className="text-fgdim">Symbol not found.</p>;
+  const { data, loading } = useApi<ApiSymbol>(`/api/symbols/${code}`);
+  if (loading) return <p className="text-fgdim">Loading…</p>;
+  if (!data) return <p className="text-fgdim">Symbol not found.</p>;
   return (
     <div className="space-y-3">
       <Section title="Symbol">
-        <Kv k="Code" v={mock.code} />
-        <Kv k="Description" v={mock.description} />
-        <Kv k="Group" v={mock.group} />
-        <Kv k="Status" v={mock.status} />
-        <Kv k="Health" v={mock.health} />
+        <Kv k="Code" v={data.code} />
+        <Kv k="Description" v={data.description} />
+        <Kv k="Group" v={data.group} />
+        {data.status && <Kv k="Status" v={data.status} />}
+        {data.health && <Kv k="Health" v={data.health} />}
       </Section>
       <Section title="Spec">
-        <Kv k="Pip Size" v={mock.pipSize} />
-        <Kv k="Contract Size" v={mock.contractSize} />
-        <Kv k="Digits" v={mock.digits} />
-        <Kv k="Tenants Mapped" v={mock.tenantsMapped} />
+        <Kv k="Pip Size" v={data.pipSize} />
+        <Kv k="Contract Size" v={data.contractSize} />
+        <Kv k="Digits" v={data.digits} />
+        {data.tenantsMapped !== undefined && <Kv k="Tenants Mapped" v={data.tenantsMapped} />}
       </Section>
     </div>
   );
 }
 
 function TicketPreview({ id }: { id: string }) {
-  const { data } = useApi<SupportTicket>(`/api/tickets/${id}`);
-  const mock = mockTickets.find(x => x.id === id);
-  const t = data ?? mock;
-  if (!t) return <p className="text-fgdim">Ticket not found.</p>;
+  const { data, loading } = useApi<SupportTicket>(`/api/tickets/${id}`);
+  if (loading) return <p className="text-fgdim">Loading…</p>;
+  if (!data) return <p className="text-fgdim">Ticket not found.</p>;
   return (
     <div className="space-y-3">
       <Section title="Ticket">
-        <Kv k="ID" v={t.id} />
-        <Kv k="Tenant" v={data?.tenant?.name ?? (mock as typeof mock)?.broker ?? t.tenantId} />
-        <Kv k="Category" v={t.category} />
-        <Kv k="Module" v={t.module} />
-        <Kv k="Priority" v={t.priority} />
-        <Kv k="SLA" v={<Badge tone={t.sla === "BREACHED" ? "bad" : t.sla === "DUE_SOON" ? "warn" : "good"}>{t.sla.replace("_"," ")}</Badge>} />
-        <Kv k="Status" v={t.status.replace("_"," ")} />
-        <Kv k="Assignee" v={t.assignee ?? "—"} />
+        <Kv k="ID" v={data.id} />
+        <Kv k="Tenant" v={data.tenant?.name ?? data.tenantId} />
+        <Kv k="Category" v={data.category} />
+        <Kv k="Module" v={data.module} />
+        <Kv k="Priority" v={data.priority} />
+        <Kv k="SLA" v={<Badge tone={data.sla === "BREACHED" ? "bad" : data.sla === "DUE_SOON" ? "warn" : "good"}>{data.sla.replace("_", " ")}</Badge>} />
+        <Kv k="Status" v={data.status.replace("_", " ")} />
+        <Kv k="Assignee" v={data.assignee ?? "—"} />
       </Section>
     </div>
   );
 }
 
 function IncidentPreview({ id }: { id: string }) {
-  const mock = mockIncidents.find(x => x.id === id);
-  if (!mock) return <p className="text-fgdim">Incident not found.</p>;
+  const { data, loading } = useApi<ApiIncident>(`/api/incidents/${id}`);
+  if (loading) return <p className="text-fgdim">Loading…</p>;
+  if (!data) return <p className="text-fgdim">Incident not found.</p>;
   return (
     <div className="space-y-3">
       <Section title="Incident">
-        <Kv k="ID" v={mock.id} />
-        <Kv k="Title" v={mock.title} />
-        <Kv k="Service" v={mock.service} />
-        <Kv k="Severity" v={<Badge tone={mock.severity === "SEV1" ? "bad" : mock.severity === "SEV2" ? "warn" : "info"}>{mock.severity}</Badge>} />
-        <Kv k="Status" v={mock.status} />
-        <Kv k="Started" v={mock.startedAt} />
-        <Kv k="Tenants Impacted" v={mock.tenantsImpacted} />
+        <Kv k="ID" v={data.id} />
+        <Kv k="Title" v={data.title} />
+        <Kv k="Service" v={data.service} />
+        <Kv k="Severity" v={<Badge tone={data.severity === "SEV1" ? "bad" : data.severity === "SEV2" ? "warn" : "info"}>{data.severity}</Badge>} />
+        <Kv k="Status" v={data.status} />
+        <Kv k="Started" v={data.startedAt} />
+        {data.tenantsImpacted !== undefined && <Kv k="Tenants Impacted" v={data.tenantsImpacted} />}
       </Section>
     </div>
   );
 }
-
-/* ─── Shared helpers ─── */
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -253,6 +222,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     </div>
   );
 }
+
 function Kv({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-2">
@@ -263,23 +233,26 @@ function Kv({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 function lifecycleTone(s: string): "good" | "warn" | "bad" | "info" {
-  if (s === "LIVE" || s === "READY") return "good";
-  if (s === "RESTRICTED" || s === "SUSPENDED" || s === "EXPIRED") return "bad";
-  if (s === "ONBOARDING" || s === "PROVISIONING" || s === "QA_REVIEW" || s === "CONFIG_PENDING") return "warn";
+  if (s === "LIVE") return "good";
+  if (s === "SUSPENDED" || s === "ARCHIVED") return "bad";
+  if (s === "RESTRICTED") return "warn";
   return "info";
 }
-function paymentTone(s: string): "good" | "warn" | "bad" {
-  if (s === "PAID") return "good";
-  if (s === "DUE_SOON" || s === "GRACE") return "warn";
-  return "bad";
+function paymentTone(s: string): "good" | "warn" | "bad" | "info" {
+  if (s === "PAID" || s === "CURRENT") return "good";
+  if (s === "OVERDUE") return "bad";
+  if (s === "DUE_SOON") return "warn";
+  return "info";
 }
-function securityTone(s: string): "good" | "warn" | "bad" {
+function securityTone(s: string): "good" | "warn" | "bad" | "info" {
   if (s === "SAFE") return "good";
+  if (s === "HIGH_RISK" || s === "CRITICAL") return "bad";
   if (s === "GUARDED" || s === "ELEVATED") return "warn";
-  return "bad";
+  return "info";
 }
-function serviceTone(s: string): "good" | "warn" | "bad" {
+function serviceTone(s: string): "good" | "warn" | "bad" | "info" {
   if (s === "RUNNING") return "good";
   if (s === "DEGRADED" || s === "FAILOVER_ACTIVE") return "warn";
-  return "bad";
+  if (s === "DOWN" || s === "STOPPED") return "bad";
+  return "info";
 }

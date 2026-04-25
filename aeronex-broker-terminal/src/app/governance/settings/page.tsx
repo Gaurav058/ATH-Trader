@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { apiPatch } from "@/lib/api-client";
 
 const KEY = "aeronex-broker-terminal-prefs";
 
@@ -24,6 +25,7 @@ const DEFAULTS: Prefs = {
 export default function Page() {
   const [prefs, setPrefs] = React.useState<Prefs>(DEFAULTS);
   const [saved, setSaved] = React.useState(false);
+  const [saveErr, setSaveErr] = React.useState(false);
 
   React.useEffect(() => {
     try {
@@ -32,9 +34,17 @@ export default function Page() {
     } catch {}
   }, []);
 
-  const save = () => {
+  const save = async () => {
+    setSaveErr(false);
     try {
       window.localStorage.setItem(KEY, JSON.stringify(prefs));
+      // Also persist to server — surface errors
+      try {
+        await apiPatch("/api/me", { preferences: prefs });
+      } catch {
+        setSaveErr(true);
+        setTimeout(() => setSaveErr(false), 4000);
+      }
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch {}
@@ -46,7 +56,7 @@ export default function Page() {
 
   return (
     <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Governance", "Terminal Settings"]} title="Terminal Settings" actions={saved ? <Badge tone="good">Saved</Badge> : <Badge tone="neutral">Local to this browser</Badge>} />
+      <PageHeader crumbs={["Governance", "Terminal Settings"]} title="Terminal Settings" actions={saveErr ? <Badge tone="bad">Server sync failed — saved locally only</Badge> : saved ? <Badge tone="good">Saved</Badge> : <Badge tone="neutral">Local to this browser</Badge>} />
 
       <Card>
         <CardHeader title="Display" subtitle="UI density + theme preferences (client-side only)" />

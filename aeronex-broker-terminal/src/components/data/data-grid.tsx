@@ -26,7 +26,7 @@ export function DataGrid<T extends {}>({
 }) {
   const [selected, setSelected] = React.useState<string | number | null>(null);
   return (
-    <div className="overflow-auto rounded border border-line bg-ink-800 shadow-panel">
+    <div className="overflow-auto rounded border border-line bg-ink-800 shadow-panel panel-glow">
       <table className="w-full border-separate border-spacing-0 text-xs">
         <thead className="sticky top-0 z-10 bg-ink-700">
           <tr>
@@ -35,7 +35,7 @@ export function DataGrid<T extends {}>({
                 key={String(c.key)}
                 style={{ width: c.width }}
                 className={cn(
-                  "whitespace-nowrap border-b border-line px-3 py-2 text-left text-2xs font-semibold uppercase tracking-wider text-fgdim",
+                  "whitespace-nowrap border-b border-line px-3 py-1.5 text-left text-[9px] font-semibold uppercase tracking-widest text-muted",
                   c.align === "right" && "text-right",
                   c.align === "center" && "text-center"
                 )}
@@ -72,7 +72,7 @@ export function DataGrid<T extends {}>({
                   <td
                     key={String(c.key)}
                     className={cn(
-                      "mono-tab whitespace-nowrap border-b border-line/40 px-3 py-1.5",
+                      "mono-tab whitespace-nowrap border-b border-line/40 px-3 py-1.5 text-fg-1",
                       c.align === "right" && "text-right",
                       c.align === "center" && "text-center"
                     )}

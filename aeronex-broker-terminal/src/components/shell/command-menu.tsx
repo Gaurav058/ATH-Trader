@@ -184,7 +184,7 @@ export function CommandMenu() {
     <>
       <nav
         ref={ref}
-        className="flex items-center border-b border-line bg-ink-800 px-1 text-xs"
+        className="flex items-center border-b border-line bg-ink-900 px-1 text-[10.5px]"
       >
         {Object.keys(MENUS).map((name) => (
           <div key={name} className="relative">
@@ -192,26 +192,26 @@ export function CommandMenu() {
               onClick={() => setOpen(open === name ? null : name)}
               onMouseEnter={() => open && setOpen(name)}
               className={cn(
-                "px-2.5 py-2 hover:bg-ink-600",
-                open === name && "bg-ink-600 text-fg"
+                "px-2.5 py-2 text-muted hover:bg-ink-700 hover:text-fg-1 transition-colors",
+                open === name && "bg-ink-700 text-fg"
               )}
             >
               {name}
             </button>
             {open === name && (
-              <div className="absolute left-0 top-full z-50 min-w-[220px] rounded border border-line bg-ink-800 py-1 shadow-xl">
+              <div className="absolute left-0 top-full z-50 min-w-[220px] rounded border border-line bg-ink-800 py-1 shadow-drop">
                 {filter(MENUS[name]).map((item, i) => (
                   <button
                     key={i}
                     disabled={item.disabled}
                     onClick={() => exec(item)}
                     className={cn(
-                      "flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-xs",
+                      "flex w-full items-center justify-between gap-4 px-3 py-1.5 text-left text-[10.5px] transition-colors",
                       item.disabled
-                        ? "text-fgdim/60 cursor-not-allowed"
+                        ? "text-muted cursor-not-allowed"
                         : item.danger
                         ? "text-bad hover:bg-bad/10"
-                        : "text-fg hover:bg-ink-600"
+                        : "text-fg-1 hover:bg-ink-700 hover:text-fg"
                     )}
                   >
                     <span>{item.label}</span>

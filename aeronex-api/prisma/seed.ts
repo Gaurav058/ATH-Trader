@@ -1,14 +1,37 @@
 /**
  * AeroNex seed — mirrors the mock data already used in the three frontends so
  * the portals hit live tenant / feed / LP / symbol / account data once wired up.
+ *
+ * PRODUCTION SAFETY:
+ *   This seed embeds insecure defaults (shared TOTP secret + known test123
+ *   password) suitable only for local dev / staging rehearsal. It refuses to
+ *   run against a production database unless the caller explicitly opts in
+ *   with SEED_ALLOW_INSECURE_DEFAULTS=1. Never set that flag in production.
  */
 import { PrismaClient, Realm, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+if (
+  process.env.NODE_ENV === "production" &&
+  process.env.SEED_ALLOW_INSECURE_DEFAULTS !== "1"
+) {
+  console.error(
+    "[SEED FATAL] Refusing to run against a production database with insecure defaults.\n" +
+    "  This seed installs a shared TOTP secret and a known default password.\n" +
+    "  Set SEED_ALLOW_INSECURE_DEFAULTS=1 only if you fully understand the risk.\n"
+  );
+  process.exit(1);
+}
+
+// Fixed TOTP secret for all seed accounts — DEV/STAGE ONLY.
+// Rotate or replace with per-user enrollment before any production use.
+const SEED_TOTP_SECRET = process.env.SEED_TOTP_SECRET || "JBSWY3DPEHPK3PXP";
+const SEED_PASSWORD = process.env.SEED_DEFAULT_PASSWORD || "test123";
+
 async function main() {
-  const pw = await bcrypt.hash("aeronex123", 10);
+  const pw = await bcrypt.hash(SEED_PASSWORD, 10);
 
   // ── Feed providers ──────────────────────────────────────────
   await prisma.feedProvider.createMany({
@@ -78,10 +101,17 @@ async function main() {
   ];
   for (const b of bindings) {
     await prisma.tenantFeedBinding.upsert({
-      where: { tenantId_providerId: { tenantId: b.tenantId, providerId: b.providerId } },
+      where: {
+        tenantId_providerId_environment: {
+          tenantId: b.tenantId,
+          providerId: b.providerId,
+          environment: "PROD",
+        },
+      },
       update: {}, create: b,
     });
   }
+
   const lpBindings = [
     { tenantId: "BRK-1001", lpId: "LP-01", routePolicy: "A-Book Pass-through" },
     { tenantId: "BRK-1002", lpId: "LP-02", routePolicy: "Hybrid by Symbol" },
@@ -100,8 +130,18 @@ async function main() {
   const mkUser = (email: string, name: string, realm: Realm, role: Role, tenantId: string | null) =>
     prisma.user.upsert({
       where: { email },
-      update: {},
-      create: { email, name, passwordHash: pw, realm, role, tenantId },
+      update: {
+        passwordHash: pw,
+        twoFactorEnabled: true,
+        twoFactorSecret: SEED_TOTP_SECRET,
+        twoFactorEnrolledAt: new Date(),
+      },
+      create: {
+        email, name, passwordHash: pw, realm, role, tenantId,
+        twoFactorEnabled: true,
+        twoFactorSecret: SEED_TOTP_SECRET,
+        twoFactorEnrolledAt: new Date(),
+      },
     });
 
   await mkUser("admin@aeronex.io",       "N. Osei",   "INFRAOS", "PROVIDER_ADMIN", null);
@@ -470,10 +510,12 @@ async function main() {
   }
 
   console.log("✓ Seeded AeroNex ecosystem");
-  console.log("  Login with:");
-  console.log("    admin@aeronex.io / aeronex123     (InfraOS · PROVIDER_ADMIN)");
-  console.log("    admin@halcyonfx.com / aeronex123  (Broker · BROKER_ADMIN · BRK-1001)");
-  console.log("    trader@example.com / aeronex123   (Client · TRADER · BRK-1001)");
+  console.log("  Login with (password: test123 | 2FA enabled):");
+  console.log("    admin@aeronex.io       (InfraOS · PROVIDER_ADMIN)");
+  console.log("    admin@halcyonfx.com    (Broker · BROKER_ADMIN · BRK-1001)");
+  console.log("    trader@example.com     (Client · TRADER · BRK-1001)");
+  console.log("  TOTP Secret (all accounts): " + SEED_TOTP_SECRET);
+  console.log("  Add to authenticator app manually or use otpauth://totp/AeroNex:seed?secret=" + SEED_TOTP_SECRET);
 }
 
 main()

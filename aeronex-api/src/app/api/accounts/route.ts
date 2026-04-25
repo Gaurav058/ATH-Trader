@@ -11,10 +11,7 @@ export async function GET(req: Request) {
   if (!isCtx(ctx)) return ctx;
 
   if (ctx.realm === "CLIENT") {
-    // Resolve the client using the same fallback chain as ticket creation:
-    // 1. Find User by ID → use their email
-    // 2. Find Client by that email within tenant
-    // 3. Fallback: first active Client in the tenant (demo safety net)
+    // Resolve accounts strictly for the authenticated client only.
     const user = await prisma.user.findUnique({ where: { id: ctx.userId } });
     const emailToSearch = user?.email ?? ctx.email;
     const tenantId = user?.tenantId ?? ctx.tenantId;
@@ -27,15 +24,6 @@ export async function GET(req: Request) {
         where: { tenantId, email: emailToSearch },
       });
       if (client) clientId = client.id;
-    }
-
-    // Fallback: first active client in tenant (demo mode safety net)
-    if (!clientId) {
-      const fallbackClient = await prisma.client.findFirst({
-        where: { tenantId, status: "ACTIVE" },
-        orderBy: { createdAt: "asc" },
-      });
-      if (fallbackClient) clientId = fallbackClient.id;
     }
 
     if (!clientId) return json([]);

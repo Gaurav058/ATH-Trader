@@ -63,6 +63,7 @@ export const NAV: NavGroup[] = [
     label: "Platform Configuration",
     items: [
       { href: "/config/system",         label: "Configuration System", icon: Settings2 },
+      { href: "/config/master-controls", label: "Master Controls",     icon: Settings2 },
       { href: "/config/flags",          label: "Feature Flags",        icon: Flag },
       { href: "/config/templates",      label: "Templates",            icon: FileText },
       { href: "/config/templates/branding", label: "Auto-Branding",    icon: Palette },

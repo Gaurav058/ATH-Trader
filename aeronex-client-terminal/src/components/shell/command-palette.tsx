@@ -42,6 +42,12 @@ export function CommandPalette() {
   }, [open]);
 
   React.useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener("open-command-palette", onOpen as EventListener);
+    return () => window.removeEventListener("open-command-palette", onOpen as EventListener);
+  }, []);
+
+  React.useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 10);
     else { setQ(""); setHits([]); setActive(0); setErr(null); }
   }, [open]);

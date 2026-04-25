@@ -3,18 +3,6 @@ import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
 
-// ─── IMPORTANT ───────────────────────────────────────────────
-// New columns were added to SupportTicket in schema.prisma:
-//   subject, description, requestPayload, responsePayload,
-//   submittedBy, submitterEmail, clientId, resolvedBy, resolvedAt, denyReason
-//
-// To activate them, run once on your machine:
-//   cd aeronex-api && npx prisma db push && npx prisma generate
-//
-// Until that migration runs, the code below falls back to
-// storing extended data inside the existing `severity` field as JSON.
-// ──────────────────────────────────────────────────────────────
-
 /** Returns true once the new columns exist in the DB */
 let _columnsReady: boolean | null = null;
 async function hasNewColumns(): Promise<boolean> {

@@ -43,15 +43,17 @@ export type LiquidityProvider = {
 export type Account = {
   id: string; tenantId: string; clientId: string;
   type: "LIVE" | "DEMO"; server: string; currency: string; leverage: string;
-  balance: number; equity: number; freeMargin: number; marginLevel: number;
-  status: "ACTIVE" | "LOCKED" | "CLOSED";
+  balance: number; equity: number; freeMargin: number; marginLevel: number | null;
+  status: "ACTIVE" | "READ_ONLY" | "FROZEN" | "CLOSED";
 };
 
 export type Trade = {
   id: string; accountId: string; tenantId: string;
   symbol: string; side: "BUY" | "SELL"; volume: number;
+  type?: "MARKET" | "LIMIT" | "STOP";
   openPrice: number; closePrice: number | null;
-  profit: number | null; status: "OPEN" | "CLOSED";
+  pnl: number; sl: number | null; tp: number | null;
+  status: "OPEN" | "PENDING" | "CLOSED" | "CANCELED" | "REJECTED";
   openedAt: string; closedAt: string | null;
 };
 

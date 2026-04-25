@@ -49,7 +49,7 @@ export default function PositionDetailPage() {
   if (!trade) return <div className="p-4 text-fgdim">Loading…</div>;
 
   const isOpen = trade.status === "OPEN";
-  const pnl = mark?.pnl ?? trade.profit ?? 0;
+  const pnl = mark?.pnl ?? trade.pnl ?? 0;
   const currentPrice = mark?.mark ?? trade.closePrice ?? trade.openPrice;
 
   return (

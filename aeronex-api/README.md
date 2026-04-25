@@ -70,7 +70,7 @@ CLIENT:  TRADER
 
 ## Seeded credentials
 
-All users share password **`aeronex123`**.
+All users share password **`test123`**.
 
 ```
 admin@aeronex.io        InfraOS · PROVIDER_ADMIN

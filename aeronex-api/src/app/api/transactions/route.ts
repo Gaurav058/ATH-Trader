@@ -1,4 +1,4 @@
-import { authorize, json, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
+import { authorize, json, json400, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 
 /**
@@ -25,6 +25,19 @@ export async function GET(req: Request) {
   const limitRaw = Number(url.searchParams.get("limit") ?? "200");
   const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 200, 1), 1000);
 
+  // CLIENT realm: restrict to accounts owned by this client
+  let clientAccountIds: string[] | undefined;
+  if (ctx.realm === "CLIENT") {
+    const client = await prisma.client.findFirst({
+      where: { email: ctx.email, tenantId: ctx.tenantId! },
+      include: { accounts: { select: { id: true } } },
+    });
+    clientAccountIds = client?.accounts.map((a) => a.id) ?? [];
+    if (accountId && !clientAccountIds.includes(accountId)) {
+      return json400("Account not found");
+    }
+  }
+
   const createdAt: { gte?: Date; lte?: Date } = {};
   if (from) { const d = new Date(from); if (!Number.isNaN(d.getTime())) createdAt.gte = d; }
   if (to)   { const d = new Date(to);   if (!Number.isNaN(d.getTime())) createdAt.lte = d; }
@@ -32,7 +45,11 @@ export async function GET(req: Request) {
   const rows = await prisma.transaction.findMany({
     where: {
       tenantId: ctx.tenantId!,
-      ...(accountId ? { accountId } : {}),
+      ...(accountId
+        ? { accountId }
+        : clientAccountIds
+          ? { accountId: { in: clientAccountIds } }
+          : {}),
       ...(kind ? { kind: kind as "DEPOSIT" | "WITHDRAWAL" | "TRANSFER_IN" | "TRANSFER_OUT" | "CREDIT_ADJUSTMENT" | "FEE" | "TRADE_PNL" } : {}),
       ...(Object.keys(createdAt).length ? { createdAt } : {}),
     },

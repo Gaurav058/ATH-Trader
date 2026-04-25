@@ -32,7 +32,7 @@ export default function Page() {
         <CardHeader title="Change Policy" subtitle="Leverage and group changes must be requested through Support" />
         <CardBody className="text-xs text-fgdim">
           Clients cannot self-adjust leverage or trading group. Open a support ticket describing the change and the
-          broker's risk team will review it against the tenant risk policy.
+          broker&apos;s risk team will review it against the tenant risk policy.
         </CardBody>
       </Card>
 

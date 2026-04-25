@@ -19,7 +19,7 @@ type Quote = {
 export default function SymbolDetailPage() {
   const { symbol } = useParams<{ symbol: string }>();
   const router = useRouter();
-  const { oneClickTrading } = useShell();
+  const { oneClickTrading, account } = useShell();
   const sym = decodeURIComponent(symbol).toUpperCase();
   const [q, setQ] = React.useState<Quote | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
@@ -67,11 +67,15 @@ export default function SymbolDetailPage() {
     if (!q) return;
     setSubmitting(true);
     try {
+      const vol = Number(oneClickVolume);
+      if (!account) throw new Error("Select an account first");
+      if (!Number.isFinite(vol) || vol <= 0) throw new Error("Invalid volume");
       await apiPost("/api/trades", {
+        accountId: account,
         symbol: sym,
         side,
-        volume: Number(oneClickVolume),
-        type: "MARKET",
+        volume: vol,
+        openPrice: side === "BUY" ? q.ask : q.bid,
       });
       setFlashMsg({ text: `${side} ${sym} ${oneClickVolume} @ ${side === "BUY" ? q.ask.toFixed(5) : q.bid.toFixed(5)}`, type: "success" });
       setTimeout(() => setFlashMsg(null), 2500);

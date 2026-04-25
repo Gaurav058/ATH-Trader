@@ -14,20 +14,32 @@ export function RealmGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const onLogin = pathname === "/login";
+  const onRegister = pathname === "/register";
 
   const onChangePassword = pathname === "/change-password";
 
   useEffect(() => {
-    if (status === "anon" && !onLogin) {
-      router.replace(`/login?next=${encodeURIComponent(pathname || "/")}`);
+    if (status === "anon" && !onLogin && !onRegister) {
+      // Preserve root terminal-home contract: / resolves through /terminal first.
+      if (pathname === "/") {
+        router.replace("/terminal");
+      } else {
+        router.replace(`/login?next=${encodeURIComponent(pathname || "/")}`);
+      }
+    }
+    // A stale session from another portal (cookies are port-agnostic on the
+    // same hostname) must be cleared automatically; otherwise the user is
+    // stranded on the "Wrong portal" panel. This tightens realm separation.
+    if (status === "wrong-realm") {
+      void signOut();
     }
     // Redirect to change-password page when mustChangePassword is true
-    if (status === "authed" && user?.mustChangePassword && !onChangePassword && !onLogin) {
+    if (status === "authed" && user?.mustChangePassword && !onChangePassword && !onLogin && !onRegister) {
       router.replace("/change-password");
     }
-  }, [status, pathname, router, onLogin, onChangePassword, user?.mustChangePassword]);
+  }, [status, pathname, router, onLogin, onRegister, onChangePassword, user?.mustChangePassword, signOut]);
 
-  if (onLogin || onChangePassword) return <>{children}</>;
+  if (onLogin || onRegister || onChangePassword) return <>{children}</>;
 
   if (status === "loading") {
     return (

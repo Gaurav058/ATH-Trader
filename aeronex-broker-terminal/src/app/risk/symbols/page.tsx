@@ -63,16 +63,16 @@ export default function SymbolsPage() {
   const saveSettings = async () => {
     if (!selectedSymbol) return;
     try {
-      // For now, demo mode — store locally and show toast
-      // In production, this would call: await apiPatch(`/api/symbols/${selectedSymbol.code}`, formData);
+      const updated = await apiPatch<Record<string, unknown>>(`/api/symbols`, { code: selectedSymbol.code, ...formData });
       setSymbols((prev) =>
-        prev ? prev.map((s) => s.code === selectedSymbol.code ? { ...s, ...formData } : s) : null
+        prev ? prev.map((s) => s.code === selectedSymbol.code ? { ...s, ...updated } : s) : null
       );
       setToast({ msg: `Settings saved for ${selectedSymbol.code}`, type: "good" });
       setTimeout(() => setToast(null), 3000);
       closeModal();
     } catch (e) {
       setToast({ msg: e instanceof ApiError ? e.message : "Save failed", type: "bad" });
+      setTimeout(() => setToast(null), 5000);
     }
   };
 

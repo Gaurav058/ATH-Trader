@@ -42,9 +42,9 @@ export default function Page() {
       <Card>
         <CardHeader title="Getting Help" subtitle="Short answers to common questions — open a ticket for anything else" />
         <CardBody className="text-xs text-fgdim">
-          Can't find what you need?{" "}
+          Can&apos;t find what you need?{" "}
           <Link href="/support/tickets" className="text-brand-400 hover:underline">Open a support ticket</Link>{" "}
-          and a broker support agent will respond within your tenant's SLA.
+          and a broker support agent will respond within your tenant&apos;s SLA.
         </CardBody>
       </Card>
 

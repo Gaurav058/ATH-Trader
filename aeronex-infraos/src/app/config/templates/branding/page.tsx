@@ -117,16 +117,32 @@ export default function Page() {
     setIsSaving(true);
     setSaveMessage(null);
     try {
-      const formData = new FormData();
-      formData.append("name", name);
-      formData.append("primary", primary);
-      formData.append("domain", domain);
-      formData.append("wordmark", wordmark);
-      if (logoFile) formData.append("logo", logoFile);
-      if (faviconFile) formData.append("favicon", faviconFile);
+      // Convert logo/favicon files to base64 data URIs for API storage
+      let logoUrl: string | undefined;
+      let faviconUrl: string | undefined;
 
-      await apiPost("/api/config/branding", Object.fromEntries(formData) as unknown);
-      setSaveMessage({ type: "success", text: "Brand package saved successfully!" });
+      if (logoFile) {
+        logoUrl = await fileToDataUri(logoFile);
+      } else if (logoPreview) {
+        logoUrl = logoPreview;
+      }
+      if (faviconFile) {
+        faviconUrl = await fileToDataUri(faviconFile);
+      } else if (faviconPreview) {
+        faviconUrl = faviconPreview;
+      }
+
+      await apiPost("/api/config/branding", {
+        name,
+        primary,
+        domain,
+        wordmark,
+        logoUrl,
+        faviconUrl,
+        cssVariables: css,
+        preset,
+      });
+      setSaveMessage({ type: "success", text: "Brand package saved to tenant record!" });
     } catch (error) {
       setSaveMessage({
         type: "error",
@@ -136,6 +152,15 @@ export default function Page() {
       setIsSaving(false);
     }
   };
+
+  function fileToDataUri(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
 
   return (
     <div className="space-y-3 p-4">

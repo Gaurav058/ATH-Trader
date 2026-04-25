@@ -15,6 +15,18 @@ export interface Symbol {
 
 export interface Candle { t: number; o: number; h: number; l: number; c: number; }
 
+export interface ChartPoint {
+  index: number;
+  price: number;
+}
+
+export interface ChartAnnotation {
+  id: string;
+  kind: "trendline" | "hline" | "rect" | "fib";
+  start: ChartPoint;
+  end?: ChartPoint | null;
+}
+
 export interface Position {
   id: string;
   symbol: string;

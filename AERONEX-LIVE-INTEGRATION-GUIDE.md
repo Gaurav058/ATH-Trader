@@ -1,4 +1,4 @@
-# AeroNex — Live Production Integration Guide
+psql -U postgres -c "CREATE DATABASE aeronex;"# AeroNex — Live Production Integration Guide
 
 > Everything your team needs to take AeroNex from demo mode to live trading across all three portals (InfraOS, Broker Terminal, Client Terminal).
 
@@ -340,6 +340,48 @@ If operating as a regulated broker, you will also need:
 | **PCI DSS** | Stripe handles this if using Stripe | Self-assessment if handling cards directly |
 | **Data Residency** | AWS/GCP region selection | EU brokers must keep data in EU |
 | **AML Reporting** | GoAML, AUSTRAC, FinCEN | Suspicious transaction reporting |
+
+---
+
+## Pre-Production Checklist (Required Final Actions)
+
+> Identified during system-level restart/recovery pass (2026-04-19). All items must be resolved before going live.
+
+### MUST (Blocking for Production)
+
+| # | Action | Owner | Details |
+|---|--------|-------|---------|
+| 1 | **Deploy with process manager** | DevOps | All 4 services currently run as bare `next start` in terminal sessions with no auto-restart on crash. Use PM2, systemd, Docker with restart policy, or Kubernetes. |
+| 2 | **Add TLS termination** | DevOps | All services run on plain HTTP. Add a reverse proxy (nginx, Caddy, or cloud LB) with SSL certificates. Use Let's Encrypt for free certs. |
+| 3 | **Configure SMTP for each tenant** | Admin | `/api/config/smtp` returns `{"configured":false}`. Email-dependent features (password reset, margin call alerts, KYC notifications) will fail silently. Configure host, port, and credentials via the SMTP config endpoint or SendGrid integration (Phase 4). |
+| 4 | **Run full UAT test suite** | QA | Execute end-to-end test flows with real users in staging: login → place trade → deposit → withdraw → KYC upload → password change → logout. |
+
+### SHOULD (Required Before Go-Live)
+
+| # | Action | Owner | Details |
+|---|--------|-------|---------|
+| 5 | **Set `NODE_ENV=production` explicitly** | DevOps | `next start` defaults to production but relying on implicit default is fragile. Set in `.env`, Docker ENV, or system environment. |
+| 6 | **Use `prisma migrate deploy` in CI/CD** | DevOps | Current state has 2 migrations retroactively resolved via `prisma migrate resolve --applied` (schema was synced with `db push`). Future deployments must use `prisma migrate deploy` for clean migration history. |
+| 7 | **Implement JWT token blacklist or reduce session lifetime** | Backend | Current JWT sessions last 8 hours with no server-side revocation. A compromised token stays valid until expiry. Add a Redis-backed blacklist or reduce `maxAge` in NextAuth config. |
+| 8 | **Set up PostgreSQL replication and automated backups** | DBA | Current setup is a single PostgreSQL 18.3 instance with no failover. Production requires HA (streaming replication or managed service like Supabase/Neon/RDS). Use the existing `scripts/db-backup.ts` for automated backup scheduling. |
+| 9 | **Penetration test** | Security | Validate OWASP Top 10 coverage in staging. CSRF enforcement (403), RBAC guards (403), and auth guards (401) are confirmed working, but external pen test is required for compliance. |
+| 10 | **Load test under expected concurrency** | QA | Use the existing `scripts/loadtest/k6-aeronex.js` to simulate realistic concurrent user load. Verify response times, connection pool behavior, and memory stability. |
+
+### Current Verified State (Post-Restart Pass)
+
+| Check | Status |
+|-------|--------|
+| All 4 apps build and run in production mode | ✅ |
+| Controlled shutdown → restart with zero data loss | ✅ |
+| Authentication (3 roles: INFRAOS, BROKER, CLIENT) | ✅ |
+| CSRF enforcement (missing header → 403) | ✅ |
+| RBAC guards (wrong role → 403) | ✅ |
+| Auth guard (no session → 401) | ✅ |
+| Read/write paths (tickets, config, watchlist) | ✅ |
+| Portal → API proxy routing (Broker :4100, Client :4101) | ✅ |
+| Database integrity (36 tables, Prisma schema in sync) | ✅ |
+| Process stability (8 node processes, max 135MB, no leaks) | ✅ |
+| Server logs clean (zero fatal/crash/unhandled errors) | ✅ |
 
 ---
 

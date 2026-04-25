@@ -21,7 +21,7 @@ type Quote = {
 
 type Watchlist = { id: string; name: string; symbols: string[] };
 
-const FALLBACK_QUOTES: Quote[] = [
+const FALLBACK_QUOTES_SRC: Quote[] = [
   ["EURUSD", 1.0874, 1.0875, 1.0875, 1.0912, 1.0840,  0.15],
   ["GBPUSD", 1.2512, 1.2513, 1.2513, 1.2560, 1.2480, -0.12],
   ["USDJPY", 152.34, 152.36, 152.35, 152.80, 151.90,  0.22],
@@ -35,6 +35,13 @@ const FALLBACK_QUOTES: Quote[] = [
   dailyHigh: Number(dailyHigh), dailyLow: Number(dailyLow), changePct: Number(changePct),
   volume24h: null, updatedAt: new Date().toISOString(),
 }));
+
+// In production the terminal must never render fabricated prices or synthetic jitter.
+// Opt-in via NEXT_PUBLIC_ALLOW_MOCK=1 for demo / offline rehearsal only.
+const ALLOW_MOCK =
+  process.env.NODE_ENV !== "production" ||
+  process.env.NEXT_PUBLIC_ALLOW_MOCK === "1";
+const FALLBACK_QUOTES: Quote[] = ALLOW_MOCK ? FALLBACK_QUOTES_SRC : [];
 
 export default function Page() {
   const [quotes, setQuotes] = React.useState<Quote[]>(FALLBACK_QUOTES);
@@ -51,7 +58,9 @@ export default function Page() {
     } catch (e) {
       setLive(false);
       setErr(e instanceof ApiError ? `API ${e.status}` : "offline");
-      // Jitter mock prices so the tape still "moves"
+      // Jitter mock prices so the tape still "moves" — disabled in production to
+      // avoid rendering synthetic movement when the API is actually failing.
+      if (!ALLOW_MOCK) return;
       setQuotes((prev) => prev.map((q) => {
         const d = (Math.random() - 0.5) * q.last * 0.0008;
         return { ...q, last: +(q.last + d).toFixed(5), bid: +(q.bid + d).toFixed(5), ask: +(q.ask + d).toFixed(5), updatedAt: new Date().toISOString() };
@@ -61,7 +70,11 @@ export default function Page() {
 
   React.useEffect(() => {
     loadQuotes();
-    apiGet<Watchlist>("/api/watchlist").then(setWl).catch(() => setWl({ id: "mock", name: "Default", symbols: ["EURUSD", "XAUUSD", "BTCUSD"] }));
+    apiGet<Watchlist>("/api/watchlist").then(setWl).catch(() => {
+      // Only fall back to an in-memory demo watchlist when mocks are allowed.
+      if (ALLOW_MOCK) setWl({ id: "mock", name: "Default", symbols: ["EURUSD", "XAUUSD", "BTCUSD"] });
+      else setWl(null);
+    });
   }, [loadQuotes]);
 
   // Live tick stream (SSE) — merges into the quotes table as ticks arrive.
@@ -93,19 +106,30 @@ export default function Page() {
 
   async function toggleFav(sym: string) {
     if (!wl) return;
+    const prevSymbols = [...wl.symbols];
     if (favSet.has(sym)) {
+      // Optimistic remove
+      setWl({ ...wl, symbols: wl.symbols.filter((s) => s !== sym) });
       try {
         const updated = await api<Watchlist>(`/api/watchlist/${sym}`, { method: "DELETE" });
         setWl(updated);
       } catch {
-        setWl({ ...wl, symbols: wl.symbols.filter((s) => s !== sym) });
+        // Revert on failure
+        setWl({ ...wl, symbols: prevSymbols });
+        setErr("Failed to update watchlist");
+        setTimeout(() => setErr(null), 3000);
       }
     } else {
+      // Optimistic add
+      setWl({ ...wl, symbols: [...wl.symbols, sym] });
       try {
         const updated = await apiPost<Watchlist>("/api/watchlist", { symbol: sym });
         setWl(updated);
       } catch {
-        setWl({ ...wl, symbols: [...wl.symbols, sym] });
+        // Revert on failure
+        setWl({ ...wl, symbols: prevSymbols });
+        setErr("Failed to update watchlist");
+        setTimeout(() => setErr(null), 3000);
       }
     }
   }
@@ -118,7 +142,8 @@ export default function Page() {
       const updated = await apiPost<Watchlist>("/api/watchlist", { symbol: sym });
       setWl(updated);
     } catch {
-      setWl(wl ? { ...wl, symbols: Array.from(new Set([...wl.symbols, sym])) } : null);
+      setErr("Failed to add symbol to watchlist");
+      setTimeout(() => setErr(null), 3000);
     }
   }
 
@@ -148,8 +173,16 @@ export default function Page() {
           <div className="flex items-center gap-2">
             {sseStatus === "open" ? <Badge tone="brand">Live · stream</Badge>
               : live ? <Badge tone="brand">Live</Badge>
-              : <Badge tone="warn">Offline · synthetic tick</Badge>}
+              : ALLOW_MOCK
+                ? <Badge tone="warn">Offline · synthetic tick</Badge>
+                : <Badge tone="warn">Market data degraded — retrying…</Badge>}
             {err && !live && <span className="text-2xs text-fgdim">{err}</span>}
+            {!live && !ALLOW_MOCK && (
+              <button
+                onClick={() => loadQuotes()}
+                className="rounded border border-line bg-ink-800 px-2 py-0.5 text-2xs hover:bg-ink-700"
+              >Retry</button>
+            )}
           </div>
         }
       />

@@ -20,8 +20,7 @@ export async function GET(_req: Request, ctxParams: { params: Promise<{ id: stri
   if (!trade) return json404("Trade not found");
   if (trade.tenantId !== ctx.tenantId) return json403("Out of tenant scope");
   if (ctx.realm === "CLIENT") {
-    const u = await prisma.user.findUnique({ where: { id: ctx.userId } });
-    if (!u || trade.account.client?.email !== u.email) return json403("Not your trade");
+    if (trade.account.client?.email !== ctx.email) return json403("Not your trade");
   }
   return json(trade);
 }
@@ -29,9 +28,10 @@ export async function GET(_req: Request, ctxParams: { params: Promise<{ id: stri
 const PatchTrade = z.object({
   sl: z.number().nullable().optional(),
   tp: z.number().nullable().optional(),
+  status: z.enum(["CANCELED"]).optional(),
 });
 
-async function loadAndGuard(id: string, tenantId: string | null, realm: string, userId: string) {
+async function loadAndGuard(id: string, tenantId: string | null, realm: string, email: string) {
   const trade = await prisma.trade.findUnique({
     where: { id },
     include: { account: { include: { client: { select: { email: true } } } } },
@@ -39,8 +39,7 @@ async function loadAndGuard(id: string, tenantId: string | null, realm: string, 
   if (!trade) return { trade: null as never, err: json404("Trade not found") };
   if (trade.tenantId !== tenantId) return { trade: null as never, err: json403("Out of tenant scope") };
   if (realm === "CLIENT") {
-    const u = await prisma.user.findUnique({ where: { id: userId } });
-    if (!u || trade.account.client?.email !== u.email) return { trade: null as never, err: json403("Not your trade") };
+    if (trade.account.client?.email !== email) return { trade: null as never, err: json403("Not your trade") };
   }
   return { trade, err: null as never };
 }
@@ -56,8 +55,24 @@ export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: str
   const parsed = PatchTrade.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return json400(parsed.error.issues[0]?.message ?? "Invalid body");
 
-  const { trade, err } = await loadAndGuard(id, ctx.tenantId, ctx.realm, ctx.userId);
+  const { trade, err } = await loadAndGuard(id, ctx.tenantId, ctx.realm, ctx.email);
   if (err) return err;
+
+  // Pending-order cancel path
+  if (parsed.data.status === "CANCELED") {
+    if (trade.status !== "PENDING") return json400("Only pending orders can be canceled");
+    const canceled = await prisma.trade.update({
+      where: { id },
+      data: { status: "CANCELED", closedAt: new Date() },
+    });
+    await audit({
+      actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
+      action: "Pending order canceled",
+      targetType: "TRADE", targetId: id, tenantId: ctx.tenantId!,
+    });
+    return json(canceled);
+  }
+
   if (trade.status !== "OPEN") return json400("Trade not open");
 
   const next = await prisma.trade.update({

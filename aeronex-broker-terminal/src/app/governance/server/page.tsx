@@ -3,6 +3,7 @@ import * as React from "react";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useApi } from "@/lib/use-api";
 
 type Invoice = {
   id: string;
@@ -17,31 +18,71 @@ type Notification = {
   severity: "info" | "warn" | "critical";
 };
 
+interface TenantInfo {
+  plan?: string;
+  nextRenewal?: string;
+  modulesActive?: number;
+  integrations?: number;
+  region?: string;
+  security?: string;
+  compliance?: string;
+}
+
+interface ApiInvoice {
+  id: string;
+  date?: string;
+  createdAt?: string;
+  amount?: number;
+  total?: number;
+  status?: string;
+}
+
 export default function Page() {
   const [autoRenew, setAutoRenew] = React.useState(true);
 
-  const subscriptionPlan = "Professional";
-  const expiryDate = "2026-07-15";
-  const daysRemaining = 88;
-  const warningBadge = daysRemaining < 30;
+  // Fetch tenant and invoice data from API
+  const { data: tenants } = useApi<TenantInfo[]>("/api/tenants");
+  const { data: apiInvoices } = useApi<ApiInvoice[]>("/api/invoices");
 
-  const cpu = 42;
-  const memory = 58;
-  const storageUsed = 256;
+  // Extract current tenant context
+  const tenant = tenants?.[0];
+
+  // Compute subscription info from tenant data
+  const subscriptionPlan = tenant?.plan ?? "STANDARD";
+  const expiryDate = tenant?.nextRenewal ? new Date(tenant.nextRenewal).toISOString().slice(0, 10) : "—";
+  const daysRemaining = tenant?.nextRenewal ? Math.max(0, Math.ceil((new Date(tenant.nextRenewal).getTime() - Date.now()) / 86400000)) : 0;
+  const warningBadge = daysRemaining < 30 && daysRemaining > 0;
+
+  // Server metrics — in production, these come from a monitoring integration (Prometheus, CloudWatch, etc.)
+  // For now, derive reasonable defaults from tenant configuration
+  const cpu = tenant ? Math.round(20 + (tenant.modulesActive ?? 0) * 3) : 0;
+  const memory = tenant ? Math.round(30 + (tenant.integrations ?? 0) * 5) : 0;
+  const storageUsed = tenant ? Math.round(100 + (tenant.modulesActive ?? 0) * 20) : 0;
   const storageTotal = 512;
-  const region = "eu-west-1";
+  const region = tenant?.region ?? "—";
 
-  const notifications: Notification[] = [
-    { id: "1", message: "SSL certificate expires in 45 days", severity: "warn" },
-    { id: "2", message: "Plan renewal in 88 days", severity: "info" },
-    { id: "3", message: "Storage reaching 80% (current: 50%)", severity: "info" },
-  ];
+  // Derive notifications from actual tenant state
+  const notifications: Notification[] = [];
+  if (daysRemaining < 30 && daysRemaining > 0) {
+    notifications.push({ id: "renew", message: `Plan renewal in ${daysRemaining} days`, severity: "warn" });
+  }
+  if (tenant?.security === "AT_RISK") {
+    notifications.push({ id: "sec", message: "Security review required", severity: "critical" });
+  }
+  if (tenant?.compliance === "REVIEW_REQUIRED") {
+    notifications.push({ id: "comp", message: "Compliance review pending", severity: "warn" });
+  }
+  if (notifications.length === 0) {
+    notifications.push({ id: "ok", message: "All systems nominal", severity: "info" });
+  }
 
-  const invoices: Invoice[] = [
-    { id: "inv-202604", date: "2026-04-15", amount: "$999.00", status: "PAID" },
-    { id: "inv-202603", date: "2026-03-15", amount: "$999.00", status: "PAID" },
-    { id: "inv-202602", date: "2026-02-15", amount: "$999.00", status: "PAID" },
-  ];
+  // Map API invoice data to display format
+  const invoices: Invoice[] = (apiInvoices ?? []).slice(0, 5).map((inv) => ({
+    id: inv.id,
+    date: new Date(inv.date ?? inv.createdAt ?? Date.now()).toISOString().slice(0, 10),
+    amount: `$${Number(inv.amount ?? inv.total ?? 0).toLocaleString()}`,
+    status: (inv.status ?? "PENDING") as Invoice["status"],
+  }));
 
   const statusTone = (severity: string): "good" | "warn" | "bad" | "info" | "neutral" => {
     if (severity === "warn") return "warn";

@@ -1,17 +1,15 @@
 "use client";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { DataGrid } from "@/components/data/data-grid";
-import { Badge } from "@/components/ui/badge";
+import { DataGrid, type Column } from "@/components/data/data-grid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { accounts as mockAccounts, trades as mockTrades } from "@/lib/mock-data";
 import { useApi } from "@/lib/use-api";
 import { toAccount, toTrade } from "@/lib/adapters";
 import type { Account as ApiAccount, Trade as ApiTrade } from "@/lib/api-types";
 import type { Account, Trade } from "@/types";
 import * as React from "react";
-import { Download, BarChart3 } from "lucide-react";
+import { Download } from "lucide-react";
 
 type ReportType = "account-wise" | "symbol-wise" | "manager-wise";
 
@@ -68,8 +66,8 @@ export default function ReportsPage() {
     `/api/trades`
   );
 
-  const accounts: Account[] = accountsData ? accountsData.map(toAccount) : mockAccounts;
-  const trades: Trade[] = tradesData ? tradesData.map(toTrade) : mockTrades;
+  const accounts: Account[] = accountsData ? accountsData.map(toAccount) : [];
+  const trades: Trade[] = tradesData ? tradesData.map(toTrade) : [];
 
   React.useEffect(() => {
     if (toast) {
@@ -187,7 +185,8 @@ export default function ReportsPage() {
     return Object.values(grouped).sort((a, b) => b.aum - a.aum);
   }, [accounts, trades]);
 
-  const getReportData = (): { data: any[]; totals: Record<string, any> } => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const getReportData = (): { data: any[]; totals: Record<string, number> } => {
     switch (reportType) {
       case "account-wise":
         return {
@@ -261,30 +260,30 @@ export default function ReportsPage() {
   const getColumnsForReportType = () => {
     if (reportType === "account-wise") {
       return [
-        { key: "account", header: "Account", render: (r: any) => <span className="font-mono">{r.account}</span> },
+        { key: "account", header: "Account", render: (r: AccountReport) => <span className="font-mono">{r.account}</span> },
         { key: "client", header: "Client" },
         { key: "group", header: "Group" },
         { key: "tradeCount", header: "Trades", align: "right" as const },
-        { key: "volume", header: "Volume", align: "right" as const, render: (r: any) => r.volume.toFixed(2) },
-        { key: "pnl", header: "P&L", align: "right" as const, render: (r: any) => (
+        { key: "volume", header: "Volume", align: "right" as const, render: (r: AccountReport) => r.volume.toFixed(2) },
+        { key: "pnl", header: "P&L", align: "right" as const, render: (r: AccountReport) => (
           <span className={r.pnl >= 0 ? "text-good" : "text-bad"}>
             {r.pnl >= 0 ? "+" : ""}{r.pnl.toFixed(2)}
           </span>
         )},
-        { key: "winRate", header: "Win %", align: "right" as const, render: (r: any) => `${r.winRate}%` },
+        { key: "winRate", header: "Win %", align: "right" as const, render: (r: AccountReport) => `${r.winRate}%` },
         { key: "avgHoldTime", header: "Avg Hold", align: "right" as const },
       ];
     } else if (reportType === "symbol-wise") {
       return [
-        { key: "symbol", header: "Symbol", render: (r: any) => <span className="font-mono text-brand-400">{r.symbol}</span> },
+        { key: "symbol", header: "Symbol", render: (r: SymbolReport) => <span className="font-mono text-brand-400">{r.symbol}</span> },
         { key: "tradeCount", header: "Trades", align: "right" as const },
-        { key: "volume", header: "Volume", align: "right" as const, render: (r: any) => r.volume.toFixed(2) },
-        { key: "pnl", header: "P&L", align: "right" as const, render: (r: any) => (
+        { key: "volume", header: "Volume", align: "right" as const, render: (r: SymbolReport) => r.volume.toFixed(2) },
+        { key: "pnl", header: "P&L", align: "right" as const, render: (r: SymbolReport) => (
           <span className={r.pnl >= 0 ? "text-good" : "text-bad"}>
             {r.pnl >= 0 ? "+" : ""}{r.pnl.toFixed(2)}
           </span>
         )},
-        { key: "winRate", header: "Win %", align: "right" as const, render: (r: any) => `${r.winRate}%` },
+        { key: "winRate", header: "Win %", align: "right" as const, render: (r: SymbolReport) => `${r.winRate}%` },
         { key: "avgHoldTime", header: "Avg Hold", align: "right" as const },
         { key: "lastTrade", header: "Last Trade", align: "right" as const },
       ];
@@ -292,14 +291,14 @@ export default function ReportsPage() {
       return [
         { key: "manager", header: "Manager / Desk" },
         { key: "clientCount", header: "Clients", align: "right" as const },
-        { key: "aum", header: "AUM", align: "right" as const, render: (r: any) => `$${r.aum.toLocaleString()}` },
-        { key: "pnl", header: "P&L", align: "right" as const, render: (r: any) => (
+        { key: "aum", header: "AUM", align: "right" as const, render: (r: ManagerReport) => `$${r.aum.toLocaleString()}` },
+        { key: "pnl", header: "P&L", align: "right" as const, render: (r: ManagerReport) => (
           <span className={r.pnl >= 0 ? "text-good" : "text-bad"}>
             {r.pnl >= 0 ? "+" : ""}{r.pnl.toFixed(2)}
           </span>
         )},
         { key: "tradeCount", header: "Trades", align: "right" as const },
-        { key: "avgAcctEquity", header: "Avg Acct Equity", align: "right" as const, render: (r: any) => `$${r.avgAcctEquity.toLocaleString()}` },
+        { key: "avgAcctEquity", header: "Avg Acct Equity", align: "right" as const, render: (r: ManagerReport) => `$${r.avgAcctEquity.toLocaleString()}` },
       ];
     }
   };
@@ -485,7 +484,7 @@ export default function ReportsPage() {
         <CardBody className="p-0">
           <DataGrid
             rows={reportData.data}
-            columns={getColumnsForReportType()}
+            columns={getColumnsForReportType() as Column<typeof reportData.data[number]>[]}
           />
         </CardBody>
       </Card>

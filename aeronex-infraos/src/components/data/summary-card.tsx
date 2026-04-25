@@ -22,8 +22,8 @@ export function SummaryCard({
     brand: "text-brand-400",
   } as const;
   return (
-    <div className="rounded border border-line bg-ink-800 px-3 py-2 shadow-panel">
-      <div className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-fgdim">
+    <div className="rounded border border-line bg-ink-800 px-3 py-2 shadow-panel panel-glow">
+      <div className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-widest text-muted">
         {Icon && <Icon className="h-3.5 w-3.5" />}
         {label}
       </div>

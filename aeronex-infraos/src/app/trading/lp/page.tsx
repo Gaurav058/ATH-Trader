@@ -5,7 +5,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid, type Column } from "@/components/data/data-grid";
-import { lps as mockLPs } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import type { LiquidityProvider } from "@/types";
 import { Waves, Route, Settings2 } from "lucide-react";
@@ -15,11 +14,12 @@ import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { toLP } from "@/lib/adapters";
 import type { LiquidityProvider as ApiLP } from "@/lib/api-types";
+import { SYNTHETIC_PANELS_HIDDEN, syntheticPanelNotice } from "@/lib/public-prod";
 
 export default function Page() {
   const { openEntity } = useShell();
   const { data, refresh } = useApi<ApiLP[]>("/api/lps");
-  const lps: LiquidityProvider[] = data ? data.map(toLP) : mockLPs;
+  const lps: LiquidityProvider[] = data ? data.map(toLP) : [];
   const [flash, setFlash] = React.useState<string | null>(null);
   const [addOpen, setAddOpen] = React.useState(false);
   const [lpForm, setLpForm] = React.useState({ id: "", name: "", region: "Global", bridge: "FIX_4_4" as string });
@@ -76,8 +76,14 @@ export default function Page() {
       />
 
       <Card>
-        <CardHeader title="Provider Catalog" right={<Badge tone="info">Bridge / Execution</Badge>} />
+        <CardHeader title="Provider Catalog" right={<Badge tone={SYNTHETIC_PANELS_HIDDEN ? "warn" : "info"}>{SYNTHETIC_PANELS_HIDDEN ? "Bridge metrics disabled" : "Bridge / Execution"}</Badge>} />
         <CardBody>
+          {SYNTHETIC_PANELS_HIDDEN && (
+            <div className="mb-3 rounded border border-line bg-ink-800 p-2 text-xs text-fgdim">
+              {syntheticPanelNotice("LP bridge health metrics (spread / reject / slippage)")}
+              {" "}Admin CRUD remains enabled; metric columns show the last stored value which may not reflect a real LP session.
+            </div>
+          )}
           <DataGrid rows={lps} columns={columns} onRowClick={(l) => openEntity({ kind: "lp", id: l.id })} />
         </CardBody>
       </Card>

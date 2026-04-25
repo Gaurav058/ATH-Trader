@@ -40,7 +40,7 @@ export default function OrderDetailPage() {
           <Row k="Volume" v={Number(trade.volume).toFixed(2)} />
           <Row k="Open Price" v={Number(trade.openPrice).toFixed(5)} />
           <Row k="Close Price" v={trade.closePrice != null ? Number(trade.closePrice).toFixed(5) : "—"} />
-          <Row k="Realised P/L" v={trade.profit != null ? (Number(trade.profit) >= 0 ? "+" : "") + Number(trade.profit).toFixed(2) : "—"} />
+          <Row k="Realised P/L" v={trade.pnl != null ? (Number(trade.pnl) >= 0 ? "+" : "") + Number(trade.pnl).toFixed(2) : "—"} />
           <Row k="Account" v={trade.accountId} />
           <Row k="Opened" v={new Date(trade.openedAt).toLocaleString()} />
           <Row k="Closed" v={trade.closedAt ? new Date(trade.closedAt).toLocaleString() : "—"} />

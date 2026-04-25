@@ -7,6 +7,7 @@ import { z } from "zod";
 
 const CloseBody = z.object({
   closePrice: z.number().positive().optional(),
+  volume: z.number().positive().optional(),
 });
 
 /**
@@ -35,8 +36,7 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
   if (trade.status !== "OPEN") return json400("Trade not open");
 
   if (ctx.realm === "CLIENT") {
-    const u = await prisma.user.findUnique({ where: { id: ctx.userId } });
-    if (!u || trade.account.client?.email !== u.email) return json403("Not your trade");
+    if (trade.account.client?.email !== ctx.email) return json403("Not your trade");
   }
 
   // Resolve close price: body override > market book > openPrice fallback
@@ -50,13 +50,20 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
   }
 
   const contractSize = await contractSizeFor(trade.symbol);
+  const tradeVolume = Number(trade.volume);
+  const closeVolume = parsed.data.volume ?? tradeVolume;
+  if (closeVolume > tradeVolume) return json400("Close volume exceeds open volume");
+
   const pnl = computePnl({
     side: trade.side,
-    volume: Number(trade.volume),
+    volume: closeVolume,
     openPrice: Number(trade.openPrice),
     closePrice,
     contractSize,
   });
+
+  const isPartial = closeVolume < tradeVolume;
+  const remainingVolume = +(tradeVolume - closeVolume).toFixed(2);
 
   const result = await prisma.$transaction(async (tx) => {
     // Book the realised P/L against the cash balance
@@ -67,20 +74,39 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
       amount:    pnl,
       refType:   "Trade",
       refId:     trade.id,
-      description: `Close ${trade.symbol} ${trade.side} ${trade.volume} @ ${closePrice} (${priceSource})`,
+      description: `${isPartial ? "Partial close" : "Close"} ${trade.symbol} ${trade.side} ${closeVolume} @ ${closePrice} (${priceSource})`,
     });
+
+    if (isPartial) {
+      return tx.trade.update({
+        where: { id },
+        data: { volume: remainingVolume },
+      });
+    }
+
     return tx.trade.update({
       where: { id },
-      data: { status: "CLOSED", closedAt: new Date(), pnl },
+      data: { status: "CLOSED", closedAt: new Date(), pnl, closePrice },
     });
   }).catch((e: Error) => ({ _error: e.message }));
   if ("_error" in result) return json400(result._error);
 
   await audit({
     actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
-    action: `Trade closed: ${trade.symbol} ${trade.side} ${Number(trade.volume)} @ ${closePrice} · P/L ${pnl.toFixed(2)} · ${priceSource}`,
+    action: isPartial
+      ? `Trade partially closed: ${trade.symbol} ${trade.side} ${closeVolume} @ ${closePrice} · P/L ${pnl.toFixed(2)} · ${priceSource}`
+      : `Trade closed: ${trade.symbol} ${trade.side} ${tradeVolume} @ ${closePrice} · P/L ${pnl.toFixed(2)} · ${priceSource}`,
     targetType: "TRADE", targetId: id, tenantId: ctx.tenantId!,
     severity: Math.abs(pnl) > 10_000 ? "WARN" : "INFO",
   });
-  return json({ ...result, closePrice, pnl, priceSource, contractSize });
+  return json({
+    ...result,
+    closePrice,
+    pnl,
+    priceSource,
+    contractSize,
+    partial: isPartial,
+    closedVolume: closeVolume,
+    remainingVolume,
+  });
 }

@@ -15,7 +15,8 @@ type SMTPConfig = {
   encryption: "TLS" | "SSL" | "None";
 };
 
-const KEY = "aeronex-smtp-config";
+import { apiPost, apiPatch } from "@/lib/api-client";
+import { useApi } from "@/lib/use-api";
 
 const DEFAULTS: SMTPConfig = {
   host: "",
@@ -32,32 +33,62 @@ export default function Page() {
   const [saved, setSaved] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
   const [testResult, setTestResult] = React.useState<string | null>(null);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+
+  // Load existing SMTP config from backend API
+  const { data: existingConfig } = useApi<{ configured: boolean; host?: string; port?: number; username?: string; fromEmail?: string; fromName?: string; encryption?: string; verified?: boolean }>("/api/config/smtp");
 
   React.useEffect(() => {
-    try {
-      const raw = typeof window !== "undefined" ? window.localStorage.getItem(KEY) : null;
-      if (raw) setConfig({ ...DEFAULTS, ...JSON.parse(raw) });
-    } catch {}
-  }, []);
+    if (existingConfig?.configured) {
+      setConfig({
+        host: existingConfig.host ?? "",
+        port: (existingConfig.port ?? 587) as 465 | 587 | 25,
+        username: existingConfig.username ?? "",
+        password: "",
+        fromEmail: existingConfig.fromEmail ?? "",
+        fromName: existingConfig.fromName ?? "",
+        encryption: (existingConfig.encryption ?? "TLS") as "TLS" | "SSL" | "None",
+      });
+    }
+  }, [existingConfig]);
 
   const isConfigured = config.host && config.username && config.fromEmail;
 
-  const save = () => {
+  const save = async () => {
+    setSaveError(null);
+    if (!config.password && !existingConfig?.configured) {
+      setSaveError("Password is required for initial SMTP setup");
+      return;
+    }
     try {
-      window.localStorage.setItem(KEY, JSON.stringify(config));
+      await apiPost("/api/config/smtp", {
+        host: config.host,
+        port: config.port,
+        username: config.username,
+        password: config.password || "unchanged",
+        fromEmail: config.fromEmail,
+        fromName: config.fromName,
+        encryption: config.encryption === "None" ? "NONE" : config.encryption,
+      });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
-    } catch {}
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Failed to save SMTP config");
+    }
   };
 
-  const testConnection = () => {
+  const testConnection = async () => {
     setTesting(true);
     setTestResult(null);
-    setTimeout(() => {
+    try {
+      const result = await apiPatch<{ success: boolean; message: string }>("/api/config/smtp", { action: "test" });
+      setTestResult(result.success ? `Connection verified: ${result.message}` : `Failed: ${result.message}`);
+    } catch (err) {
+      setTestResult(`Test failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+    } finally {
       setTesting(false);
-      setTestResult("✓ SMTP connection successful");
-      setTimeout(() => setTestResult(null), 3000);
-    }, 1200);
+      setTimeout(() => setTestResult(null), 5000);
+    }
   };
 
   const set = <K extends keyof SMTPConfig>(k: K, v: SMTPConfig[K]) => setConfig((c) => ({ ...c, [k]: v }));
@@ -162,6 +193,13 @@ export default function Page() {
         <div className={`rounded border px-3 py-2 text-xs ${testResult.includes("✓") ? "border-good/40 bg-good/10 text-good" : "border-bad/40 bg-bad/10 text-bad"}`}>
           {testResult}
         </div>
+      )}
+
+      {saved && (
+        <div className="rounded border border-good/40 bg-good/10 px-3 py-2 text-xs text-good">Configuration saved successfully.</div>
+      )}
+      {saveError && (
+        <div className="rounded border border-bad/40 bg-bad/10 px-3 py-2 text-xs text-bad">{saveError}</div>
       )}
 
       <div className="flex justify-end gap-2">

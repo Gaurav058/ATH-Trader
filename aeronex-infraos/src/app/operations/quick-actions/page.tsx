@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { tenants as mockTenants } from "@/lib/mock-data";
 import { useApi } from "@/lib/use-api";
 import { apiPost } from "@/lib/api-client";
 import type { Tenant } from "@/lib/api-types";
@@ -33,7 +32,7 @@ const ACTIONS = [
 
 export default function Page() {
   const { data: apiTenants } = useApi<Tenant[]>("/api/tenants");
-  const tenants = apiTenants ?? mockTenants;
+  const tenants = apiTenants ?? [];
   const [sel, setSel] = React.useState<string>("");
   const [running, setRunning] = React.useState<string | null>(null);
   const [confirmId, setConfirmId] = React.useState<string | null>(null);
@@ -92,6 +91,8 @@ export default function Page() {
           <select
             value={sel}
             onChange={(e) => setSel(e.target.value)}
+            aria-label="Target tenant"
+            title="Target tenant"
             className="mono-tab h-7 rounded border border-line bg-ink-800 px-2 text-xs focus:outline-none"
           >
             {tenants.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}</option>)}

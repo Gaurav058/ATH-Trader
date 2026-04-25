@@ -29,12 +29,12 @@ export function UtilityHeader() {
 
   return (
     <>
-      <header className="flex items-center justify-between border-b border-line bg-ink-900 py-2.5 px-4 text-xs">
+      <header className="flex min-h-[56px] items-center justify-between border-b border-line bg-ink-900 px-4 py-2 text-sm shadow-panel">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-3">
-            <div className="h-5 w-5 rounded-sm bg-brand-500/90" />
-            <span className="font-semibold tracking-tight text-fg">AeroNex InfraOS</span>
-            <span className="text-fgdim">· Provider Control Plane</span>
+            <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_14px_rgba(224,32,32,0.3)]" />
+            <span className="text-[13px] font-semibold tracking-[0.06em] text-fg">AeroNex InfraOS</span>
+            <span className="text-muted">· Provider Control Plane</span>
           </div>
 
           <span className={cn(
@@ -89,7 +89,7 @@ export function UtilityHeader() {
               onClick={() => setProfileOpen(!profileOpen)}
               className="flex items-center gap-1 rounded border border-line bg-ink-800 px-1.5 py-1 hover:bg-ink-700"
             >
-              <div className="h-4 w-4 rounded-full bg-brand-500/70 text-center text-2xs font-semibold leading-4 text-ink-900">N</div>
+              <div className="h-4 w-4 rounded-full bg-ink-500 text-center text-2xs font-semibold leading-4 text-fg-1">N</div>
               <span>N. Osei</span>
               <ChevronDown className={cn("h-3 w-3 text-fgdim transition-transform", profileOpen && "rotate-180")} />
             </button>
@@ -117,7 +117,7 @@ export function UtilityHeader() {
 
 function IconBtn({ children, title, onClick }: { children: React.ReactNode; title: string; onClick?: () => void }) {
   return (
-    <button title={title} onClick={onClick} className="relative rounded border border-line bg-ink-800 p-1 hover:bg-ink-700">
+    <button title={title} onClick={onClick} className="relative rounded border border-line bg-ink-800 p-1 hover:bg-ink-700 transition-colors">
       {children}
     </button>
   );

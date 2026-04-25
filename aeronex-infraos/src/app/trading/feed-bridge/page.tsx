@@ -5,7 +5,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid, type Column } from "@/components/data/data-grid";
-import { feedProviders as mockFP } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import type { FeedProvider } from "@/types";
 import { Radio, Zap, Settings2 } from "lucide-react";
@@ -20,7 +19,7 @@ import Link from "next/link";
 export default function Page() {
   const { openEntity } = useShell();
   const { data, refresh } = useApi<ApiFP[]>("/api/feed-providers");
-  const feedProviders: FeedProvider[] = data ? data.map(toFeedProvider) : mockFP;
+  const feedProviders: FeedProvider[] = data ? data.map(toFeedProvider) : [];
   const [flash, setFlash] = React.useState<string | null>(null);
   const [failing, setFailing] = React.useState(false);
   const [editFP, setEditFP] = React.useState<FeedProvider | null>(null);

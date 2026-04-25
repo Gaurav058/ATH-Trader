@@ -6,9 +6,12 @@ import { DataGrid } from "@/components/data/data-grid";
 import { useApi } from "@/lib/use-api";
 import { toClosedTrade } from "@/lib/adapters";
 import type { Trade as ApiTrade } from "@/lib/api-types";
+import { useShell } from "@/components/shell/shell-context";
 
 export default function Page() {
-  const { data, loading, error } = useApi<ApiTrade[]>("/api/trades?status=CLOSED");
+  const { account } = useShell();
+  const acctQ = account ? `&accountId=${account}` : "";
+  const { data, loading, error } = useApi<ApiTrade[]>(`/api/trades?status=CLOSED${acctQ}`);
   const trades = data ? data.map(toClosedTrade) : [];
 
   return (

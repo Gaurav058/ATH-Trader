@@ -4,10 +4,11 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
-import { incidents as mockIncidents, securityEvents } from "@/lib/mock-data";
 import { useSSE } from "@/lib/use-sse";
 import { useApi } from "@/lib/use-api";
 import type { Tenant } from "@/lib/api-types";
+import type { SecurityEvent } from "@/types";
+import { SYNTHETIC_PANELS_HIDDEN, syntheticPanelNotice } from "@/lib/public-prod";
 
 type LiveIncident = {
   id: string;
@@ -25,7 +26,8 @@ export default function Page() {
     : [];
 
   const { data: liveIncidents, status: sseStatus, lastEventAt } = useSSE<LiveIncident[]>("/api/incidents/stream", "incident");
-  const incidents = liveIncidents && liveIncidents.length ? liveIncidents : mockIncidents;
+  const incidents = liveIncidents ?? [];
+  const securityEvents: SecurityEvent[] = [];
 
   return (
     <div className="space-y-3 p-4">
@@ -38,7 +40,7 @@ export default function Page() {
               ? <Badge tone="brand">Live stream</Badge>
               : sseStatus === "connecting"
                 ? <Badge tone="info">Connecting…</Badge>
-                : <Badge tone="warn">Offline · mock</Badge>}
+                : <Badge tone="warn">Offline</Badge>}
             {lastEventAt && <span className="text-2xs text-fgdim">last {new Date(lastEventAt).toLocaleTimeString()}</span>}
           </div>
         }
@@ -87,19 +89,23 @@ export default function Page() {
         </Card>
 
         <Card>
-          <CardHeader title="Security" right={<Badge tone="bad">{securityEvents.filter(e => !e.resolved).length}</Badge>} />
+          <CardHeader title="Security" right={<Badge tone={SYNTHETIC_PANELS_HIDDEN ? "warn" : "bad"}>{SYNTHETIC_PANELS_HIDDEN ? "Disabled" : securityEvents.filter(e => !e.resolved).length}</Badge>} />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line text-xs">
-              {securityEvents.map(e => (
-                <li key={e.id} className="flex items-center justify-between px-3 py-2">
-                  <div>
-                    <div className="font-medium">{e.type.replace(/_/g," ").toLowerCase()}</div>
-                    <div className="text-2xs text-fgdim">{e.actor}</div>
-                  </div>
-                  <Badge tone={e.severity === "SAFE" ? "good" : e.severity === "GUARDED" || e.severity === "ELEVATED" ? "warn" : "bad"}>{e.severity.replace("_"," ")}</Badge>
-                </li>
-              ))}
-            </ul>
+            {SYNTHETIC_PANELS_HIDDEN ? (
+              <div className="p-4 text-xs text-fgdim">{syntheticPanelNotice("Security events feed")}</div>
+            ) : (
+              <ul className="divide-y divide-line text-xs">
+                {securityEvents.map(e => (
+                  <li key={e.id} className="flex items-center justify-between px-3 py-2">
+                    <div>
+                      <div className="font-medium">{e.type.replace(/_/g," ").toLowerCase()}</div>
+                      <div className="text-2xs text-fgdim">{e.actor}</div>
+                    </div>
+                    <Badge tone={e.severity === "SAFE" ? "good" : e.severity === "GUARDED" || e.severity === "ELEVATED" ? "warn" : "bad"}>{e.severity.replace("_"," ")}</Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
           </CardBody>
         </Card>
       </div>

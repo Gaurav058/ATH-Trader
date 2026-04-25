@@ -77,22 +77,22 @@ export function CommandPalette() {
   if (!cmdOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/60 p-6 pt-[12vh]" onMouseDown={() => setCmdOpen(false)}>
+    <div className="fixed inset-0 z-[100] flex items-start justify-center bg-black/70 p-6 pt-[12vh]" onMouseDown={() => setCmdOpen(false)}>
       <div
-        className="w-full max-w-xl overflow-hidden rounded-md border border-line bg-ink-800 shadow-2xl"
+        className="w-full max-w-xl overflow-hidden rounded-md border border-line bg-ink-800 shadow-drop panel-glow"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 border-b border-line bg-ink-900 px-3 py-2">
-          <Search className="h-4 w-4 text-fgdim" />
+          <Search className="h-4 w-4 text-muted" />
           <input
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder="Search tenants, symbols, tickets, notices, clients, trades…"
-            className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fgdim"
+            className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-muted"
           />
-          <span className="rounded border border-line px-1.5 py-0.5 text-2xs text-fgdim">ESC</span>
+          <span className="rounded border border-line px-1.5 py-0.5 text-2xs text-muted">ESC</span>
         </div>
         <div className="max-h-[60vh] overflow-y-auto">
           {err && <div className="px-3 py-2 text-xs text-bad">{err}</div>}

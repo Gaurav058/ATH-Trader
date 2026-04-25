@@ -43,8 +43,8 @@ function base32Decode(input: string): Buffer {
   return Buffer.from(out);
 }
 
-/** Compute the 6-digit HOTP code for a given counter. */
-export function hotp(secret: string, counter: number): string {
+/** Compute the 6-digit HOTP code for a given counter. (Internal — used by totp/verifyTotp) */
+function hotp(secret: string, counter: number): string {
   const key = base32Decode(secret);
   const buf = Buffer.alloc(8);
   // 64-bit big-endian counter

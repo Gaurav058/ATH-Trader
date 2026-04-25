@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useShell } from "@/components/shell/shell-context";
 import { apiGet, apiPatch, ApiError } from "@/lib/api-client";
+import { useTheme } from "@/components/theme-provider";
 
 type Prefs = {
   density: "compact" | "comfortable";
@@ -34,9 +35,11 @@ type UserProfile = {
 };
 
 export default function Page() {
-  const { positionMode, setPositionMode, oneClickTrading, setOneClickTrading } = useShell();
+  const { positionMode, oneClickTrading, setOneClickTrading } = useShell();
+  const { theme, setTheme } = useTheme();
   const [prefs, setPrefs] = React.useState<Prefs>(DEFAULTS);
   const [saved, setSaved] = React.useState(false);
+  const [err, setErr] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -44,7 +47,11 @@ export default function Page() {
     apiGet<UserProfile>("/api/me")
       .then((profile) => {
         if (profile.preferences) {
-          setPrefs({ ...DEFAULTS, ...profile.preferences });
+          const next = { ...DEFAULTS, ...profile.preferences };
+          setPrefs(next);
+          setTheme(next.theme);
+        } else {
+          setPrefs((p) => ({ ...p, theme }));
         }
         setLoading(false);
       })
@@ -55,13 +62,19 @@ export default function Page() {
             typeof window !== "undefined"
               ? window.localStorage.getItem(STORAGE_KEY)
               : null;
-          if (raw) setPrefs({ ...DEFAULTS, ...(JSON.parse(raw) as Partial<Prefs>) });
+          if (raw) {
+            const next = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Prefs>) };
+            setPrefs(next);
+            setTheme(next.theme);
+          } else {
+            setPrefs((p) => ({ ...p, theme }));
+          }
         } catch {
           /* ignore */
         }
         setLoading(false);
       });
-  }, []);
+  }, [setTheme, theme]);
 
   const save = async () => {
     // Save to localStorage as cache
@@ -77,15 +90,17 @@ export default function Page() {
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     } catch (e) {
-      if (e instanceof ApiError) {
-        console.error("Failed to save preferences:", e.message);
-      }
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
+      // Remove localStorage cache on API failure so user doesn't see stale data
+      try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+      setErr(e instanceof ApiError ? e.message : "Failed to save preferences");
+      setTimeout(() => setErr(null), 4000);
     }
   };
 
-  const toggle = <K extends keyof Prefs>(k: K, v: Prefs[K]) => setPrefs((p) => ({ ...p, [k]: v }));
+  const toggle = <K extends keyof Prefs>(k: K, v: Prefs[K]) => {
+    setPrefs((p) => ({ ...p, [k]: v }));
+    if (k === "theme") setTheme(v as Prefs["theme"]);
+  };
 
   return (
     <div className="space-y-3 p-4">
@@ -95,6 +110,7 @@ export default function Page() {
         actions={
           <div className="flex items-center gap-2">
             {saved && <Badge tone="good">SAVED</Badge>}
+            {err && <Badge tone="bad">ERROR</Badge>}
             <Button size="sm" variant="brand" onClick={save} disabled={loading}>
               {loading ? "Loading..." : "Save"}
             </Button>
@@ -141,15 +157,16 @@ export default function Page() {
       </Card>
 
       <Card>
-        <CardHeader title="Position Management" subtitle="Control how positions are aggregated" />
+        <CardHeader title="Position Management" subtitle="Configured by your broker" />
         <CardBody className="space-y-2 text-xs">
           <Row k="Position Mode">
-            <Seg value={positionMode} options={["HEDGING", "NETTING"]} onChange={(v) => setPositionMode(v as "HEDGING" | "NETTING")} />
+            <Badge tone={positionMode === "HEDGING" ? "brand" : "warn"}>{positionMode}</Badge>
           </Row>
           <div className="text-2xs text-fgdim mt-2">
             {positionMode === "HEDGING"
               ? "Hedging mode: each position is shown individually, even if multiple positions exist on the same symbol."
               : "Netting mode: positions on the same symbol are automatically aggregated into a net position."}
+            {" "}This setting is managed by your broker and cannot be changed here.
           </div>
         </CardBody>
       </Card>

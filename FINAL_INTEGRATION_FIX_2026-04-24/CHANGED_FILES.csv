@@ -1,0 +1,22 @@
+scope,file,change_type,summary
+auth,aeronex-api/src/lib/env-guard.ts,modified,"Localhost carve-out for isProd; fatal-exit on DEMO_MODE/DISABLE_2FA_FOR_LOCAL_TESTING/NEXT_PUBLIC_ALLOW_MOCK on non-localhost prod hosts"
+auth,aeronex-api/src/lib/auth.ts,modified,"skipTotpForLocalTesting gated by isProdHost=(NODE_ENV===production && !isLocalAuthHost)"
+seed,aeronex-api/prisma/seed.ts,modified,"Refuse prod unless SEED_ALLOW_INSECURE_DEFAULTS=1; SEED_TOTP_SECRET and SEED_DEFAULT_PASSWORD env overrides"
+mock,aeronex-broker-terminal/src/lib/mock-data.ts,modified,"Prod kill-switch: arrays emptied + summary numerics zeroed when NODE_ENV=production && NEXT_PUBLIC_ALLOW_MOCK!==1"
+mock,aeronex-infraos/src/lib/mock-data.ts,modified,"Prod kill-switch for 10 arrays + summary"
+mock,aeronex-client-terminal/src/app/market/page.tsx,modified,"FALLBACK_QUOTES gated; jitter early-returns in prod; mock watchlist returns null in prod"
+auth,aeronex-client-terminal/src/lib/session.tsx,modified,"NEXT_PUBLIC_DEMO_MODE requires NODE_ENV!==production"
+auth,aeronex-broker-terminal/src/lib/session.tsx,modified,"NEXT_PUBLIC_DEMO_MODE requires NODE_ENV!==production"
+auth,aeronex-infraos/src/lib/session.tsx,modified,"NEXT_PUBLIC_DEMO_MODE requires NODE_ENV!==production"
+report,FINAL_INTEGRATION_FIX_2026-04-24/FINAL_CONNECTIVITY_AND_EXECUTION_REPORT.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/INTERNAL_INTEGRATION_FAULT_MAP.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/FILE_ACTION_PLAN.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/PORTAL_SYNC_FIX_REPORT.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/TRADE_EXECUTION_VALIDATION_REPORT.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/API_CONNECTIVITY_AND_GATE_FIX_REPORT.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/FEED_PROVIDER_SYMBOL_SYNC_REPORT.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/MOCK_AND_SEED_RISK_REMOVAL_REPORT.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/PM2_RUNTIME_STABILITY_REPORT.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/REVISED_GO_LIVE_READINESS.md,added,Deliverable
+report,FINAL_INTEGRATION_FIX_2026-04-24/CHANGED_FILES.csv,added,Change manifest
+report,FINAL_INTEGRATION_FIX_2026-04-24/VALIDATION_COMMANDS_USED.md,added,Commands manifest

@@ -1,0 +1,122 @@
+﻿{
+  "counts": {
+    "users": 8,
+    "sessions": 0,
+    "loginEvents": 659,
+    "tenants": 14,
+    "clients": 8,
+    "kycSubmissions": 2,
+    "accounts": 3,
+    "accountGroups": 5,
+    "trades": 57,
+    "openTrades": 8,
+    "invoices": 9,
+    "supportTickets": 21,
+    "notices": 5,
+    "feedProviders": 6,
+    "tenantFeedBindings": 1,
+    "liquidityProviders": 9,
+    "tenantLPBindings": 5,
+    "symbolMaster": 17,
+    "auditEntries": 342,
+    "securityEvents": 5,
+    "incidents": 3,
+    "deposits": 21,
+    "withdrawals": 2,
+    "internalTransfers": 3,
+    "transactions": 66,
+    "quotes": 17,
+    "watchlists": 3,
+    "watchlistSymbols": 5,
+    "features": 12,
+    "tenantFeatures": 6
+  },
+  "users": [
+    {
+      "id": "cmo0l390c000h11k033kap6c5",
+      "email": "admin@aeronex.io",
+      "realm": "INFRAOS",
+      "role": "PROVIDER_ADMIN",
+      "tenantId": null,
+      "twoFactorEnabled": false,
+      "lastLoginAt": "2026-04-24T20:36:49.441Z",
+      "createdAt": "2026-04-15T21:50:09.756Z"
+    },
+    {
+      "id": "cmo0l390q000j11k0xwvw8606",
+      "email": "support@aeronex.io",
+      "realm": "INFRAOS",
+      "role": "SUPPORT",
+      "tenantId": null,
+      "twoFactorEnabled": false,
+      "lastLoginAt": "2026-04-24T20:36:25.361Z",
+      "createdAt": "2026-04-15T21:50:09.771Z"
+    },
+    {
+      "id": "cmo0l390x000l11k041zjnqfl",
+      "email": "security@aeronex.io",
+      "realm": "INFRAOS",
+      "role": "SECURITY",
+      "tenantId": null,
+      "twoFactorEnabled": false,
+      "lastLoginAt": "2026-04-24T20:36:25.079Z",
+      "createdAt": "2026-04-15T21:50:09.777Z"
+    },
+    {
+      "id": "cmo0l3914000n11k0mu1f4yp7",
+      "email": "admin@halcyonfx.com",
+      "realm": "BROKER",
+      "role": "BROKER_ADMIN",
+      "tenantId": "BRK-1001",
+      "twoFactorEnabled": false,
+      "lastLoginAt": "2026-04-24T20:44:31.503Z",
+      "createdAt": "2026-04-15T21:50:09.784Z"
+    },
+    {
+      "id": "cmo0l391a000p11k0u8bavbfb",
+      "email": "manager@halcyonfx.com",
+      "realm": "BROKER",
+      "role": "BROKER_MANAGER",
+      "tenantId": "BRK-1001",
+      "twoFactorEnabled": false,
+      "lastLoginAt": "2026-04-24T20:36:24.513Z",
+      "createdAt": "2026-04-15T21:50:09.790Z"
+    },
+    {
+      "id": "cmo0l391g000r11k08z3le2zm",
+      "email": "trader@example.com",
+      "realm": "CLIENT",
+      "role": "TRADER",
+      "tenantId": "BRK-1001",
+      "twoFactorEnabled": false,
+      "lastLoginAt": "2026-04-24T20:53:39.375Z",
+      "createdAt": "2026-04-15T21:50:09.797Z"
+    },
+    {
+      "id": "cmo5xi7py0004hyl71sgwr1qg",
+      "email": "jhon@example.com",
+      "realm": "CLIENT",
+      "role": "TRADER",
+      "tenantId": "BRK-1001",
+      "twoFactorEnabled": false,
+      "lastLoginAt": "2026-04-24T20:12:06.860Z",
+      "createdAt": "2026-04-19T15:36:34.198Z"
+    },
+    {
+      "id": "cmo7nvj5v000icgqy3k7t7r60",
+      "email": "raj@gmail.com",
+      "realm": "CLIENT",
+      "role": "TRADER",
+      "tenantId": "BRK-1001",
+      "twoFactorEnabled": false,
+      "lastLoginAt": "2026-04-24T20:12:07.103Z",
+      "createdAt": "2026-04-20T20:42:31.746Z"
+    }
+  ],
+  "tenants": [],
+  "providers": [],
+  "bindings": [],
+  "symbols": [],
+  "openIncidents": [],
+  "generatedAt": "2026-04-24T21:39:02.741Z"
+}

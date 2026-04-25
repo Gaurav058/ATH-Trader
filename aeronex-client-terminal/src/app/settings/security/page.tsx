@@ -132,7 +132,7 @@ export default function Page() {
           <CardHeader title="Signed-in devices" subtitle={`${sessions.length} active · revoking one you're on ends that session`} />
           <CardBody className="p-0">
             {sessions.length === 0
-              ? <div className="p-4 text-xs text-fgdim">No database-tracked sessions found. JWT-only sessions don't appear here.</div>
+              ? <div className="p-4 text-xs text-fgdim">No database-tracked sessions found. JWT-only sessions don&apos;t appear here.</div>
               : (
                 <ul className="divide-y divide-line text-xs">
                   {sessions.map((s) => (

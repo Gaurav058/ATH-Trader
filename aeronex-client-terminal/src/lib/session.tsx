@@ -37,13 +37,17 @@ const SessionContext = createContext<Ctx | null>(null);
 /** Change per portal: INFRAOS · BROKER · CLIENT */
 export const EXPECTED_REALM: Realm = "CLIENT";
 
-const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+// DEMO_MODE is a documented dev/offline bypass. It is force-disabled in
+// production builds so a stray env flag cannot short-circuit real auth.
+const DEMO_MODE =
+  process.env.NODE_ENV !== "production" &&
+  process.env.NEXT_PUBLIC_DEMO_MODE === "1";
 const DEMO_USER: SessionUser = {
   id: "demo-client",
   email: "trader@example.com",
   name: "Demo Trader",
   realm: "CLIENT",
-  role: "CLIENT_TRADER",
+  role: "TRADER",
   tenantId: "tenant-halcyon",
   tenant: { id: "tenant-halcyon", name: "Halcyon FX (Demo)" },
 };
@@ -78,8 +82,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string, totpCode?: string) => {
     await apiLogin(email, password, EXPECTED_REALM, totpCode);
-    await refresh();
-  }, [refresh]);
+    try {
+      const me = await apiGet<SessionUser>("/api/me");
+      if (me.realm !== EXPECTED_REALM) {
+        setUser(me);
+        setStatus("wrong-realm");
+        throw new Error(`Login succeeded for ${me.realm}, but this portal requires ${EXPECTED_REALM}`);
+      }
+      setUser(me);
+      setStatus("authed");
+    } catch {
+      setUser(null);
+      setStatus("anon");
+      throw new Error("Login failed: invalid credentials");
+    }
+  }, []);
 
   const signOut = useCallback(async () => {
     await apiLogout();

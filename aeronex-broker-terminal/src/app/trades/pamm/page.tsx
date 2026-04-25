@@ -23,7 +23,8 @@ export default function Page() {
   const { data: accountsData } = useApi<ApiAccount[]>("/api/accounts");
 
   // Determine if PAMM/MAM is enabled
-  const pammEnabled = featuresData?.PAMM_MAM ?? state === "ENABLED";
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const _pammEnabled = featuresData?.PAMM_MAM ?? state === "ENABLED";
 
   // Use demo structures as fallback
   const STRUCTURES = (accountsData ?? [])

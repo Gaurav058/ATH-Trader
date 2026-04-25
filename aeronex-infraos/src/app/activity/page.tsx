@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useApi } from "@/lib/use-api";
-import { audit as mockAudit } from "@/lib/mock-data";
 import type { AuditEntry as ApiAuditEntry } from "@/lib/api-types";
 
 /* Unified entry shape — works with both API and mock data */
@@ -153,7 +152,7 @@ function categorize(entries: AuditEntry[]): { category: Category; entries: Audit
 
 export default function Page() {
   const { data, loading } = useApi<ApiAuditEntry[]>("/api/audit?limit=100");
-  const entries: AuditEntry[] = data ?? mockAudit;
+  const entries: AuditEntry[] = data ?? [];
   const groups = categorize(entries);
 
   return (

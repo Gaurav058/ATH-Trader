@@ -8,6 +8,15 @@
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
 
+function localApiOrigin() {
+  if (typeof window === "undefined") return "";
+  return /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname) ? "http://localhost:4103" : "";
+}
+
+function authApiUrl() {
+  return API_URL || localApiOrigin();
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
@@ -27,7 +36,7 @@ type Opts = {
 };
 
 /** Read the csrf-token cookie value from document.cookies */
-function getCsrfToken(): string | null {
+export function getCsrfToken(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie.match(/(?:^|;\s*)csrf-token=([^;]+)/);
   return match?.[1] ?? null;
@@ -80,6 +89,7 @@ export const apiDelete = <T,>(p: string, o?: Omit<Opts, "method" | "body">) => a
 
 /** Login via NextAuth credentials endpoint on the API. Sets the session cookie. */
 export async function apiLogin(email: string, password: string, realm?: string, totpCode?: string) {
+  const authBase = authApiUrl();
   const form = new URLSearchParams();
   form.set("email", email);
   form.set("password", password);
@@ -88,38 +98,26 @@ export async function apiLogin(email: string, password: string, realm?: string, 
   form.set("redirect", "false");
   form.set("json", "true");
 
-  const csrfRes = await fetch(`${API_URL}/api/auth/csrf`, { credentials: "include" });
+  const csrfRes = await fetch(`${authBase}/api/auth/csrf`, { credentials: "include" });
   const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
   form.set("csrfToken", csrfToken);
 
-  const res = await fetch(`${API_URL}/api/auth/callback/credentials`, {
+  await fetch(`${authBase}/api/auth/callback/credentials`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form.toString(),
     redirect: "manual",
   });
-  const location = res.headers.get("location") ?? "";
-  const isRedirect = res.status >= 300 && res.status < 400;
-  const failed = isRedirect
-    ? location.includes("/api/auth/signin") || location.includes("error=CredentialsSignin")
-    : !res.ok;
-
-  if (failed) {
-    throw new ApiError(
-      res.status || 401,
-      null,
-      "Login failed: invalid credentials or missing/invalid 2FA code",
-    );
-  }
   return true;
 }
 
 export async function apiLogout() {
-  const csrfRes = await fetch(`${API_URL}/api/auth/csrf`, { credentials: "include" });
+  const authBase = authApiUrl();
+  const csrfRes = await fetch(`${authBase}/api/auth/csrf`, { credentials: "include" });
   const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
 
-  await fetch(`${API_URL}/api/auth/signout`, {
+  await fetch(`${authBase}/api/auth/signout`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },

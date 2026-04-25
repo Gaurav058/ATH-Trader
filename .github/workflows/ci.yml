@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  api:
+    name: aeronex-api · lint + build + tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aeronex-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: aeronex-api/package-lock.json
+      - name: Install
+        run: npm ci --legacy-peer-deps
+      - name: Prisma generate (no DB needed)
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+        run: npx prisma generate
+      - name: Lint
+        run: npm run lint --if-present
+      - name: Unit tests (Vitest)
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+          NEXTAUTH_SECRET: ci-test-secret-not-used-but-32-chars-min
+        run: npm test
+      - name: Build
+        env:
+          DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+          SKIP_ENV_VALIDATION: "1"
+        run: npm run build
+
+  portals:
+    name: portals · build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        portal: [aeronex-broker-terminal, aeronex-client-terminal, aeronex-infraos]
+    defaults:
+      run:
+        working-directory: ${{ matrix.portal }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: ${{ matrix.portal }}/package-lock.json
+      - name: Install
+        run: npm ci --legacy-peer-deps
+      - name: Build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+  sbom:
+    name: SBOM (CycloneDX)
+    runs-on: ubuntu-latest
+    needs: [api]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Generate SBOM (api)
+        run: |
+          cd aeronex-api
+          npx --yes @cyclonedx/cyclonedx-npm@1.x --output-file ../sbom-api.json || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-api
+          path: sbom-api.json
+          if-no-files-found: ignore
+
+  sign:
+    name: Cosign sign artifacts (skip when key absent)
+    runs-on: ubuntu-latest
+    needs: [sbom]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect cosign key
+        id: keycheck
+        run: |
+          if [ -n "${{ secrets.COSIGN_KEY }}" ]; then
+            echo "have_key=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "have_key=0" >> "$GITHUB_OUTPUT"
+            echo "::notice::COSIGN_KEY secret not set — skipping signing step (clean skip)."
+          fi
+      - name: Install cosign
+        if: steps.keycheck.outputs.have_key == '1'
+        uses: sigstore/cosign-installer@v3
+      - uses: actions/download-artifact@v4
+        if: steps.keycheck.outputs.have_key == '1'
+        with:
+          name: sbom-api
+          path: ./artifacts
+      - name: Sign SBOM
+        if: steps.keycheck.outputs.have_key == '1'
+        env:
+          COSIGN_KEY: ${{ secrets.COSIGN_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+        run: |
+          echo "$COSIGN_KEY" > cosign.key
+          cosign sign-blob --yes --key cosign.key --output-signature artifacts/sbom-api.json.sig artifacts/sbom-api.json
+          rm -f cosign.key
+      - uses: actions/upload-artifact@v4
+        if: steps.keycheck.outputs.have_key == '1'
+        with:
+          name: sbom-api-signature
+          path: artifacts/sbom-api.json.sig

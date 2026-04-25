@@ -63,15 +63,15 @@ export function DataGrid<T extends { id?: string | number }>({
                 }}
                 onDoubleClick={() => onRowDoubleClick?.(row)}
                 className={cn(
-                  "group cursor-pointer border-b border-line/60 transition-colors",
-                  selected === rid ? "bg-brand-500/10" : "hover:bg-ink-700/60"
+                  "group cursor-pointer border-b border-line transition-colors",
+                  selected === rid ? "bg-brand-500/10" : "hover:bg-ink-700"
                 )}
               >
                 {columns.map((c) => (
                   <td
                     key={String(c.key)}
                     className={cn(
-                      "mono-tab whitespace-nowrap border-b border-line/40 px-3 py-1.5",
+                      "mono-tab whitespace-nowrap border-b border-line px-3 py-1.5",
                       c.align === "right" && "text-right",
                       c.align === "center" && "text-center"
                     )}

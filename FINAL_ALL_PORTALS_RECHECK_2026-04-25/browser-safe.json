@@ -1,0 +1,32 @@
+[
+  {
+    "portal": 4101,
+    "realm": "CLIENT",
+    "email": "trader@example.com",
+    "loginStatus": 302,
+    "redirect": "http://localhost:4103/",
+    "meStatus": 200,
+    "me": "{\"id\":\"cmo0l391g000r11k08z3le2zm\",\"email\":\"trader@example.com\",\"name\":\"A. Trader\",\"realm\":\"CLIENT\",\"role\":\"TRADER\",\"mustChangePassword\":false,\"tenantId\":\"BRK-1001\",\"tenant\":{\"id\":\"BRK-1001\",\"name\":\"Ha",
+    "ok": true
+  },
+  {
+    "portal": 4100,
+    "realm": "BROKER",
+    "email": "admin@halcyonfx.com",
+    "loginStatus": 302,
+    "redirect": "http://localhost:4103/",
+    "meStatus": 200,
+    "me": "{\"id\":\"cmo0l3914000n11k0mu1f4yp7\",\"email\":\"admin@halcyonfx.com\",\"name\":\"H. Admin\",\"realm\":\"BROKER\",\"role\":\"BROKER_ADMIN\",\"mustChangePassword\":false,\"tenantId\":\"BRK-1001\",\"tenant\":{\"id\":\"BRK-1001\",\"nam",
+    "ok": true
+  },
+  {
+    "portal": 4102,
+    "realm": "INFRAOS",
+    "email": "admin@aeronex.io",
+    "loginStatus": 302,
+    "redirect": "http://localhost:4103/",
+    "meStatus": 200,
+    "me": "{\"id\":\"cmo0l390c000h11k033kap6c5\",\"email\":\"admin@aeronex.io\",\"name\":\"N. Osei\",\"realm\":\"INFRAOS\",\"role\":\"PROVIDER_ADMIN\",\"mustChangePassword\":false,\"tenantId\":null,\"tenant\":null}",
+    "ok": true
+  }
+]

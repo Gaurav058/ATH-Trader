@@ -66,7 +66,7 @@ src/
 │  ├─ settings/{profile,security,preferences}/
 │  └─ layout.tsx
 ├─ components/
-│  ├─ shell/                    # Header, menu, sidebar, AI drawer, page-header, stub-page, provider
+│  ├─ shell/                    # Header, menu, sidebar, AI drawer, page-header, provider
 │  ├─ workspace/                # MarketWatch · ChartPanel · TradeTicket · BottomTabs
 │  ├─ chart/                    # CandlestickChart (SVG)
 │  ├─ ui/                       # Button, Badge, Card, Input

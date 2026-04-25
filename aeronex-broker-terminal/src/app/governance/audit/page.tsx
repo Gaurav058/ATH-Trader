@@ -6,7 +6,6 @@ import { DataGrid } from "@/components/data/data-grid";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { auditEntries as mockAudit } from "@/lib/mock-data";
 import { useApi } from "@/lib/use-api";
 import { toAudit } from "@/lib/adapters";
 import type { AuditEntry as ApiAudit } from "@/lib/api-types";
@@ -14,7 +13,7 @@ import type { AuditEntry } from "@/types";
 
 export default function AuditPage() {
   const { data } = useApi<ApiAudit[]>("/api/audit?limit=200");
-  const allAudit: AuditEntry[] = data ? data.map(toAudit) : mockAudit;
+  const allAudit: AuditEntry[] = data ? data.map(toAudit) : [];
   const [fActor, setFActor] = React.useState("");
   const [fTarget, setFTarget] = React.useState("");
   const [fAction, setFAction] = React.useState("");

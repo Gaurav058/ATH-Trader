@@ -13,8 +13,7 @@ import type { Tenant as ApiTenant, Invoice as ApiInvoice, AuditEntry as ApiAudit
 import { BindFeedDialog } from "@/components/dialogs/bind-feed-dialog";
 import { BindLPDialog } from "@/components/dialogs/bind-lp-dialog";
 
-type Props = unknown;
-export default function Page(_: Props) {
+export default function Page() {
   const params = useParams<{ id: string }>();
   const id = params.id;
   const [bump, setBump] = React.useState(0);

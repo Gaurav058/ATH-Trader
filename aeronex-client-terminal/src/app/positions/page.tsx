@@ -4,12 +4,11 @@ import { DataGrid } from "@/components/data/data-grid";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { positions as mockPositions } from "@/lib/mock-data";
 import { useApi } from "@/lib/use-api";
-import { toPosition } from "@/lib/adapters";
+import { toAccount, toPosition } from "@/lib/adapters";
 import { apiGet } from "@/lib/api-client";
-import type { Trade as ApiTrade } from "@/lib/api-types";
-import type { Position } from "@/types";
+import type { Account as ApiAccount, Trade as ApiTrade } from "@/lib/api-types";
+import type { Account, Position } from "@/types";
 import * as React from "react";
 import Link from "next/link";
 import { OrderTicketDialog } from "@/components/dialogs/order-ticket-dialog";
@@ -21,6 +20,7 @@ import { HelpCircle } from "lucide-react";
 type FloatRow = { id: string; symbol: string; side: "BUY" | "SELL"; pnl: number; mark: number | null; marked: boolean };
 type FloatPayload = { trades: FloatRow[]; totalPnl: number };
 type NetPosition = Position & { count: number };
+type TxRow = { id: string; accountId: string; kind: string; amount: number | string };
 
 export default function Page() {
   const [ticketOpen, setTicketOpen] = React.useState(false);
@@ -28,9 +28,14 @@ export default function Page() {
   const [closing, setClosing] = React.useState<Position | null>(null);
   const [modifying, setModifying] = React.useState<Position | null>(null);
   const [showTooltip, setShowTooltip] = React.useState(false);
-  const { positionMode } = useShell();
-  const { data } = useApi<ApiTrade[]>(`/api/trades?status=OPEN&_=${bump}`);
-  const basePositions: Position[] = data ? data.map(toPosition) : mockPositions;
+  const { positionMode, account } = useShell();
+  const acctQ = account ? `&accountId=${account}` : "";
+  const { data } = useApi<ApiTrade[]>(`/api/trades?status=OPEN${acctQ}&_=${bump}`);
+  const { data: apiAccounts } = useApi<ApiAccount[]>("/api/accounts");
+  const accounts: Account[] = apiAccounts ? apiAccounts.map(toAccount) : [];
+  const selectedAccount = accounts.find((item) => item.id === account) ?? accounts[0] ?? null;
+  const { data: transactions } = useApi<TxRow[]>(selectedAccount ? `/api/transactions?accountId=${selectedAccount.id}&limit=200` : "/api/transactions?limit=0");
+  const basePositions: Position[] = data ? data.map(toPosition) : [];
 
   // Live floating P/L — poll every 3s, merge onto the position rows.
   const [floats, setFloats] = React.useState<Record<string, FloatRow>>({});
@@ -39,7 +44,8 @@ export default function Page() {
     let alive = true;
     const tick = async () => {
       try {
-        const res = await apiGet<FloatPayload>("/api/trades/floating-pnl");
+        const fpQ = account ? `?accountId=${account}` : "";
+        const res = await apiGet<FloatPayload>(`/api/trades/floating-pnl${fpQ}`);
         if (!alive) return;
         const m: Record<string, FloatRow> = {};
         for (const r of res.trades) m[r.id] = r;
@@ -50,7 +56,7 @@ export default function Page() {
     tick();
     const t = setInterval(tick, 3000);
     return () => { alive = false; clearInterval(t); };
-  }, [bump, data]);
+  }, [bump, data, account]);
 
   const positions: Position[] = basePositions.map((p) => {
     const f = floats[p.id];
@@ -105,6 +111,9 @@ export default function Page() {
 
   const totalPnl = livePnl ?? displayPositions.reduce((a, p) => a + p.pnl, 0);
   const totalMargin = displayPositions.reduce((a, p) => a + p.margin, 0);
+  const accountCredit = (transactions ?? []).reduce((sum, row) => row.kind === "CREDIT_ADJUSTMENT" ? sum + Number(row.amount) : sum, 0);
+  const usedMargin = selectedAccount ? Math.max(0, Number(selectedAccount.equity) - Number(selectedAccount.freeMargin)) : totalMargin;
+  const currency = selectedAccount?.currency ?? "USD";
   const refresh = () => setBump((b) => b + 1);
   return (
     <div className="space-y-3 p-4">
@@ -141,11 +150,15 @@ export default function Page() {
           </button>
         </div>
       </div>
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-8">
+        <Stat label="Balance" value={selectedAccount ? `${currency} ${Number(selectedAccount.balance).toLocaleString()}` : "—"} />
+        <Stat label="Equity" value={selectedAccount ? `${currency} ${Number(selectedAccount.equity).toLocaleString()}` : "—"} />
+        <Stat label="Margin" value={`${currency} ${usedMargin.toLocaleString()}`} />
+        <Stat label="Free Margin" value={selectedAccount ? `${currency} ${Number(selectedAccount.freeMargin).toLocaleString()}` : "—"} />
+        <Stat label="P/L" value={`${totalPnl >= 0 ? "+" : ""}${currency} ${totalPnl.toLocaleString()}`} tone={totalPnl >= 0 ? "good" : "bad"} />
+        <Stat label="Margin %" value={selectedAccount?.marginLevel != null ? `${Number(selectedAccount.marginLevel).toFixed(2)}%` : "—"} />
+        <Stat label="Credit" value={`${currency} ${accountCredit.toLocaleString()}`} />
         <Stat label={positionMode === "NETTING" ? "Net Positions" : "Open Positions"} value={displayPositions.length} />
-        <Stat label="Total Floating P/L" value={`${totalPnl >= 0 ? "+" : ""}$${totalPnl.toLocaleString()}`} tone={totalPnl >= 0 ? "good" : "bad"} />
-        <Stat label="Used Margin" value={`$${totalMargin.toLocaleString()}`} />
-        <Stat label="Avg. Leverage" value="1:100" />
       </div>
       <Card>
         <CardHeader title={positionMode === "NETTING" ? "Net Positions (Aggregated)" : "Positions"} />

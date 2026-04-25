@@ -79,6 +79,7 @@ export async function POST(req: Request) {
         realm: "CLIENT",
         role: "TRADER",
         tenantId: tenant.id,
+        termsAcceptedAt: new Date(),
       },
     });
 

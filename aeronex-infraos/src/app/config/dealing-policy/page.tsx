@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { apiGet, ApiError } from "@/lib/api-client";
+import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
@@ -54,6 +54,7 @@ export default function Page() {
   const [editRule, setEditRule] = React.useState<typeof BOOK_ASSIGNMENT[0] | null>(null);
   const [ruleForm, setRuleForm] = React.useState({ rule: "", book: "A-book", reason: "" });
   const [flash, setFlash] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); } }, [flash]);
   React.useEffect(() => {
     if (editFW) setFWForm({ name: editFW.name, book: editFW.book, revenue: editFW.revenue, fits: editFW.fits });
@@ -168,7 +169,23 @@ export default function Page() {
       </Card>
 
       <Modal open={!!editFW} onClose={() => setEditFW(null)} title={`Policy Framework — ${editFW?.key ?? ""}`} width={480}>
-        <form onSubmit={(e) => { e.preventDefault(); setFlash(`Framework ${editFW?.key} updated`); setEditFW(null); }} className="space-y-3">
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          setSaving(true);
+          try {
+            await apiPost("/api/config/system", {
+              tier: "GLOBAL",
+              key: `dealing.framework.${editFW?.key}`,
+              value: JSON.stringify({ name: fwForm.name, book: fwForm.book, revenue: fwForm.revenue, fits: fwForm.fits }),
+            });
+            setFlash(`Framework ${editFW?.key} updated`);
+            setEditFW(null);
+          } catch (err) {
+            setFlash(`Error: ${err instanceof ApiError ? err.message : "Save failed"}`);
+          } finally {
+            setSaving(false);
+          }
+        }} className="space-y-3">
           <label className="block text-xs text-fgdim"><div className="mb-1">Key</div><Input value={editFW?.key ?? ""} disabled className="opacity-60" /></label>
           <label className="block text-xs text-fgdim"><div className="mb-1">Name</div>
             <Input value={fwForm.name} onChange={(e) => setFWForm(f => ({ ...f, name: e.target.value }))} />
@@ -184,13 +201,29 @@ export default function Page() {
           </label>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" size="sm" variant="outline" onClick={() => setEditFW(null)}>Cancel</Button>
-            <Button type="submit" size="sm" variant="brand">Save Framework</Button>
+            <Button type="submit" size="sm" variant="brand" disabled={saving}>{saving ? "Saving…" : "Save Framework"}</Button>
           </div>
         </form>
       </Modal>
 
       <Modal open={!!editRule} onClose={() => setEditRule(null)} title="Book Assignment Rule" width={420}>
-        <form onSubmit={(e) => { e.preventDefault(); setFlash(`Rule updated`); setEditRule(null); }} className="space-y-3">
+        <form onSubmit={async (e) => {
+          e.preventDefault();
+          setSaving(true);
+          try {
+            await apiPost("/api/config/system", {
+              tier: "GLOBAL",
+              key: `dealing.rule.${ruleForm.rule.replace(/[^a-zA-Z0-9]/g, "_").substring(0, 40)}`,
+              value: JSON.stringify({ rule: ruleForm.rule, book: ruleForm.book, reason: ruleForm.reason }),
+            });
+            setFlash(`Rule updated`);
+            setEditRule(null);
+          } catch (err) {
+            setFlash(`Error: ${err instanceof ApiError ? err.message : "Save failed"}`);
+          } finally {
+            setSaving(false);
+          }
+        }} className="space-y-3">
           <label className="block text-xs text-fgdim"><div className="mb-1">Rule Condition</div>
             <Input value={ruleForm.rule} onChange={(e) => setRuleForm(f => ({ ...f, rule: e.target.value }))} />
           </label>
@@ -204,7 +237,7 @@ export default function Page() {
           </label>
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" size="sm" variant="outline" onClick={() => setEditRule(null)}>Cancel</Button>
-            <Button type="submit" size="sm" variant="brand">Save Rule</Button>
+            <Button type="submit" size="sm" variant="brand" disabled={saving}>{saving ? "Saving…" : "Save Rule"}</Button>
           </div>
         </form>
       </Modal>

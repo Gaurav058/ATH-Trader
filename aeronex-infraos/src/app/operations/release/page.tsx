@@ -25,7 +25,13 @@ const TONE: Record<Release["status"], "neutral" | "info" | "warn" | "good" | "ba
   PLANNED: "neutral", QA: "info", CANARY: "warn", ROLLING: "warn", LIVE: "good", ROLLED_BACK: "bad",
 };
 
-type ServiceResponse = { services?: any[] };
+interface ServiceInfo {
+  name: string;
+  version?: string;
+  status?: string;
+}
+
+type ServiceResponse = { services?: ServiceInfo[] };
 
 export default function Page() {
   // Fetch current versions and service info from /api/services

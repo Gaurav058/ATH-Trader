@@ -1,94 +1,449 @@
 "use client";
 import * as React from "react";
-import { cn } from "@/lib/cn";
-import { positions, orders, history, transactions, notices } from "@/lib/mock-data";
-import { Badge } from "@/components/ui/badge";
+import { CloseTradeDialog } from "@/components/dialogs/close-trade-dialog";
+import { Modal } from "@/components/ui/modal";
 import { useShell } from "@/components/shell/shell-context";
-import type { Position } from "@/types";
+import { useApiWithRefetch } from "@/lib/use-api-with-refetch";
+import { useApi } from "@/lib/use-api";
+import { PenLine, Scissors, XCircle } from "lucide-react";
 
 type Tab = "Positions" | "Orders" | "History" | "Transactions" | "Notices";
 
+type ApiTrade = {
+  id: string; accountId: string; symbol: string; side: "BUY" | "SELL";
+  volume: number; openPrice: number; closePrice: number | null;
+  pnl?: number; profit?: number | null;
+  sl?: number | null; tp?: number | null;
+  status: string; openedAt: string; closedAt: string | null;
+};
+type TxRow = {
+  id: string; kind: string; amount: number | string;
+  balanceAfter: number | string; createdAt: string;
+  description?: string | null;
+  account?: { currency?: string } | null;
+};
+type ApiNotice = {
+  id: string; severity: "INFO" | "WARN" | "CRIT";
+  title: string; body: string; publishedAt: string;
+};
+
 export function BottomTabs() {
-  const { positionMode } = useShell();
+  const { positionMode, account } = useShell();
   const [tab, setTab] = React.useState<Tab>("Positions");
+  const [collapsed, setCollapsed] = React.useState(false);
+  const [hint, setHint] = React.useState<string | null>(null);
+  const [selectedTradeId, setSelectedTradeId] = React.useState<string | null>(null);
+  const [actionTrade, setActionTrade] = React.useState<ApiTrade | null>(null);
+  const [closeTrade, setCloseTrade] = React.useState<{
+    trade: ApiTrade;
+    initialCloseVolume?: number;
+    initialAction?: "modify" | "close" | "partial";
+    marketPrice?: number;
+    floatingPnl?: number | null;
+  } | null>(null);
+
+  // Live data from API with external refetch capability — scoped to selected account
+  const acctQ = account ? `&accountId=${account}` : "";
+  const posCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=OPEN${acctQ}`, { refreshKey: "trades-created" });
+  const ordCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=PENDING${acctQ}`, { refreshKey: "trades-created" });
+  const histCtx = useApiWithRefetch<ApiTrade[]>(`/api/trades?status=CLOSED&limit=100${acctQ}`, { refreshKey: "trades-created" });
+  const txCtx = useApiWithRefetch<TxRow[]>(`/api/transactions?limit=100${acctQ}`, { refreshKey: "tx-created" });
+  const notCtx = useApiWithRefetch<ApiNotice[]>("/api/notices", { refreshKey: "notices-updated" });
+
+  const positionsData = posCtx.data;
+  const ordersData = ordCtx.data;
+  const historyData = histCtx.data;
+  const txData = txCtx.data;
+  const noticesData = notCtx.data;
+  
+  // Track loading state for visual feedback
+  const isLoadingPositions = posCtx.loading;
+  const isLoadingOrders = ordCtx.loading;
+  const isLoadingHistory = histCtx.loading;
+  const isLoadingTx = txCtx.loading;
+  const isLoadingNotices = notCtx.loading;
+
+  const positions = React.useMemo(() => positionsData ?? [], [positionsData]);
+  const orders = React.useMemo(() => ordersData ?? [], [ordersData]);
+  const history = React.useMemo(() => historyData ?? [], [historyData]);
+  const txRows = React.useMemo(() => txData ?? [], [txData]);
+  const notices = React.useMemo(() => noticesData ?? [], [noticesData]);
+  const { data: markRows } = useApi<Array<{ symbol: string; bid: number; ask: number }>>(
+    actionTrade ? `/api/quotes?symbols=${encodeURIComponent(actionTrade.symbol)}` : null,
+  );
+  const markRow = actionTrade ? (markRows ?? []).find((row) => row.symbol === actionTrade.symbol) ?? null : null;
+  const markPrice = actionTrade
+    ? actionTrade.side === "BUY"
+      ? markRow?.bid ?? Number(actionTrade.openPrice)
+      : markRow?.ask ?? Number(actionTrade.openPrice)
+    : null;
+  const livePnl = actionTrade && markPrice != null
+    ? (actionTrade.side === "BUY"
+      ? (markPrice - Number(actionTrade.openPrice)) * Number(actionTrade.volume) * 100000
+      : (Number(actionTrade.openPrice) - markPrice) * Number(actionTrade.volume) * 100000)
+    : null;
+
+  React.useEffect(() => {
+    const onToggle = () => setCollapsed((v) => !v);
+    const onReset = () => setCollapsed(false);
+    const onOpenTab = (e: Event) => {
+      const detail = (e as CustomEvent<Tab>).detail;
+      if (detail) {
+        setCollapsed(false);
+        setTab(detail);
+      }
+    };
+    const onPosAction = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail;
+      if (!action) return;
+      if (positions.length === 1) {
+        const trade = positions[0];
+        setSelectedTradeId(trade.id);
+        if (action === "modify" || action === "sltp") {
+          setCloseTrade({ trade, initialAction: "modify" });
+          return;
+        }
+        if (action === "close") {
+          setCloseTrade({ trade, initialAction: "close" });
+          return;
+        }
+        if (action === "partial") {
+          setCloseTrade({ trade, initialAction: "partial", initialCloseVolume: Math.max(0.01, Number((trade.volume / 2).toFixed(2))) });
+          return;
+        }
+      }
+      const label =
+        action === "modify" ? "Select a position to modify." :
+        action === "close" ? "Select a position to close." :
+        action === "partial" ? "Select a position for partial close." :
+        action === "sltp" ? "Select a position to update SL/TP." :
+        null;
+      if (label) {
+        setCollapsed(false);
+        setTab("Positions");
+        setHint(label);
+      }
+    };
+
+    window.addEventListener("toggle-bottom-panel", onToggle as EventListener);
+    window.addEventListener("reset-layout", onReset as EventListener);
+    window.addEventListener("open-bottom-tab", onOpenTab as EventListener);
+    window.addEventListener("open-position-action", onPosAction as EventListener);
+    return () => {
+      window.removeEventListener("toggle-bottom-panel", onToggle as EventListener);
+      window.removeEventListener("reset-layout", onReset as EventListener);
+      window.removeEventListener("open-bottom-tab", onOpenTab as EventListener);
+      window.removeEventListener("open-position-action", onPosAction as EventListener);
+    };
+  }, [positions]);
+
+  React.useEffect(() => {
+    const onTradesCreated = () => {
+      // Force the trade terminal into view so users see the new state immediately.
+      setCollapsed(false);
+      setTab("Positions");
+      setHint("Trade submitted. Refreshing positions...");
+    };
+
+    window.addEventListener("trades-created", onTradesCreated as EventListener);
+    return () => window.removeEventListener("trades-created", onTradesCreated as EventListener);
+  }, []);
+
+  React.useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => setHint(null), 2200);
+    return () => clearTimeout(t);
+  }, [hint]);
+
+  const refreshTrades = React.useCallback(() => {
+    window.dispatchEvent(new CustomEvent("trades-created"));
+  }, []);
+
+  const openTradeActions = React.useCallback((trade: ApiTrade) => {
+    setSelectedTradeId(trade.id);
+    setActionTrade(trade);
+  }, []);
+
+  if (collapsed) {
+    return (
+      <div className="blotter-collapsed">
+        <span>Bottom panel collapsed</span>
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          className="blotter-collapsed-btn"
+        >
+          Expand
+        </button>
+      </div>
+    );
+  }
+
+  const tabs: { label: Tab; count: number }[] = [
+    { label: "Positions", count: positions.length },
+    { label: "Orders", count: orders.length },
+    { label: "History", count: history.length },
+    { label: "Transactions", count: txRows.length },
+    { label: "Notices", count: notices.length },
+  ];
+
   return (
-    <div className="flex h-full flex-col bg-ink-900">
-      <div className="flex items-center border-t border-b border-line bg-ink-800 text-xs">
-        {(["Positions","Orders","History","Transactions","Notices"] as Tab[]).map((t) => (
+    <div className="blotter-panel flex h-full flex-col">
+      {hint && (
+        <div className="blotter-hint">
+          {hint}
+        </div>
+      )}
+      {/* Blotter tab bar */}
+      <div className="blot-tabs" role="tablist" aria-label="Bottom blotter tabs">
+        {tabs.map(({ label: t, count }) => (
           <button
+            type="button"
             key={t}
             onClick={() => setTab(t)}
-            className={cn(
-              "border-r border-line px-3 py-1.5",
-              tab === t ? "bg-ink-900 text-fg" : "text-fgdim hover:text-fg"
-            )}
+            className={`btab ${tab === t ? "active" : ""}`}
+            role="tab"
+            aria-selected={tab === t}
           >
             {t}
-            {t === "Positions" && <span className="ml-1 text-2xs text-fgdim">({positions.length})</span>}
-            {t === "Orders" && <span className="ml-1 text-2xs text-fgdim">({orders.length})</span>}
-            {t === "Notices" && <span className="ml-1 text-2xs text-warn">({notices.filter(n => n.severity !== "INFO").length})</span>}
+            <span className="n">{count}</span>
           </button>
         ))}
+        <span style={{ flex: 1 }} />
+        <div className="blotter-tools">
+          <span className="t-chip">Filter</span>
+          <span className="t-chip">Group: Symbol</span>
+          <span className="t-chip">Export</span>
+        </div>
       </div>
       <div className="flex-1 overflow-auto">
-        {tab === "Positions" && <PositionsTable positionMode={positionMode} />}
-        {tab === "Orders" && <OrdersTable />}
-        {tab === "History" && <HistoryTable />}
-        {tab === "Transactions" && <TransactionsTable />}
-        {tab === "Notices" && <NoticesList />}
+        <div className="relative h-full">
+          {tab === "Positions" && (
+            <PositionsTable
+              trades={positions}
+              positionMode={positionMode}
+              selectedTradeId={selectedTradeId}
+              onSelectTrade={(trade) => setSelectedTradeId(trade.id)}
+              onOpenTradeActions={openTradeActions}
+              onQuickCloseTrade={(trade) => setCloseTrade({ trade, initialAction: "close" })}
+            />
+          )}
+          {tab === "Orders" && <OrdersTable trades={orders} />}
+          {tab === "History" && <HistoryTable trades={history} />}
+          {tab === "Transactions" && <TransactionsTable rows={txRows} />}
+          {tab === "Notices" && <NoticesList notices={notices} />}
+          
+          {((tab === "Positions" && isLoadingPositions) ||
+            (tab === "Orders" && isLoadingOrders) ||
+            (tab === "History" && isLoadingHistory) ||
+            (tab === "Transactions" && isLoadingTx) ||
+            (tab === "Notices" && isLoadingNotices)) && (
+            <div className="blotter-loading absolute inset-0 flex items-center justify-center">
+              <div className="flex flex-col items-center gap-2">
+                <div className="h-8 w-8 animate-spin rounded-full" style={{ border: "2px solid var(--accent)", borderTopColor: "transparent" }} />
+                <span style={{ fontSize: 11, color: "var(--fg-3)" }}>Refreshing...</span>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
+
+      {actionTrade && (
+        <Modal open={!!actionTrade} onClose={() => setActionTrade(null)} title={`Position Actions · ${actionTrade.symbol}`} width={420}>
+          <div className="space-y-3 text-xs">
+            <div className="rounded border border-line bg-ink-700 px-3 py-2.5 text-fgdim">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-fg">{actionTrade.symbol} · {actionTrade.side}</span>
+                <span className="mono-tab">{Number(actionTrade.volume).toFixed(2)} lots</span>
+              </div>
+              <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-2xs">
+                <span>Open {Number(actionTrade.openPrice).toFixed(5)}</span>
+                <span>Mark {markPrice != null ? Number(markPrice).toFixed(5) : "—"}</span>
+                <span>SL {actionTrade.sl != null ? Number(actionTrade.sl).toFixed(5) : "—"}</span>
+                <span>TP {actionTrade.tp != null ? Number(actionTrade.tp).toFixed(5) : "—"}</span>
+              </div>
+              <div className="mt-2 rounded border border-line bg-ink-900 px-2 py-1.5 text-[11px]">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="uppercase tracking-wide text-fgdim">Live P/L</span>
+                  <span className="mono-tab font-semibold" style={{ color: (livePnl ?? 0) >= 0 ? "var(--buy)" : "var(--sell)" }}>
+                    {livePnl == null ? "—" : `${livePnl >= 0 ? "+" : ""}${livePnl.toFixed(2)}`}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <button
+                onClick={() => {
+                  setCloseTrade({
+                    trade: actionTrade,
+                    initialAction: "modify",
+                    marketPrice: markPrice ?? Number(actionTrade.openPrice),
+                    floatingPnl: livePnl,
+                  });
+                  setActionTrade(null);
+                }}
+                className="blotter-action-button flex items-center gap-2 rounded px-3 py-2 text-left"
+              >
+                <PenLine className="h-3.5 w-3.5" />
+                Modify TP / SL
+              </button>
+              <button
+                onClick={() => {
+                  setCloseTrade({
+                    trade: actionTrade,
+                    initialAction: "partial",
+                    initialCloseVolume: Math.max(0.01, Number((actionTrade.volume / 2).toFixed(2))),
+                    marketPrice: markPrice ?? Number(actionTrade.openPrice),
+                    floatingPnl: livePnl,
+                  });
+                  setActionTrade(null);
+                }}
+                className="blotter-action-button flex items-center gap-2 rounded px-3 py-2 text-left"
+              >
+                <Scissors className="h-3.5 w-3.5" />
+                Partial Close
+              </button>
+              <button
+                onClick={() => {
+                  setCloseTrade({
+                    trade: actionTrade,
+                    initialAction: "close",
+                    marketPrice: markPrice ?? Number(actionTrade.openPrice),
+                    floatingPnl: livePnl,
+                  });
+                  setActionTrade(null);
+                }}
+                className="flex items-center gap-2 rounded border border-bad/40 bg-bad/10 px-3 py-2 text-left text-bad hover:bg-bad/20"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Close Position
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {closeTrade && (
+        <CloseTradeDialog
+          open={!!closeTrade}
+          onClose={() => setCloseTrade(null)}
+          onClosed={refreshTrades}
+          tradeId={closeTrade.trade.id}
+          symbol={closeTrade.trade.symbol}
+          side={closeTrade.trade.side}
+          volume={Number(closeTrade.trade.volume)}
+          openPrice={Number(closeTrade.trade.openPrice)}
+          currentPrice={Number(closeTrade.marketPrice ?? closeTrade.trade.closePrice ?? closeTrade.trade.openPrice)}
+          floatingPnl={closeTrade.floatingPnl ?? closeTrade.trade.pnl ?? closeTrade.trade.profit ?? null}
+          currentTp={closeTrade.trade.tp ?? null}
+          currentSl={closeTrade.trade.sl ?? null}
+          initialAction={closeTrade.initialAction}
+          initialCloseVolume={closeTrade.initialCloseVolume}
+        />
+      )}
     </div>
   );
 }
 
 function Th({ children, align = "left" }: { children: React.ReactNode; align?: "left" | "right" | "center" }) {
   return (
-    <th className={cn("whitespace-nowrap border-b border-line px-3 py-1.5 text-2xs font-semibold uppercase tracking-wider text-fgdim", align === "right" && "text-right", align === "center" && "text-center")}>
+    <th className="blot-th" style={{ textAlign: align }}>
       {children}
     </th>
   );
 }
 function Td({ children, align = "left", className }: { children: React.ReactNode; align?: "left" | "right" | "center"; className?: string }) {
   return (
-    <td className={cn("mono-tab whitespace-nowrap border-b border-line/40 px-3 py-1.5 text-xs", align === "right" && "text-right", align === "center" && "text-center", className)}>
+    <td className={`blot-td ${className ?? ""}`} style={{ textAlign: align }}>
       {children}
     </td>
   );
 }
 
-function PositionsTable({ positionMode }: { positionMode: "HEDGING" | "NETTING" }) {
-  const calculateSwap = (p: Position) => p.side === "BUY" ? p.volume * -0.5 : p.volume * 0.3;
-  const calculateCommission = (p: Position) => p.volume * 2.0;
-
-  const displayPositions = positionMode === "NETTING" ? getNettedPositions(positions) : positions;
-
+function PositionsTable({
+  trades,
+  positionMode,
+  selectedTradeId,
+  onSelectTrade,
+  onOpenTradeActions,
+  onQuickCloseTrade,
+}: {
+  trades: ApiTrade[];
+  positionMode: "HEDGING" | "NETTING";
+  selectedTradeId: string | null;
+  onSelectTrade: (trade: ApiTrade) => void;
+  onOpenTradeActions: (trade: ApiTrade) => void;
+  onQuickCloseTrade: (trade: ApiTrade) => void;
+}) {
+  const displayTrades = positionMode === "NETTING" ? getNettedTrades(trades) : trades;
+  if (!displayTrades.length) return <div className="blotter-empty">No open positions.</div>;
   return (
-    <table className="w-full text-xs">
-      <thead className="sticky top-0 bg-ink-700">
-        <tr>{["ID","Symbol","Side","Vol","Open","Current","SL","TP","Margin","Swap","Commission","P/L","Open Time"].map((h,i) => (
-          <Th key={h} align={["Vol","Open","Current","SL","TP","Margin","Swap","Commission","P/L"].includes(h) ? "right" : "left"}>{h}</Th>
-        ))}</tr>
+    <table className="tbl" style={{ width: "100%" }}>
+      <thead>
+        <tr>
+          <Th align="left">Ticket</Th>
+          <Th align="left">Symbol</Th>
+          <Th align="left">Side</Th>
+          <Th align="right">Volume</Th>
+          <Th align="right">Open</Th>
+          <Th align="right">S/L</Th>
+          <Th align="right">T/P</Th>
+          <Th align="right">Price</Th>
+          <Th align="right">Swap</Th>
+          <Th align="right">P&L</Th>
+          <Th align="right">Manage</Th>
+        </tr>
       </thead>
       <tbody>
-        {displayPositions.map((p) => {
-          const swap = calculateSwap(p);
-          const commission = calculateCommission(p);
-          const totalPnL = p.pnl + swap - commission;
+        {displayTrades.map((t) => {
+          const pnl = t.pnl ?? (t.profit != null ? t.profit : 0);
           return (
-            <tr key={p.id} className="hover:bg-ink-700/60">
-              <Td>{p.id}</Td>
-              <Td>{p.symbol}</Td>
-              <Td><Badge tone={p.side === "BUY" ? "good" : "bad"}>{p.side}</Badge></Td>
-              <Td align="right">{p.volume.toFixed(2)}</Td>
-              <Td align="right">{p.openPrice}</Td>
-              <Td align="right">{p.currentPrice}</Td>
-              <Td align="right">{p.sl ?? "—"}</Td>
-              <Td align="right">{p.tp ?? "—"}</Td>
-              <Td align="right">${p.margin.toLocaleString()}</Td>
-              <Td align="right" className={swap >= 0 ? "text-good" : "text-bad"}>{swap >= 0 ? "+" : ""}{swap.toFixed(2)}</Td>
-              <Td align="right">{commission.toFixed(2)}</Td>
-              <Td align="right" className={totalPnL >= 0 ? "text-good" : "text-bad"}>{totalPnL >= 0 ? "+" : ""}{totalPnL}</Td>
-              <Td>{p.openTime}</Td>
+            <tr
+              key={t.id}
+              className={selectedTradeId === t.id ? "blotter-row-selected" : undefined}
+              onClick={() => onSelectTrade(t)}
+              onDoubleClick={() => onOpenTradeActions(t)}
+            >
+              <Td align="left" className="text-fgdim">{t.id}</Td>
+              <Td align="left">
+                <span className="blot-symbol">{t.symbol}</span>
+              </Td>
+              <Td align="left">
+                <span className={`blot-side ${t.side === "BUY" ? "buy" : "sell"}`}>{t.side}</span>
+              </Td>
+              <Td align="right">{Number(t.volume).toFixed(2)}</Td>
+              <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
+              <Td align="right" className="text-fgdim">{t.sl ? Number(t.sl).toFixed(5) : "—"}</Td>
+              <Td align="right" className="text-fgdim">{t.tp ? Number(t.tp).toFixed(5) : "—"}</Td>
+              <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
+              <Td align="right" className="text-fgdim">0.00</Td>
+              <Td align="right">
+                <span className={`blot-pnl ${Number(pnl) >= 0 ? "up" : "down"}`}>
+                  {Number(pnl) >= 0 ? "+" : "−"}${Math.abs(Number(pnl)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </Td>
+              <Td align="right">
+                <div className="flex items-center justify-end gap-1" onClick={(event) => event.stopPropagation()}>
+                  <button
+                    type="button"
+                    className="blotter-icon-action"
+                    title="Modify TP/SL"
+                    aria-label="Modify TP/SL"
+                    onClick={() => onOpenTradeActions(t)}
+                  >
+                    <PenLine className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className="blotter-icon-action blotter-icon-action-close"
+                    title="Close Position"
+                    aria-label="Close Position"
+                    onClick={() => onQuickCloseTrade(t)}
+                  >
+                    <XCircle className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </Td>
             </tr>
           );
         })}
@@ -97,117 +452,177 @@ function PositionsTable({ positionMode }: { positionMode: "HEDGING" | "NETTING" 
   );
 }
 
-function getNettedPositions(positions: Position[]): Position[] {
-  const netMap = new Map<string, Position>();
-  for (const p of positions) {
-    if (netMap.has(p.symbol)) {
-      const existing = netMap.get(p.symbol)!;
-      const netVolume = existing.side === "BUY" ? existing.volume - p.volume : p.volume - existing.volume;
-      if (netVolume > 0) {
-        existing.side = existing.side === "BUY" ? "BUY" : "SELL";
-        existing.volume = netVolume;
-      } else if (netVolume < 0) {
-        existing.side = existing.side === "BUY" ? "SELL" : "BUY";
-        existing.volume = Math.abs(netVolume);
-      } else {
-        netMap.delete(p.symbol);
-      }
+function getNettedTrades(trades: ApiTrade[]): ApiTrade[] {
+  const netMap = new Map<string, ApiTrade>();
+  for (const t of trades) {
+    if (!netMap.has(t.symbol)) { netMap.set(t.symbol, { ...t }); continue; }
+    const ex = netMap.get(t.symbol)!;
+    const exVol = Number(ex.volume), myVol = Number(t.volume);
+    const pnlSum = Number(ex.pnl ?? ex.profit ?? 0) + Number(t.pnl ?? t.profit ?? 0);
+    if (ex.side === t.side) {
+      (ex as { volume: number }).volume = exVol + myVol;
     } else {
-      netMap.set(p.symbol, { ...p });
+      const net = exVol - myVol;
+      if (net > 0) { (ex as { volume: number }).volume = net; }
+      else if (net < 0) { ex.side = t.side; (ex as { volume: number }).volume = Math.abs(net); }
+      else { netMap.delete(t.symbol); continue; }
     }
+    (ex as { pnl: number }).pnl = pnlSum;
   }
   return Array.from(netMap.values());
 }
-function OrdersTable() {
+
+function OrdersTable({ trades }: { trades: ApiTrade[] }) {
+  if (!trades.length) return <div className="blotter-empty">No pending orders.</div>;
   return (
-    <table className="w-full text-xs">
-      <thead className="sticky top-0 bg-ink-700">
-        <tr>{["ID","Symbol","Type","Price","Vol","SL","TP","Status","Created"].map((h) => (
-          <Th key={h} align={["Price","Vol","SL","TP"].includes(h) ? "right" : "left"}>{h}</Th>
-        ))}</tr>
+    <table className="tbl" style={{ width: "100%" }}>
+      <thead>
+        <tr>
+          <Th align="left">Ticket</Th>
+          <Th align="left">Symbol</Th>
+          <Th align="left">Side</Th>
+          <Th align="right">Price</Th>
+          <Th align="right">Vol</Th>
+          <Th align="right">S/L</Th>
+          <Th align="right">T/P</Th>
+          <Th align="left">Created</Th>
+        </tr>
       </thead>
       <tbody>
-        {orders.map((o) => (
-          <tr key={o.id} className="hover:bg-ink-700/60">
-            <Td>{o.id}</Td>
-            <Td>{o.symbol}</Td>
-            <Td><Badge tone="info">{o.type}</Badge></Td>
-            <Td align="right">{o.price}</Td>
-            <Td align="right">{o.volume.toFixed(2)}</Td>
-            <Td align="right">{o.sl ?? "—"}</Td>
-            <Td align="right">{o.tp ?? "—"}</Td>
-            <Td><Badge tone={o.status === "PENDING" ? "warn" : o.status === "FILLED" ? "good" : "neutral"}>{o.status}</Badge></Td>
-            <Td>{o.created}</Td>
+        {trades.map((t) => (
+          <tr key={t.id}>
+            <Td className="text-fgdim">{t.id}</Td>
+            <Td><span className="blot-symbol">{t.symbol}</span></Td>
+            <Td>
+              <span className={`blot-side ${t.side === "BUY" ? "buy" : "sell"}`}>{t.side}</span>
+            </Td>
+            <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
+            <Td align="right">{Number(t.volume).toFixed(2)}</Td>
+            <Td align="right" className="text-fgdim">{t.sl ? Number(t.sl).toFixed(5) : "—"}</Td>
+            <Td align="right" className="text-fgdim">{t.tp ? Number(t.tp).toFixed(5) : "—"}</Td>
+            <Td>{t.openedAt.replace("T", " ").slice(0, 16)}</Td>
           </tr>
         ))}
       </tbody>
     </table>
   );
 }
-function HistoryTable() {
+
+function HistoryTable({ trades }: { trades: ApiTrade[] }) {
+  if (!trades.length) return <div className="blotter-empty">No closed trades in last 100.</div>;
   return (
-    <table className="w-full text-xs">
-      <thead className="sticky top-0 bg-ink-700">
-        <tr>{["ID","Symbol","Side","Vol","Open","Close","P/L","Swap","Commission","Closed"].map((h) => (
-          <Th key={h} align={["Vol","Open","Close","P/L","Swap","Commission"].includes(h) ? "right" : "left"}>{h}</Th>
-        ))}</tr>
+    <table className="tbl" style={{ width: "100%" }}>
+      <thead>
+        <tr>
+          <Th align="left">Ticket</Th>
+          <Th align="left">Symbol</Th>
+          <Th align="left">Side</Th>
+          <Th align="right">Vol</Th>
+          <Th align="right">Open</Th>
+          <Th align="right">Close</Th>
+          <Th align="right">P&L</Th>
+          <Th align="left">Opened</Th>
+          <Th align="left">Closed</Th>
+        </tr>
       </thead>
       <tbody>
-        {history.map((h) => (
-          <tr key={h.id} className="hover:bg-ink-700/60">
-            <Td>{h.id}</Td>
-            <Td>{h.symbol}</Td>
-            <Td><Badge tone={h.side === "BUY" ? "good" : "bad"}>{h.side}</Badge></Td>
-            <Td align="right">{h.volume.toFixed(2)}</Td>
-            <Td align="right">{h.openPrice}</Td>
-            <Td align="right">{h.closePrice}</Td>
-            <Td align="right" className={h.pnl >= 0 ? "text-good" : "text-bad"}>{h.pnl >= 0 ? "+" : ""}{h.pnl}</Td>
-            <Td align="right">{h.swap.toFixed(2)}</Td>
-            <Td align="right">{h.commission.toFixed(2)}</Td>
-            <Td>{h.closed}</Td>
-          </tr>
-        ))}
+        {trades.map((t) => {
+          const pnl = t.pnl ?? (t.profit != null ? t.profit : 0);
+          return (
+            <tr key={t.id}>
+              <Td className="text-fgdim">{t.id}</Td>
+              <Td><span className="blot-symbol">{t.symbol}</span></Td>
+              <Td>
+                <span className={`blot-side ${t.side === "BUY" ? "buy" : "sell"}`}>{t.side}</span>
+              </Td>
+              <Td align="right">{Number(t.volume).toFixed(2)}</Td>
+              <Td align="right">{Number(t.openPrice).toFixed(5)}</Td>
+              <Td align="right">{t.closePrice ? Number(t.closePrice).toFixed(5) : "—"}</Td>
+              <Td align="right">
+                <span className={`blot-pnl ${Number(pnl) >= 0 ? "up" : "down"}`}>
+                  {Number(pnl) >= 0 ? "+" : "−"}${Math.abs(Number(pnl)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </Td>
+              <Td>{t.openedAt.replace("T", " ").slice(0, 16)}</Td>
+              <Td>{t.closedAt ? t.closedAt.replace("T", " ").slice(0, 16) : "—"}</Td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
 }
-function TransactionsTable() {
+
+function TransactionsTable({ rows }: { rows: TxRow[] }) {
+  if (!rows.length) return <div className="blotter-empty">No transactions.</div>;
+  const kindColor = (k: string) => {
+    if (k === "DEPOSIT") return { bg: "var(--buy-dim)", fg: "var(--buy)" };
+    if (k === "WITHDRAWAL") return { bg: "var(--sell-dim)", fg: "var(--sell)" };
+    return { bg: "var(--accent-dim)", fg: "var(--accent)" };
+  };
   return (
-    <table className="w-full text-xs">
-      <thead className="sticky top-0 bg-ink-700">
-        <tr>{["ID","Type","Amount","Currency","Status","Method","Time"].map((h) => (
-          <Th key={h} align={["Amount"].includes(h) ? "right" : "left"}>{h}</Th>
-        ))}</tr>
+    <table className="tbl" style={{ width: "100%" }}>
+      <thead>
+        <tr>
+          <Th align="left">ID</Th>
+          <Th align="left">Kind</Th>
+          <Th align="right">Amount</Th>
+          <Th align="right">Balance After</Th>
+          <Th align="left">Time</Th>
+          <Th align="left">Description</Th>
+        </tr>
       </thead>
       <tbody>
-        {transactions.map((t) => (
-          <tr key={t.id} className="hover:bg-ink-700/60">
-            <Td>{t.id}</Td>
-            <Td><Badge tone={t.type === "DEPOSIT" ? "good" : t.type === "WITHDRAW" ? "warn" : "info"}>{t.type}</Badge></Td>
-            <Td align="right">${t.amount.toLocaleString()}</Td>
-            <Td>{t.currency}</Td>
-            <Td><Badge tone={t.status === "PROCESSED" ? "good" : t.status === "PENDING" ? "warn" : "bad"}>{t.status}</Badge></Td>
-            <Td>{t.method ?? "—"}</Td>
-            <Td>{t.time}</Td>
-          </tr>
-        ))}
+        {rows.map((r) => {
+          const kc = kindColor(r.kind);
+          return (
+            <tr key={r.id}>
+              <Td className="text-fgdim">{r.id.slice(0, 8)}</Td>
+              <Td>
+                <span style={{
+                  padding: "2px 8px", borderRadius: 4, fontSize: 10,
+                  fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600, letterSpacing: "0.06em",
+                  background: kc.bg, color: kc.fg,
+                }}>{r.kind.replace(/_/g, " ")}</span>
+              </Td>
+              <Td align="right">{Number(r.amount).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Td>
+              <Td align="right">{Number(r.balanceAfter).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Td>
+              <Td>{new Date(r.createdAt).toLocaleString()}</Td>
+              <Td className="text-fgdim">{r.description ?? "—"}</Td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
 }
-function NoticesList() {
+
+function NoticesList({ notices }: { notices: ApiNotice[] }) {
+  if (!notices.length) return <div className="blotter-empty">No notices.</div>;
+  const sevColor = (s: string) => {
+    if (s === "CRIT") return { bg: "var(--sell-dim)", fg: "var(--sell)" };
+    if (s === "WARN") return { bg: "var(--accent-dim)", fg: "var(--accent)" };
+    return { bg: "var(--bg-3)", fg: "var(--fg-2)" };
+  };
   return (
-    <ul className="divide-y divide-line/40 text-xs">
-      {notices.map((n) => (
-        <li key={n.id} className="flex items-start gap-3 px-3 py-2">
-          <Badge tone={n.severity === "CRIT" ? "bad" : n.severity === "WARN" ? "warn" : "info"}>{n.kind}</Badge>
-          <div className="flex-1">
-            <div className="font-semibold text-fg">{n.title}</div>
-            <div className="text-fgdim">{n.detail}</div>
-          </div>
-          <span className="text-2xs text-fgdim">{n.time}</span>
-        </li>
-      ))}
+    <ul className="blotter-notice-list">
+      {notices.map((n) => {
+        const sc = sevColor(n.severity);
+        return (
+          <li key={n.id} className="blotter-notice-item">
+            <span style={{
+              padding: "2px 8px", borderRadius: 4, fontSize: 10,
+              fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600, letterSpacing: "0.06em",
+              background: sc.bg, color: sc.fg, flexShrink: 0,
+            }}>{n.severity}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontFamily: "var(--font-geist-sans), system-ui, sans-serif", fontWeight: 600, fontSize: 11.5, color: "var(--fg-0)", lineHeight: 1.3 }}>{n.title}</div>
+              <div style={{ fontSize: 10.5, color: "var(--fg-2)", lineHeight: 1.3, marginTop: 1 }}>{n.body}</div>
+            </div>
+            <span style={{ fontSize: 9.5, color: "var(--fg-3)", flexShrink: 0 }}>{new Date(n.publishedAt).toLocaleDateString()}</span>
+          </li>
+        );
+      })}
     </ul>
   );
 }

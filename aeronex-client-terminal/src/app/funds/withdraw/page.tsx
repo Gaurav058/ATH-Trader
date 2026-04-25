@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { firstValidAccountId, normalizeAccountRows, safeLabel } from "@/lib/account-options";
 import { ShieldAlert, Landmark, CreditCard, Bitcoin } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -26,13 +27,17 @@ export default function Page() {
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
+  const accountRows = React.useMemo(
+    () => normalizeAccountRows(accts, (a) => a.id, (a) => [a.currency, a.type]),
+    [accts]
+  );
 
   React.useEffect(() => {
     apiGet<AcctLite[]>("/api/accounts")
       .then((rows) => {
         const list = rows ?? [];
         setAccts(list);
-        setAccountId(list[0]?.id ?? "");
+        setAccountId(firstValidAccountId(list, (x) => x.id));
       })
       .catch(() => {
         setAccts([]);
@@ -66,8 +71,8 @@ export default function Page() {
                           "Crypto wallet address";
 
   return (
-    <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Funds", "Withdraw"]} title="Withdraw" />
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Funds", "Withdraw"]} title="Withdrawal" subtitle="Request funds out to a verified destination using your current balance." />
       <div className="grid gap-3 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Method" />
@@ -97,29 +102,31 @@ export default function Page() {
 
             <div className="grid grid-cols-2 gap-2 pt-2">
               <label className="block">
-                <span className="text-2xs uppercase tracking-wider text-fgdim">Source account</span>
+                <span className="portal-field-label">Source account</span>
                 <select
                   value={accountId}
                   onChange={(e) => setAccountId(e.target.value)}
-                  className="mono-tab mt-1 h-7 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:outline-none"
+                  className="portal-control portal-select mono-tab"
                 >
-                  {accts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.id} · {a.currency} · Bal {Number(a.balance).toLocaleString()}</option>
+                  {accountRows.map((row) => (
+                    <option key={row.key} value={row.value} disabled={!row.hasValidId}>
+                      {row.displayId} · {safeLabel(row.account.currency, "USD")} · Bal {Number(row.account.balance).toLocaleString()}
+                    </option>
                   ))}
                 </select>
               </label>
               <label className="block">
-                <span className="text-2xs uppercase tracking-wider text-fgdim">Amount</span>
-                <Input value={amount} onChange={(e) => setAmount(e.target.value)} className="mono-tab mt-1" />
+                <span className="portal-field-label">Amount</span>
+                <Input value={amount} onChange={(e) => setAmount(e.target.value)} className="mono-tab" />
               </label>
             </div>
 
             <label className="block">
-              <span className="text-2xs uppercase tracking-wider text-fgdim">Destination</span>
-              <Input value={destination} onChange={(e) => setDestination(e.target.value)} className="mono-tab mt-1" placeholder={destHint} />
+              <span className="portal-field-label">Destination</span>
+              <Input value={destination} onChange={(e) => setDestination(e.target.value)} className="mono-tab" placeholder={destHint} />
             </label>
 
-            <div className="rounded border border-warn/30 bg-warn/5 p-2 text-2xs text-warn">
+            <div className="portal-note text-2xs text-warn">
               <ShieldAlert className="mr-1 inline h-3 w-3" />
               Withdrawals are subject to risk review and AML checks. First-time destinations may require verification.
             </div>
@@ -155,7 +162,7 @@ export default function Page() {
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="portal-kv-row">
       <span className="text-fgdim">{k}</span>
       <span className="mono-tab">{v}</span>
     </div>

@@ -1,0 +1,12 @@
+module,score_percent,status,classification,primary_evidence,go_live_blocker
+Architecture and Runtime Orchestration,68,Amber,PARTIALLY VERIFIED,"PM2 shows all 4 services online but very high restart counts (api=3831, client=2423)",yes
+API Surface and Route Gates,72,Amber,PARTIALLY VERIFIED,"87 route handlers; broad authorize/realm/tenant guards; authenticated probe confirms role denial on /api/feed-providers",no
+Trading and Financial Calculations,79,Green,VERIFIED,"pricing.ts + margin.ts + trade close ledger posting are server-side and transactional",no
+Market Data Canonical Layer,74,Amber,PARTIALLY VERIFIED,"canonical service + adapter fallback implemented; authenticated quotes 200",no
+Feed and Provider Control Plane,76,Amber,PARTIALLY VERIFIED,"InfraOS can read providers/bindings/services; providerKey/runtimeConfig fields present",no
+Client Terminal Integration,43,Red,FAILING,"Multiple UI mock fallbacks and jittered market data when API is unavailable",yes
+Broker Terminal Integration,47,Red,FAILING,"Widespread mock-data fallback across core pages (accounts, trades, reports, risk)",yes
+InfraOS Integration,51,Red,FAILING,"Extensive mock fallback in dashboard, tenants, health, security, activity views",yes
+Security Secrets and Auth Hardening,31,Red,FAILING,"Seeded shared TOTP secret + default test passwords + plain API key in process env",yes
+Observability and Operational Readiness,42,Red,FAILING,"No verified SLO/error-budget/runbook automation evidence; restart churn indicates instability",yes
+Seed and Data Hygiene,25,Red,FAILING,"Production-shaped seed data includes deterministic credentials and shared 2FA secret",yes

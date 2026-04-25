@@ -19,8 +19,8 @@ export function SummaryCard({
     brand: "text-brand-400",
   } as const;
   return (
-    <div className="rounded border border-line bg-ink-800 px-3 py-2 shadow-panel">
-      <div className="text-2xs font-semibold uppercase tracking-wider text-fgdim">
+    <div className="rounded border border-line bg-ink-800 px-3 py-2 shadow-panel panel-glow">
+      <div className="text-[9px] font-semibold uppercase tracking-widest text-muted">
         {label}
       </div>
       <div className={cn("mono-tab mt-1 text-xl font-semibold", tones[tone])}>{value}</div>

@@ -1,8 +1,12 @@
 import { cn } from "@/lib/cn";
 
-export function Card({ className, children }: { className?: string; children: React.ReactNode }) {
+export function Card({ className, elevated, children }: { className?: string; elevated?: boolean; children: React.ReactNode }) {
   return (
-    <div className={cn("rounded border border-line bg-ink-800 shadow-panel", className)}>
+    <div className={cn(
+      "portal-card-surface overflow-hidden rounded-xl border border-line shadow-[var(--panel-glow)] animate-fade-in",
+      elevated && "card-elevated",
+      className
+    )}>
       {children}
     </div>
   );
@@ -10,10 +14,10 @@ export function Card({ className, children }: { className?: string; children: Re
 
 export function CardHeader({ title, subtitle, right }: { title: React.ReactNode; subtitle?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between border-b border-line px-3 py-2">
-      <div>
-        <div className="text-xs font-semibold uppercase tracking-wider text-fgdim">{title}</div>
-        {subtitle && <div className="mt-0.5 text-2xs text-fgdim">{subtitle}</div>}
+    <div className="portal-card-header flex items-start justify-between gap-3 border-b border-line/70 px-5 py-3.5">
+      <div className="min-w-0">
+        <div className="truncate text-sm font-semibold tracking-[0.01em] text-fg">{title}</div>
+        {subtitle && <div className="mt-1 text-xs leading-5 text-[color:var(--fg-1)]">{subtitle}</div>}
       </div>
       {right}
     </div>
@@ -21,5 +25,5 @@ export function CardHeader({ title, subtitle, right }: { title: React.ReactNode;
 }
 
 export function CardBody({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn("p-3", className)}>{children}</div>;
+  return <div className={cn("p-5", className)}>{children}</div>;
 }

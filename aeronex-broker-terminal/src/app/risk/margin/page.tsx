@@ -3,7 +3,6 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DataGrid } from "@/components/data/data-grid";
 import { Badge } from "@/components/ui/badge";
-import { marginAlerts as mockMarginAlerts } from "@/lib/mock-data";
 import { useApi } from "@/lib/use-api";
 import type { Account as ApiAccount } from "@/lib/api-types";
 
@@ -21,7 +20,7 @@ export default function MarginAlertsPage() {
       marginLevel: a.marginLevel,
       threshold: a.marginLevel < 50 ? "STOP_OUT" as const : a.marginLevel < 100 ? "CALL" as const : "WARN" as const,
       urgency: a.marginLevel < 50 ? "HIGH" as const : a.marginLevel < 100 ? "MED" as const : "LOW" as const,
-    })) ?? mockMarginAlerts;
+    }));
 
   return (
     <div className="space-y-3">

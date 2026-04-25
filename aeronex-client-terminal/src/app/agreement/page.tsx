@@ -3,6 +3,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Shield, CheckCircle2, Loader2 } from "lucide-react";
+import { PageHeader } from "@/components/shell/page-header";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { apiPatch } from "@/lib/api-client";
 
 export default function AgreementPage() {
@@ -72,65 +75,63 @@ export default function AgreementPage() {
 
   if (success && signedData) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900 p-4">
-        <div className="w-full max-w-md text-center">
-          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-good/10">
+      <div className="portal-page portal-page-stack">
+        <PageHeader crumbs={["Legal Documents", "Agreement"]} title="Legal Documents" subtitle="Agreement signed successfully. Your signature and confirmation have been recorded." />
+        <Card className="mx-auto w-full max-w-xl">
+          <CardBody className="text-center">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-good/10">
             <CheckCircle2 className="h-8 w-8 text-good" />
-          </div>
-          <h1 className="text-lg font-semibold text-fg">Agreement Signed</h1>
-          <p className="mt-2 text-sm text-fgdim">You can now start trading on AeroNex</p>
+            </div>
+            <h1 className="text-lg font-semibold text-fg">Agreement Signed</h1>
+            <p className="mt-2 text-sm text-fgdim">You can now continue through the client portal and start trading on AeroNex.</p>
 
-          <div className="mt-6 rounded border border-ink-600 bg-ink-800 p-4 text-left">
-            <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-fgdim">Signed by</span>
-                <span className="font-mono font-medium text-fg">{signedData.name}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-fgdim">Date & Time</span>
-                <span className="font-mono text-fg">{signedData.date}</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-fgdim">IP Address</span>
-                <span className="font-mono text-fg">{signedData.ip}</span>
+            <div className="doc-surface-inset mt-6 rounded-xl border p-4 text-left shadow-[var(--panel-glow)]">
+              <div className="space-y-3 text-xs">
+                <div className="portal-kv-row">
+                  <span className="text-fgdim">Signed by</span>
+                  <span className="font-mono font-medium text-fg">{signedData.name}</span>
+                </div>
+                <div className="portal-kv-row">
+                  <span className="text-fgdim">Date & Time</span>
+                  <span className="font-mono text-fg">{signedData.date}</span>
+                </div>
+                <div className="portal-kv-row">
+                  <span className="text-fgdim">IP Address</span>
+                  <span className="font-mono text-fg">{signedData.ip}</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <p className="mt-4 text-2xs text-fgdim">Redirecting to dashboard…</p>
-        </div>
+            <p className="mt-4 text-2xs text-fgdim">Redirecting to dashboard…</p>
+          </CardBody>
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900 p-4 overflow-hidden">
-      <div className="w-full max-w-2xl max-h-screen flex flex-col">
-        <div className="mb-4">
-          <div className="mb-3 flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-400 to-brand-600">
-              <Shield className="h-4 w-4 text-white" />
-            </div>
-            <h1 className="text-lg font-semibold text-fg">Trader Agreement</h1>
-          </div>
-          <p className="text-xs text-fgdim">Please read and accept the agreement below to continue trading</p>
-        </div>
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Legal Documents", "Agreement"]} title="Legal Documents" subtitle="Read the trader agreement and confirm the required disclosures before continuing." />
 
-        <form onSubmit={handleSign} className="flex flex-col gap-3 flex-1 min-h-0">
-          {/* Agreement text box */}
-          <div className="flex-1 min-h-0 flex flex-col rounded border border-ink-600 bg-ink-800 overflow-hidden">
+      <form onSubmit={handleSign} className="flex flex-col gap-4">
+        <Card>
+          <CardHeader
+            title={<span className="inline-flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand-400 to-brand-600"><Shield className="h-4 w-4 text-white" /></span>Trader Agreement</span>}
+            subtitle="Review all sections carefully. The signature action unlocks once you have meaningfully read the document."
+          />
+          <CardBody className="space-y-4">
             <div
               ref={scrollRef}
               onScroll={handleScroll}
-              className="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-fgdim leading-relaxed"
+              className="doc-reader-surface max-h-[54vh] space-y-5 overflow-y-auto rounded-xl border p-5 text-xs leading-relaxed text-[color:var(--fg-1)]"
             >
               <div>
                 <h2 className="font-semibold text-fg mb-2">Section 1: Terms of Service</h2>
                 <p className="mb-2">
-                  AeroNex Limited ("Broker") provides access to Contracts for Difference (CFDs) on foreign exchange pairs, metals, indices, and cryptocurrencies. CFDs are leveraged products that allow you to trade on margin. By entering into any CFD transaction with the Broker, you acknowledge that you have full understanding of the risks associated with such trading.
+                  AeroNex Limited (&quot;Broker&quot;) provides access to Contracts for Difference (CFDs) on foreign exchange pairs, metals, indices, and cryptocurrencies. CFDs are leveraged products that allow you to trade on margin. By entering into any CFD transaction with the Broker, you acknowledge that you have full understanding of the risks associated with such trading.
                 </p>
                 <p className="mb-2">
-                  The Client agrees to trade CFDs solely through the Broker's designated platforms and shall not exceed any position size limits established by the Broker. All orders must comply with applicable regulations in the Client's jurisdiction of residence. The Broker reserves the right to refuse orders or close positions in violation of risk management policies.
+                  The Client agrees to trade CFDs solely through the Broker&apos;s designated platforms and shall not exceed any position size limits established by the Broker. All orders must comply with applicable regulations in the Client&apos;s jurisdiction of residence. The Broker reserves the right to refuse orders or close positions in violation of risk management policies.
                 </p>
                 <p>
                   The Client understands that the Broker acts as a counterparty to all CFD transactions and does not guarantee execution at any specific price. Slippage may occur during volatile market conditions, and the Client accepts this risk as an inherent part of leveraged trading.
@@ -140,7 +141,7 @@ export default function AgreementPage() {
               <div>
                 <h2 className="font-semibold text-fg mb-2">Section 2: Client Obligations</h2>
                 <p className="mb-2">
-                  The Client is obligated to maintain a minimum account balance as specified by the Broker. Margin requirements must be met at all times. The Client's account may be subject to margin calls, and failure to deposit additional funds may result in forced position closure at the Broker's discretion.
+                  The Client is obligated to maintain a minimum account balance as specified by the Broker. Margin requirements must be met at all times. The Client&apos;s account may be subject to margin calls, and failure to deposit additional funds may result in forced position closure at the Broker&apos;s discretion.
                 </p>
                 <p>
                   The Client must complete full Know Your Customer (KYC) verification before executing any trades. This includes providing proof of identity, proof of address, and source of funds documentation. The Broker reserves the right to suspend trading privileges until all KYC requirements are satisfied. The Client further agrees to keep all account information current and notify the Broker of any material changes to personal or financial circumstances.
@@ -166,81 +167,70 @@ export default function AgreementPage() {
                   Past performance is not indicative of future results. Market conditions can change rapidly and without warning. Geopolitical events, central bank announcements, and economic data releases can cause significant price gaps and slippage. Stop-loss orders do not guarantee execution at the specified price.
                 </p>
                 <p>
-                  If the Broker's hedge cannot keep pace with your positions during highly volatile market conditions, you may be exposed to additional losses. The Broker is not liable for losses resulting from market gaps, platform technical failures, or force majeure events beyond the Broker's reasonable control. You trade entirely at your own risk and must use appropriate risk management tools.
+                  If the Broker&apos;s hedge cannot keep pace with your positions during highly volatile market conditions, you may be exposed to additional losses. The Broker is not liable for losses resulting from market gaps, platform technical failures, or force majeure events beyond the Broker&apos;s reasonable control. You trade entirely at your own risk and must use appropriate risk management tools.
                 </p>
               </div>
             </div>
 
-            {/* Progress bar */}
-            <div className="border-t border-ink-600 bg-ink-900 px-4 py-2">
-              <div className="flex items-center justify-between text-2xs text-fgdim mb-1">
+            <div className="doc-surface-inset rounded-xl border px-4 py-3">
+              <div className="mb-1 flex items-center justify-between text-2xs text-fgdim">
                 <span>Read {scrollProgress}% of agreement</span>
                 {scrollProgress >= 90 && <span className="text-good">✓ Fully read</span>}
               </div>
-              <div className="w-full h-1 rounded-full bg-ink-700 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-brand-500 to-brand-400 transition-all duration-200"
-                  style={{ width: `${scrollProgress}%` }}
-                />
-              </div>
+              <progress className="doc-progress" max={100} value={scrollProgress} />
             </div>
-          </div>
 
-          {/* Checkboxes */}
-          <div className="space-y-2 rounded border border-ink-600 bg-ink-800 p-3">
-            <label className="flex items-start gap-2 text-xs text-fgdim cursor-pointer hover:text-fg transition-colors">
+            <div className="doc-surface-inset space-y-2 rounded-xl border p-4 shadow-[var(--panel-glow)]">
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-fgdim transition-colors hover:text-fg">
               <input
                 type="checkbox"
                 checked={agreeAgreement}
                 onChange={(e) => setAgreeAgreement(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-ink-500 bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line accent-brand-500 flex-shrink-0"
               />
               <span>I have read and agree to the Trader Agreement and Risk Disclosure</span>
-            </label>
+              </label>
 
-            <label className="flex items-start gap-2 text-xs text-fgdim cursor-pointer hover:text-fg transition-colors">
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-fgdim transition-colors hover:text-fg">
               <input
                 type="checkbox"
                 checked={agreeAge}
                 onChange={(e) => setAgreeAge(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-ink-500 bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line accent-brand-500 flex-shrink-0"
               />
               <span>I confirm I am over 18 years of age</span>
-            </label>
+              </label>
 
-            <label className="flex items-start gap-2 text-xs text-fgdim cursor-pointer hover:text-fg transition-colors">
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-fgdim transition-colors hover:text-fg">
               <input
                 type="checkbox"
                 checked={agreeCFDRisk}
                 onChange={(e) => setAgreeCFDRisk(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-ink-500 bg-ink-900 accent-brand-500 flex-shrink-0"
+                className="mt-0.5 h-4 w-4 rounded border-line accent-brand-500 flex-shrink-0"
               />
               <span>I understand CFDs are complex instruments with high risk of rapid money loss</span>
-            </label>
-          </div>
-
-          {err && (
-            <div className="rounded border border-bad/40 bg-bad/10 px-3 py-2 text-xs text-bad">
-              {err}
+              </label>
             </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={!canSign || busy}
-            className="w-full rounded bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-500 disabled:opacity-40 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
-          >
-            {busy ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Signing Agreement...
-              </>
-            ) : (
-              "Sign Agreement"
+            {err && (
+              <div className="portal-note text-xs text-bad">
+                {err}
+              </div>
             )}
-          </button>
-        </form>
-      </div>
+
+            <Button type="submit" variant="brand" size="lg" disabled={!canSign || busy} className="w-full">
+              {busy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Signing Agreement...
+                </>
+              ) : (
+                "Sign Agreement"
+              )}
+            </Button>
+          </CardBody>
+        </Card>
+      </form>
     </div>
   );
 }

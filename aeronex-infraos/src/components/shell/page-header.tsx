@@ -12,7 +12,7 @@ export function PageHeader({
   return (
     <div className="mb-3 flex items-end justify-between">
       <div>
-        <div className="flex items-center text-2xs uppercase tracking-wider text-fgdim">
+        <div className="flex items-center text-[9px] font-medium uppercase tracking-widest text-muted">
           {crumbs.map((c, i) => (
             <span key={i} className="flex items-center">
               {i > 0 && <ChevronRight className="mx-1 h-3 w-3" />}
@@ -20,7 +20,7 @@ export function PageHeader({
             </span>
           ))}
         </div>
-        <h1 className="mt-0.5 text-xl font-semibold text-fg">{title}</h1>
+        <h1 className="mt-1 text-2xl font-semibold text-fg md:text-[1.85rem]">{title}</h1>
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>

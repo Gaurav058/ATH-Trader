@@ -2,16 +2,38 @@ import { authorize, json, json400, json404, INFRAOS_READ, INFRAOS_WRITE, isCtx }
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
+import { auditSafeProviderPayload, sanitizeFeedProvider, sanitizeTenantFeedBinding } from "@/lib/market-data/provider-governance";
+import { ensureMarketDataRegistry, resolveMarketDataProviderKey } from "@/lib/market-data/service";
+import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY } from "@/lib/runtime-mode";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(req: Request, { params }: Ctx) {
   const ctx = await authorize(req, { realms: ["INFRAOS"], roles: INFRAOS_READ });
   if (!isCtx(ctx)) return ctx;
+  ensureMarketDataRegistry();
   const { id } = await params;
   const provider = await prisma.feedProvider.findUnique({
     where: { id },
-    include: {
+    select: {
+      id: true,
+      name: true,
+      enabled: true,
+      mode: true,
+      latencyMs: true,
+      uptimePct: true,
+      tickDelayMs: true,
+      symbols: true,
+      state: true,
+      qualityScore: true,
+      providerKey: true,
+      credentialRef: true,
+      credentialUpdatedAt: true,
+      runtimeConfig: true,
+      capabilityFlags: true,
+      lastConnectionTestAt: true,
+      lastConnectionTestStatus: true,
+      lastConnectionTestDetail: true,
       bindings: {
         include: { tenant: { select: { id: true, name: true, region: true } } },
         orderBy: { tenantId: "asc" },
@@ -19,10 +41,24 @@ export async function GET(req: Request, { params }: Ctx) {
     },
   });
   if (!provider) return json404("Feed provider not found");
-  return json(provider);
+  return json({
+    ...sanitizeFeedProvider({
+      ...provider,
+      providerKey: provider.providerKey ?? resolveMarketDataProviderKey(),
+    }),
+    bindings: provider.bindings.map((binding) => ({
+      ...sanitizeTenantFeedBinding(binding),
+      tenant: binding.tenant,
+    })),
+  });
 }
 
 const PatchFeed = z.object({
+  providerKey: z.string().min(1).optional(),
+  credentialRef: z.string().min(1).nullable().optional(),
+  runtimeConfig: z.record(z.any()).nullable().optional(),
+  enabled: z.boolean().optional(),
+  capabilityFlags: z.record(z.any()).nullable().optional(),
   state: z.enum(["RUNNING", "DEGRADED", "DOWN", "FAILOVER_ACTIVE", "UNKNOWN"]).optional(),
   action: z.enum(["failover"]).optional(),
 });
@@ -36,6 +72,23 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   const provider = await prisma.feedProvider.findUnique({ where: { id } });
   if (!provider) return json404("Feed provider not found");
+
+  // HARD LOCK: in strict production, only Twelve Data may be enabled/activated.
+  if (isProdStrict()) {
+    const nextProviderKey = parsed.data.providerKey ?? provider.providerKey ?? null;
+    const enabling = parsed.data.enabled === true;
+    const activatingState = parsed.data.state === "RUNNING" || parsed.data.state === "FAILOVER_ACTIVE";
+    if (parsed.data.providerKey && parsed.data.providerKey !== TWELVE_ONLY_PROVIDER_KEY) {
+      return json400(`Production lock: providerKey must be '${TWELVE_ONLY_PROVIDER_KEY}'.`);
+    }
+    if ((enabling || activatingState) && nextProviderKey !== TWELVE_ONLY_PROVIDER_KEY) {
+      return json400(`Production lock: only '${TWELVE_ONLY_PROVIDER_KEY}' providers may be enabled or activated.`);
+    }
+    if (parsed.data.action === "failover") {
+      // Failover target must also be Twelve.
+      return json400("Production lock: failover between providers is disabled — Twelve Data is the only permitted provider.");
+    }
+  }
 
   if (parsed.data.action === "failover") {
     // Find a standby/backup provider to activate
@@ -57,8 +110,40 @@ export async function PATCH(req: Request, { params }: Ctx) {
     return json({ ok: true, message: `Failover: ${provider.name} → ${backup?.name ?? "no backup available"}` });
   }
 
+  const patchData: Record<string, unknown> = {};
+  if (parsed.data.providerKey !== undefined) patchData.providerKey = parsed.data.providerKey;
+  if (parsed.data.runtimeConfig !== undefined) patchData.runtimeConfig = parsed.data.runtimeConfig;
+  if (parsed.data.enabled !== undefined) patchData.enabled = parsed.data.enabled;
+  if (parsed.data.capabilityFlags !== undefined) patchData.capabilityFlags = parsed.data.capabilityFlags;
+  if (parsed.data.credentialRef !== undefined) {
+    patchData.credentialRef = parsed.data.credentialRef;
+    patchData.credentialUpdatedAt = parsed.data.credentialRef ? new Date() : null;
+  }
   if (parsed.data.state) {
-    await prisma.feedProvider.update({ where: { id }, data: { state: parsed.data.state } });
+    patchData.state = parsed.data.state;
+  }
+
+  if (Object.keys(patchData).length > 0) {
+    await prisma.feedProvider.update({ where: { id }, data: patchData });
+    await audit({
+      actorUserId: ctx.userId,
+      actorLabel: "InfraOS",
+      role: ctx.role,
+      action: `Feed provider updated: ${id}`,
+      targetType: "FEED",
+      targetId: id,
+      severity: parsed.data.state === "DOWN" ? "WARN" : "INFO",
+      payload: {
+        before: auditSafeProviderPayload(provider),
+        after: auditSafeProviderPayload({
+          providerKey: parsed.data.providerKey ?? provider.providerKey,
+          credentialRef: parsed.data.credentialRef === undefined ? provider.credentialRef : parsed.data.credentialRef,
+          runtimeConfig: parsed.data.runtimeConfig === undefined ? provider.runtimeConfig : parsed.data.runtimeConfig,
+          enabled: parsed.data.enabled ?? provider.enabled,
+          capabilityFlags: parsed.data.capabilityFlags === undefined ? provider.capabilityFlags : parsed.data.capabilityFlags,
+        }),
+      },
+    });
   }
 
   return json({ ok: true });

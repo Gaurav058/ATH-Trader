@@ -1,0 +1,431 @@
+{
+  "generatedAt": "2026-04-21T01:09:58.399Z",
+  "baseUrl": "http://localhost:4101",
+  "email": "trader@example.com",
+  "pass": true,
+  "summary": {
+    "total": 49,
+    "passed": 49,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "top-chrome-no-legacy-menu-row",
+      "pass": true,
+      "details": {
+        "foundMenus": {
+          "File": 0,
+          "View": 0,
+          "Trade": 0,
+          "Account": 0,
+          "Tools": 0,
+          "Window": 0,
+          "Help": 0
+        }
+      }
+    },
+    {
+      "name": "top-chrome-no-duplicate-ping-in-exec-strip",
+      "pass": true,
+      "details": {
+        "dupPing": 0
+      }
+    },
+    {
+      "name": "execution-row-has-buy-sell-neworder",
+      "pass": true,
+      "details": {
+        "hasBuy": 1,
+        "hasSell": 1,
+        "hasNew": 1
+      }
+    },
+    {
+      "name": "execution-row-no-chart-mode-controls",
+      "pass": true,
+      "details": {
+        "execHasCandles": 0,
+        "execHasBars": 0,
+        "execHasLine": 0
+      }
+    },
+    {
+      "name": "execution-row-no-timeframe-chips",
+      "pass": true,
+      "details": {
+        "execTfChips": 0
+      }
+    },
+    {
+      "name": "buy-button-click-does-not-crash",
+      "pass": true,
+      "details": {
+        "ticketOrOneClick": 0
+      }
+    },
+    {
+      "name": "sell-button-click-does-not-crash",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "new-order-opens-ticket",
+      "pass": true,
+      "details": {
+        "ticketHeader": 1,
+        "ticketText": 2
+      }
+    },
+    {
+      "name": "chart-toolbar-visible",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "chart-toolbar-owns-timeframe-chips",
+      "pass": true,
+      "details": {
+        "ctbM1": 1,
+        "ctbH1": 1,
+        "ctbD1": 1
+      }
+    },
+    {
+      "name": "chart-toolbar-owns-mode-controls",
+      "pass": true,
+      "details": {
+        "ctbCandles": 1,
+        "ctbLine": 3
+      }
+    },
+    {
+      "name": "chart-toolbar-has-crosshair-button",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "crosshair-toggle-activates",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "chart-canvas-mounted",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "chart-zoom-in-changes-visible-bars",
+      "pass": true,
+      "details": {
+        "stateBefore": {
+          "bars": 140,
+          "start": 660,
+          "auto": "1"
+        },
+        "stateAfterZoom": {
+          "bars": 119,
+          "start": 681,
+          "auto": "1"
+        }
+      }
+    },
+    {
+      "name": "chart-pan-or-zoom-works",
+      "pass": true,
+      "details": {
+        "stateBefore": {
+          "bars": 140,
+          "start": 660,
+          "auto": "1"
+        },
+        "stateAfterPan": {
+          "auto": "0",
+          "start": 650
+        }
+      }
+    },
+    {
+      "name": "chart-return-to-live-works",
+      "pass": true,
+      "details": {
+        "stateLive": {
+          "auto": "1"
+        }
+      }
+    },
+    {
+      "name": "chart-toolbar-has-one-click-toggle",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "one-click-toggle-changes-state",
+      "pass": true,
+      "details": {
+        "octTextBefore": "1-Click OFF",
+        "octTextAfter": "1-Click ON"
+      }
+    },
+    {
+      "name": "left-rail-has-workspace-nav",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "left-rail-has-market-watch",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "left-rail-has-navigator",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "left-rail-order-workspace-market-navigator",
+      "pass": true,
+      "details": {
+        "navTop": 84,
+        "mktTop": 257.125,
+        "navBottom": 880
+      }
+    },
+    {
+      "name": "left-rail-workspace-nav-8-items",
+      "pass": true,
+      "details": {
+        "navPresent": {
+          "Trading Terminal": 1,
+          "Dashboard": 1,
+          "Positions": 1,
+          "Orders": 1,
+          "History": 1,
+          "Funds": 1,
+          "Settings": 1,
+          "Support": 1
+        }
+      }
+    },
+    {
+      "name": "left-rail-width-in-range-260-420",
+      "pass": true,
+      "details": {
+        "widthBefore": 308
+      }
+    },
+    {
+      "name": "left-rail-resize-works",
+      "pass": true,
+      "details": {
+        "widthBefore": 308,
+        "widthAfterDrag": 378
+      }
+    },
+    {
+      "name": "left-rail-panel-split-works",
+      "pass": true,
+      "details": {
+        "wsPanelH1": 170,
+        "wsPanelH2": 199
+      }
+    },
+    {
+      "name": "left-rail-width-persists-after-reload",
+      "pass": true,
+      "details": {
+        "widthAfterDrag": 378,
+        "widthAfterReload": 378
+      }
+    },
+    {
+      "name": "left-rail-panel-height-persists-after-reload",
+      "pass": true,
+      "details": {
+        "wsPanelH2": 199,
+        "wsPanelHReload": 199
+      }
+    },
+    {
+      "name": "ai-fab-present",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "ai-fab-drawer-opens",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "ai-fab-has-compliance-disclaimer",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "ai-fab-has-suggested-prompts",
+      "pass": true,
+      "details": {
+        "suggestions": 9
+      }
+    },
+    {
+      "name": "ai-fab-faq-margin-level",
+      "pass": true,
+      "details": {
+        "r1": "Margin Level = Equity / Used Margin x 100. A lower margin level means less buffer before margin-call or stop-out rules a"
+      }
+    },
+    {
+      "name": "ai-fab-faq-close-trade",
+      "pass": true,
+      "details": {
+        "r2": "To close a trade, open Positions, select the position, and use Close. You can close at market or enter a custom close pr"
+      }
+    },
+    {
+      "name": "ai-fab-refuses-market-advice",
+      "pass": true,
+      "details": {
+        "r3": "I can't provide market advice, signals, or directional recommendations. I can help with platform workflows, account stat"
+      }
+    },
+    {
+      "name": "ai-fab-status-indicator-present",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "ai-fab-input-accepts-text",
+      "pass": true,
+      "details": {
+        "fabInputVal": "test"
+      }
+    },
+    {
+      "name": "ai-full-page-renders",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "ai-safe-command-open-deposit",
+      "pass": true,
+      "details": {
+        "url": "http://localhost:4101/funds/deposit",
+        "r4": "FundsDepositDepositMethodBank Wire1–3 business days · No feeDebit / Credit CardInstant · 1.5%Crypto (USDT)10–30 min · Ne"
+      }
+    },
+    {
+      "name": "ai-account-help-transactions",
+      "pass": true,
+      "details": {
+        "url": "http://localhost:4101/ai-help",
+        "r5": "ToolsAI Help AssistantAI Help AssistantFAQ · Commands · AccountOperational ScopeThis assistant handles platform FAQ, saf"
+      }
+    },
+    {
+      "name": "theme-toggle-exists",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "theme-switches",
+      "pass": true,
+      "details": {
+        "themeBefore": "dark",
+        "themeAfter": "light"
+      }
+    },
+    {
+      "name": "light-theme-not-pure-white",
+      "pass": true,
+      "details": {
+        "bg0": "#eceff3"
+      }
+    },
+    {
+      "name": "chart-tokens-adapt-to-theme",
+      "pass": true,
+      "details": {
+        "chartBg": "#eef3f8"
+      }
+    },
+    {
+      "name": "theme-persists-after-reload",
+      "pass": true,
+      "details": {
+        "themeAfter": "light",
+        "themeReload": "light"
+      }
+    },
+    {
+      "name": "theme-toggle-back-to-dark",
+      "pass": true,
+      "details": {
+        "themeReset": "dark"
+      }
+    },
+    {
+      "name": "no-overlap-exec-and-chart-toolbar",
+      "pass": true,
+      "details": {
+        "execBox": {
+          "x": 0,
+          "y": 44,
+          "width": 1440,
+          "height": 40
+        },
+        "chartTbBox": {
+          "x": 378,
+          "y": 106.875,
+          "width": 1062,
+          "height": 26.921875
+        }
+      }
+    },
+    {
+      "name": "ai-fab-is-visible-floating",
+      "pass": true,
+      "details": {
+        "fabBox": {
+          "x": 1392.75,
+          "y": 852.75,
+          "width": 31.25,
+          "height": 31.25
+        }
+      }
+    }
+  ],
+  "routesTested": [
+    "/login",
+    "/terminal",
+    "/ai-help",
+    "/funds/deposit",
+    "/funds/history"
+  ],
+  "actionsTested": [
+    "buy-click",
+    "sell-click",
+    "new-order-click",
+    "crosshair-toggle",
+    "zoom-in",
+    "pan-history",
+    "return-to-live",
+    "one-click-toggle",
+    "left-rail-resize",
+    "panel-split-resize",
+    "reload-persistence",
+    "ai-fab-open",
+    "ai-margin-level",
+    "ai-close-trade",
+    "ai-market-advice-refuse",
+    "ai-open-deposit",
+    "ai-show-transactions",
+    "theme-switch-light",
+    "theme-persist",
+    "theme-switch-dark"
+  ],
+  "artifacts": [
+    "scripts/client-terminal-terminal-dark.png",
+    "scripts/client-terminal-terminal-light.png",
+    "scripts/fresh-runtime-pass-results.json"
+  ]
+}

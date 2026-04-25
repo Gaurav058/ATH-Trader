@@ -1,0 +1,146 @@
+import { authorize, json, json400, json404, INFRAOS_WRITE, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
+import { prisma } from "@/lib/prisma";
+import { audit } from "@/lib/audit";
+import { z } from "zod";
+
+/**
+ * GET /api/config/branding?tenantId=...
+ * Public for BROKER/CLIENT (auto-scoped to their tenant).
+ * INFRAOS can read any tenant's branding via X-Tenant-Id header.
+ */
+export async function GET(req: Request) {
+  const ctx = await authorize(req, {
+    realms: ["INFRAOS", "BROKER", "CLIENT"],
+    roles: [...INFRAOS_READ, ...BROKER_READ, ...CLIENT_TRADER],
+  });
+  if (!isCtx(ctx)) return ctx;
+
+  const tenantId = ctx.tenantId;
+  if (!tenantId) return json400("Tenant scope required");
+
+  const tenantBranding = (prisma as unknown as { tenantBranding?: { findUnique: Function } }).tenantBranding;
+  if (!tenantBranding?.findUnique) {
+    return json({
+      tenantId,
+      name: "AeroNex",
+      subtitle: "Trading Terminal",
+      primary: "#3b82f6",
+      logoUrl: null,
+      faviconUrl: null,
+      wordmark: null,
+      domain: null,
+      preset: "DARK",
+      cssVariables: null,
+    });
+  }
+
+  const branding = await tenantBranding.findUnique({
+    where: { tenantId },
+  });
+
+  if (!branding) {
+    // Return safe default fallback — not an error
+    return json({
+      tenantId,
+      name: "AeroNex",
+      subtitle: "Trading Terminal",
+      primary: "#3b82f6",
+      logoUrl: null,
+      faviconUrl: null,
+      wordmark: null,
+      domain: null,
+      preset: "DARK",
+      cssVariables: null,
+    });
+  }
+
+  return json({
+    tenantId: branding.tenantId,
+    name: branding.name,
+    subtitle: branding.subtitle,
+    primary: branding.primary,
+    logoUrl: branding.logoUrl,
+    faviconUrl: branding.faviconUrl,
+    wordmark: branding.wordmark,
+    domain: branding.domain,
+    preset: branding.preset,
+    cssVariables: branding.cssVariables,
+  });
+}
+
+/**
+ * POST /api/config/branding — create or update tenant branding.
+ * InfraOS only (PROVIDER_ADMIN). Requires X-Tenant-Id header.
+ */
+const BrandingBody = z.object({
+  name:         z.string().min(1).max(100),
+  subtitle:     z.string().max(100).optional(),
+  primary:      z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  domain:       z.string().max(200).optional(),
+  wordmark:     z.string().max(100).optional(),
+  logoUrl:      z.string().max(50_000).optional(),   // base64 data URI or URL
+  faviconUrl:   z.string().max(50_000).optional(),
+  cssVariables: z.string().max(5000).optional(),
+  preset:       z.enum(["DARK", "LIGHT"]).optional(),
+});
+
+export async function POST(req: Request) {
+  const ctx = await authorize(req, {
+    realms: ["INFRAOS"],
+    roles: INFRAOS_WRITE,
+  });
+  if (!isCtx(ctx)) return ctx;
+
+  const tenantId = ctx.tenantId;
+  if (!tenantId) return json400("X-Tenant-Id header required for InfraOS branding operations");
+
+  const tenantBranding = (prisma as unknown as { tenantBranding?: { upsert: Function } }).tenantBranding;
+  if (!tenantBranding?.upsert) {
+    return json400("Tenant branding persistence is not configured in Prisma schema");
+  }
+
+  // Verify tenant exists
+  const tenant = await prisma.tenant.findUnique({ where: { id: tenantId }, select: { id: true, name: true } });
+  if (!tenant) return json404("Tenant not found");
+
+  const parsed = BrandingBody.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return json400(parsed.error.issues[0]?.message ?? "Invalid body");
+
+  const data = {
+    name:         parsed.data.name,
+    subtitle:     parsed.data.subtitle ?? "Trading Terminal",
+    primary:      parsed.data.primary ?? "#3b82f6",
+    domain:       parsed.data.domain ?? null,
+    wordmark:     parsed.data.wordmark ?? null,
+    logoUrl:      parsed.data.logoUrl ?? null,
+    faviconUrl:   parsed.data.faviconUrl ?? null,
+    cssVariables: parsed.data.cssVariables ?? null,
+    preset:       parsed.data.preset ?? "DARK",
+  };
+
+  const branding = await tenantBranding.upsert({
+    where: { tenantId },
+    create: { tenantId, ...data },
+    update: data,
+  });
+
+  // Update tenant whiteLabel state
+  await prisma.tenant.update({
+    where: { id: tenantId },
+    data: { whiteLabel: branding.logoUrl ? "READY" : "PARTIAL" },
+  });
+
+  await audit({
+    actorUserId: ctx.userId,
+    actorLabel: "InfraOS",
+    role: ctx.role,
+    action: `Branding updated for tenant ${tenantId}: ${data.name}`,
+    targetType: "TENANT_BRANDING",
+    targetId: branding.id,
+    tenantId,
+    severity: "INFO",
+    payload: { name: data.name, primary: data.primary, hasLogo: !!data.logoUrl },
+  });
+
+  return json(branding, { status: 201 });
+}

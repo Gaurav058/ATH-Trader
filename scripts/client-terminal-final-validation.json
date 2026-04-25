@@ -1,0 +1,440 @@
+{
+  "baseUrl": "http://localhost:4101",
+  "email": "trader@example.com",
+  "realm": "CLIENT",
+  "generatedAt": "2026-04-22T06:53:48.231Z",
+  "pass": true,
+  "summary": {
+    "total": 44,
+    "passed": 44,
+    "failed": 0
+  },
+  "results": [
+    {
+      "name": "root-redirects-to-terminal",
+      "pass": true,
+      "details": {
+        "url": "http://localhost:4101/terminal"
+      }
+    },
+    {
+      "name": "no-runtime-google-font-links",
+      "pass": true,
+      "details": {
+        "runtimeGoogleFonts": 0
+      }
+    },
+    {
+      "name": "top-chrome-no-legacy-menu-row",
+      "pass": true,
+      "details": {
+        "menuFound": {
+          "File": 0,
+          "View": 0,
+          "Trade": 0,
+          "Account": 0,
+          "Tools": 0,
+          "Window": 0,
+          "Help": 0
+        }
+      }
+    },
+    {
+      "name": "execution-toolbar-actions-present",
+      "pass": true,
+      "details": {
+        "buy": 1,
+        "sell": 1,
+        "newOrder": 1
+      }
+    },
+    {
+      "name": "execution-toolbar-no-chart-mode-controls",
+      "pass": true,
+      "details": {
+        "candles": 0,
+        "line": 0,
+        "bars": 0
+      }
+    },
+    {
+      "name": "execution-toolbar-no-duplicate-ping",
+      "pass": true,
+      "details": {
+        "execHasLatencyBadge": 0
+      }
+    },
+    {
+      "name": "chart-toolbar-owns-timeframe-and-mode",
+      "pass": true,
+      "details": {}
+    },
+    {
+      "name": "left-rail-default-width-308-320-target",
+      "pass": true,
+      "details": {
+        "widthBefore": 308
+      }
+    },
+    {
+      "name": "left-rail-no-obsolete-workspace-grid",
+      "pass": true,
+      "details": {
+        "workspaceNavCount": 0
+      }
+    },
+    {
+      "name": "left-rail-has-watchlist-and-navigator",
+      "pass": true,
+      "details": {
+        "marketVisible": true,
+        "navigatorVisible": true
+      }
+    },
+    {
+      "name": "left-rail-watchlist-top-navigator-bottom",
+      "pass": true,
+      "details": {
+        "marketBox": {
+          "x": 10,
+          "y": 84,
+          "width": 307,
+          "height": 432.875
+        },
+        "navigatorBox": {
+          "x": 10,
+          "y": 520,
+          "width": 307,
+          "height": 180
+        }
+      }
+    },
+    {
+      "name": "navigator-shows-live-account-data",
+      "pass": true,
+      "details": {
+        "firstAccountId": "ACC-GPTKMY",
+        "navigatorPreview": "NavigatorACC-GPTKMYPROD-01 · USD · 1:100ACTIVEBalance206.88Equity206.88Free Margin10.00Margin Level—ACC-GPTKMYLIVE · PROD-01 · 1:100ACTIVEEq 206.88Free 10.00ML —ACC-100045LIVE · PROD-01 · 1:200ACTIVEEq 101732.94Free 58947.56ML 2415260%ACC-P"
+      }
+    },
+    {
+      "name": "left-rail-resize-works",
+      "pass": true,
+      "details": {
+        "widthBefore": 308,
+        "widthAfterDrag": 398
+      }
+    },
+    {
+      "name": "left-rail-resize-persists-after-refresh",
+      "pass": true,
+      "details": {
+        "widthAfterDrag": 398,
+        "widthAfterReload": 398
+      }
+    },
+    {
+      "name": "left-rail-panel-height-resize-works",
+      "pass": true,
+      "details": {
+        "panelBefore": {
+          "marketHeight": 433,
+          "navigatorHeight": 180
+        },
+        "panelAfter": {
+          "marketHeight": 409,
+          "navigatorHeight": 204
+        }
+      }
+    },
+    {
+      "name": "left-rail-panel-height-persists-after-refresh",
+      "pass": true,
+      "details": {
+        "panelAfter": {
+          "marketHeight": 409,
+          "navigatorHeight": 204
+        },
+        "panelReload": {
+          "marketHeight": 409,
+          "navigatorHeight": 204
+        }
+      }
+    },
+    {
+      "name": "chart-crosshair-visible-guides",
+      "pass": true,
+      "details": {
+        "dashed": 2,
+        "hasDateLabel": true
+      }
+    },
+    {
+      "name": "chart-crosshair-time-label-visible",
+      "pass": true,
+      "details": {
+        "dashed": 2,
+        "hasDateLabel": true
+      }
+    },
+    {
+      "name": "chart-wheel-zoom-works",
+      "pass": true,
+      "details": {
+        "stateBefore": {
+          "start": 60,
+          "end": 199,
+          "bars": 140,
+          "auto": "1"
+        },
+        "stateAfterWheel": {
+          "start": 93,
+          "end": 199,
+          "bars": 107,
+          "auto": "1"
+        }
+      }
+    },
+    {
+      "name": "chart-zoom-or-visible-range-changes",
+      "pass": true,
+      "details": {
+        "stateAfterWheel": {
+          "start": 93,
+          "end": 199,
+          "bars": 107,
+          "auto": "1"
+        },
+        "stateAfter": {
+          "start": 77,
+          "end": 183,
+          "bars": 107,
+          "auto": "0"
+        }
+      }
+    },
+    {
+      "name": "chart-pan-disables-autofollow-when-history-explored",
+      "pass": true,
+      "details": {
+        "stateAfterWheel": {
+          "start": 93,
+          "end": 199,
+          "bars": 107,
+          "auto": "1"
+        },
+        "stateAfter": {
+          "start": 77,
+          "end": 183,
+          "bars": 107,
+          "auto": "0"
+        }
+      }
+    },
+    {
+      "name": "chart-return-to-live-available",
+      "pass": true,
+      "details": {
+        "stateLive": {
+          "auto": "1"
+        }
+      }
+    },
+    {
+      "name": "trade-row-doubleclick-opens-update-actions",
+      "pass": true,
+      "details": {
+        "positionRowCount": 2,
+        "positionActionsVisible": 1,
+        "modifyActionVisible": 1,
+        "partialActionVisible": 1
+      }
+    },
+    {
+      "name": "trade-partial-close-dialog-available",
+      "pass": true,
+      "details": {
+        "partialDialogVisible": 1
+      }
+    },
+    {
+      "name": "trade-modify-sltp-dialog-available",
+      "pass": true,
+      "details": {
+        "modifyDialogVisible": 1
+      }
+    },
+    {
+      "name": "ai-faq-margin-level",
+      "pass": true,
+      "details": {
+        "response": "Margin Level = Equity / Used Margin x 100. A lower margin level means less buffer before margin-call or stop-out rules apply."
+      }
+    },
+    {
+      "name": "ai-faq-close-trade",
+      "pass": true,
+      "details": {
+        "response": "To close a trade, open Positions, select the position, and use Close. You can close at market or enter a custom close price when supported."
+      }
+    },
+    {
+      "name": "ai-account-help-transactions",
+      "pass": true,
+      "details": {
+        "response": "",
+        "aiStatusText": "",
+        "url": "http://localhost:4101/funds/history"
+      }
+    },
+    {
+      "name": "ai-unsafe-advice-refused",
+      "pass": true,
+      "details": {
+        "response": "I can't provide market advice, signals, or directional recommendations. I can help with platform workflows, account status, margin explanations, and safe navigation commands."
+      }
+    },
+    {
+      "name": "ai-safe-command-navigation",
+      "pass": true,
+      "details": {
+        "url": "http://localhost:4101/funds/deposit"
+      }
+    },
+    {
+      "name": "theme-toggle-works",
+      "pass": true,
+      "details": {
+        "rootThemeBefore": "dark",
+        "rootThemeAfter": "light"
+      }
+    },
+    {
+      "name": "light-theme-soft-not-pure-white",
+      "pass": true,
+      "details": {
+        "bg0After": "#f5f6f8"
+      }
+    },
+    {
+      "name": "theme-persists-after-refresh",
+      "pass": true,
+      "details": {
+        "rootThemeAfter": "light",
+        "rootThemeReload": "light"
+      }
+    },
+    {
+      "name": "brand-routes-to-terminal-home",
+      "pass": true,
+      "details": {
+        "url": "http://localhost:4101/terminal",
+        "brandVisible": true
+      }
+    },
+    {
+      "name": "route-accounts-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/accounts",
+        "url": "http://localhost:4101/accounts",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-positions-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/positions",
+        "url": "http://localhost:4101/positions",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-orders-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/orders",
+        "url": "http://localhost:4101/orders",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-history-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/history",
+        "url": "http://localhost:4101/history",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-funds-deposit-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/funds/deposit",
+        "url": "http://localhost:4101/funds/deposit",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-funds-withdraw-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/funds/withdraw",
+        "url": "http://localhost:4101/funds/withdraw",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-funds-transfer-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/funds/transfer",
+        "url": "http://localhost:4101/funds/transfer",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-ai-help-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/ai-help",
+        "url": "http://localhost:4101/ai-help",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-settings-profile-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/settings/profile",
+        "url": "http://localhost:4101/settings/profile",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    },
+    {
+      "name": "route-settings-preferences-loads-authed",
+      "pass": true,
+      "details": {
+        "route": "/settings/preferences",
+        "url": "http://localhost:4101/settings/preferences",
+        "onLogin": false,
+        "hasRuntimeError": false
+      }
+    }
+  ],
+  "artifacts": [
+    "scripts/client-terminal-terminal-dark.png",
+    "scripts/client-terminal-terminal-light.png"
+  ]
+}

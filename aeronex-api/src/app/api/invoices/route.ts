@@ -48,7 +48,15 @@ export async function POST(req: Request) {
   const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const dueAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000); // 30 days
 
-  const planAmounts: Record<string, number> = { STANDARD: 5200, PRO: 9750, ENTERPRISE: 38500, CUSTOM: 15000 };
+  // Load plan pricing from database; fall back to hardcoded defaults only if DB plans not yet seeded
+  const dbPlans = await prisma.subscriptionPlan.findMany({ where: { isActive: true } });
+  const planAmounts: Record<string, number> = {};
+  if (dbPlans.length > 0) {
+    for (const p of dbPlans) planAmounts[p.code] = Number(p.monthlyPrice);
+  } else {
+    // Fallback defaults — only used if SubscriptionPlan table is empty
+    Object.assign(planAmounts, { STANDARD: 5200, PRO: 9750, ENTERPRISE: 38500, CUSTOM: 15000 });
+  }
   let created = 0;
 
   for (const t of tenants) {

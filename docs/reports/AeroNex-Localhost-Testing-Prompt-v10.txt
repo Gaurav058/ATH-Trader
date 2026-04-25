@@ -1,0 +1,472 @@
+
+================================================================================
+         AERONEX TRADING PLATFORM — LOCALHOST INTEGRATION TESTING PROMPT
+                   VS Code Terminal  |  Final Build  |  All Portals
+                        Version: v10-FINAL  |  April 2026
+================================================================================
+
+
+================================================================================
+  SECTION 1 — PREREQUISITES & ENVIRONMENT SETUP
+================================================================================
+
+1.1  REQUIRED SOFTWARE
+─────────────────────────────────────────────────────────────────────────────────
+  Tool          Version               Verify Command
+  ─────────     ──────────────────    ──────────────────
+  Node.js       v18+ (v20 LTS rec.)  node -v
+  npm           v9+                   npm -v
+  PostgreSQL    v14+ running locally  psql --version
+  Git           v2.30+                git --version
+  VS Code       Latest stable         code --version
+
+
+1.2  PROJECT STRUCTURE
+─────────────────────────────────────────────────────────────────────────────────
+
+  ATH-Trader/
+  ├── aeronex-api/              → Backend API server         (port 4103)
+  ├── aeronex-infraos/          → InfraOS Provider Portal    (port 4102)
+  ├── aeronex-broker-terminal/  → Broker Operations Portal   (port 4100)
+  ├── aeronex-client-terminal/  → Client Trading Terminal    (port 4101)
+  └── docs/, scripts/, etc.
+
+
+1.3  DATABASE SETUP
+─────────────────────────────────────────────────────────────────────────────────
+  Open a VS Code terminal (Ctrl+`) and run:
+
+  psql -U postgres -c "CREATE DATABASE aeronex;"
+  psql -U postgres -c "CREATE USER aeronex WITH PASSWORD 'aeronex';"
+  psql -U postgres -c "GRANT ALL PRIVILEGES ON DATABASE aeronex TO aeronex;"
+
+
+1.4  ENVIRONMENT CONFIGURATION
+─────────────────────────────────────────────────────────────────────────────────
+  Verify aeronex-api/.env contains these keys (create from .env.example if missing):
+
+  DATABASE_URL="postgresql://aeronex:aeronex@localhost:5432/aeronex?schema=public"
+  AUTH_SECRET="your-secret-min-16-chars"
+  AUTH_TRUST_HOST="true"
+  ALLOWED_ORIGIN="http://localhost:4100,http://localhost:4101,http://localhost:4102"
+  SMTP_ENCRYPTION_KEY="32-hex-char-key"
+  PSP_ENCRYPTION_KEY="32-hex-char-key"
+  NEXT_PUBLIC_DEMO_MODE="0"
+
+  NOTE: env-guard.ts blocks startup if AUTH_SECRET is a weak default or
+  DEMO_MODE=1 in production. Use DEMO_MODE=0 for real testing.
+
+
+================================================================================
+  SECTION 2 — STARTUP SEQUENCE (VS Code Terminals)
+================================================================================
+
+  Open 4 separate VS Code terminals (Ctrl+Shift+`).
+  START IN THIS EXACT ORDER — API must be running before any portal.
+
+  TERMINAL 1 — API Server (START FIRST)
+  ──────────────────────────────────────
+  cd aeronex-api
+  npm install
+  npx prisma generate
+  npx prisma db push
+  npx prisma db seed
+  npm run dev
+  # → http://localhost:4103
+
+  TERMINAL 2 — InfraOS Portal
+  ──────────────────────────────────────
+  cd aeronex-infraos
+  npm install
+  npm run dev
+  # → http://localhost:4102
+
+  TERMINAL 3 — Broker Terminal
+  ──────────────────────────────────────
+  cd aeronex-broker-terminal
+  npm install
+  npm run dev
+  # → http://localhost:4100
+
+  TERMINAL 4 — Client Terminal
+  ──────────────────────────────────────
+  cd aeronex-client-terminal
+  npm install
+  npm run dev
+  # → http://localhost:4101
+
+
+2.2  HEALTH CHECK
+─────────────────────────────────────────────────────────────────────────────────
+  Open a 5th terminal or browser:
+
+  curl http://localhost:4103/api/health
+  # Expected: {"ok":true,"ts":"2026-..."}
+
+  [ ] Health endpoint returns { ok: true }
+  [ ] All 4 terminals show "Ready" with no errors
+
+
+================================================================================
+  SECTION 3 — TEST CREDENTIALS (from Prisma Seed)
+================================================================================
+
+  ┌────────────────┬─────────────────────────┬────────────┬──────────────────────────┬──────────┐
+  │ Portal         │ Email                   │ Password   │ Realm / Role             │ Tenant   │
+  ├────────────────┼─────────────────────────┼────────────┼──────────────────────────┼──────────┤
+  │ InfraOS :4102  │ admin@aeronex.io        │ aeronex123 │ INFRAOS / PROVIDER_ADMIN │ —        │
+  │ Broker  :4100  │ admin@halcyonfx.com     │ aeronex123 │ BROKER / BROKER_ADMIN    │ BRK-1001 │
+  │ Client  :4101  │ trader@example.com      │ aeronex123 │ CLIENT / TRADER          │ BRK-1001 │
+  └────────────────┴─────────────────────────┴────────────┴──────────────────────────┴──────────┘
+
+  !! RBAC ENFORCEMENT: Each user can ONLY access their respective portal.
+     Logging in with wrong credentials on a portal MUST be rejected.
+
+
+================================================================================
+  SECTION 4 — AUTHENTICATION & SECURITY TESTS
+================================================================================
+
+4.1  LOGIN FLOW
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Open http://localhost:4102 → redirects to /login
+  [ ] PASS / FAIL  Login admin@aeronex.io / aeronex123 → lands on InfraOS dashboard
+  [ ] PASS / FAIL  Open http://localhost:4100 → redirects to /login
+  [ ] PASS / FAIL  Login admin@halcyonfx.com / aeronex123 → lands on Broker dashboard
+  [ ] PASS / FAIL  Open http://localhost:4101 → redirects to /login
+  [ ] PASS / FAIL  Login trader@example.com / aeronex123 → lands on Client dashboard
+
+4.2  CROSS-REALM REJECTION
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  InfraOS :4102 — login with admin@halcyonfx.com → MUST be rejected
+  [ ] PASS / FAIL  Broker  :4100 — login with trader@example.com → MUST be rejected
+  [ ] PASS / FAIL  Client  :4101 — login with admin@aeronex.io → MUST be rejected
+
+4.3  SESSION & CSRF
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  DevTools → Application → Cookies → csrf-token cookie exists
+  [ ] PASS / FAIL  DevTools → Network → save action → x-csrf-token header sent
+  [ ] PASS / FAIL  JWT expiry: session stays alive for standard operations (8hr window)
+  [ ] PASS / FAIL  Logout → redirects to /login, session cleared
+
+4.4  /api/me VERIFICATION
+─────────────────────────────────────────────────────────────────────────────────
+  While logged in, run in DevTools Console:
+
+  fetch('/api/me').then(r => r.json()).then(console.log)
+
+  [ ] PASS / FAIL  InfraOS → realm: INFRAOS, role: PROVIDER_ADMIN
+  [ ] PASS / FAIL  Broker  → realm: BROKER, role: BROKER_ADMIN, tenantId present
+  [ ] PASS / FAIL  Client  → realm: CLIENT, role: TRADER, tenantId present
+
+
+================================================================================
+  SECTION 5 — INFRAOS PORTAL TESTS (localhost:4102)
+================================================================================
+  Login: admin@aeronex.io / aeronex123
+
+5.1  DASHBOARD
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Dashboard loads with stats cards (tenants, users, revenue)
+  [ ] PASS / FAIL  Navigation sidebar shows all InfraOS sections
+
+5.2  TENANT MANAGEMENT
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Tenants list loads showing BRK-1001 (Halcyon FX)
+  [ ] PASS / FAIL  Click tenant → detail page loads with lifecycle, environment, config
+  [ ] PASS / FAIL  Create new tenant → fills form → saves → appears in list
+  [ ] PASS / FAIL  Edit tenant fields → save → RELOAD → changes persist
+
+5.3  SYMBOL MASTER
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Symbols page loads with seeded symbols (EURUSD, XAUUSD, etc.)
+  [ ] PASS / FAIL  Create new symbol (e.g., TESTFX, group: FX) → appears in list
+  [ ] PASS / FAIL  Symbol status shows correctly (ACTIVE/INACTIVE)
+
+5.4  WHITE-LABEL / BRANDING
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Branding config page loads per tenant
+  [ ] PASS / FAIL  Upload logo → saves → reload → logo persists
+  [ ] PASS / FAIL  Edit brand colors/name → save → reload → values persist
+
+5.5  SMTP CONFIGURATION
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  SMTP settings page loads
+  [ ] PASS / FAIL  Enter SMTP host/port/user/password → save → reload → persists
+  [ ] PASS / FAIL  Test email button sends test (requires real SMTP — note if skipped)
+
+5.6  SYSTEM CONFIG (5-Tier Cascade)
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Config page loads with GLOBAL level settings
+  [ ] PASS / FAIL  Change config value → save → reload → persists
+  [ ] PASS / FAIL  Add TENANT-level override → verify it appears in cascade
+
+5.7  AUDIT LOG
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Audit log page loads
+  [ ] PASS / FAIL  Entries for tenant creation, symbol creation, config changes visible
+
+
+================================================================================
+  SECTION 6 — BROKER PORTAL TESTS (localhost:4100)
+================================================================================
+  Login: admin@halcyonfx.com / aeronex123
+
+6.1  DASHBOARD
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Dashboard loads with broker-specific stats
+  [ ] PASS / FAIL  Sidebar navigation shows all Broker sections
+
+6.2  CLIENT MANAGEMENT
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Clients list loads (shows trader@example.com)
+  [ ] PASS / FAIL  Click client → detail page with accounts, KYC status, settings
+  [ ] PASS / FAIL  Change Max Accounts dropdown → saves → reload → persists
+  [ ] PASS / FAIL  Max Accounts error: disconnect API → try change → error toast shown
+
+6.3  TRADING ACCOUNTS
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Accounts list loads
+  [ ] PASS / FAIL  Create new trading account for client → saves → appears in list
+  [ ] PASS / FAIL  Toggle account status → persists on reload
+
+6.4  RISK / SYMBOL SETTINGS  *** M-001 FIX VERIFICATION ***
+─────────────────────────────────────────────────────────────────────────────────
+  !! CRITICAL — This was the #1 mutation bug. Previously saved to LOCAL STATE ONLY.
+
+  [ ] PASS / FAIL  Navigate to Risk → Symbols page
+  [ ] PASS / FAIL  Select symbol (e.g., EURUSD) → settings modal opens
+  [ ] PASS / FAIL  Change contract size → click Save → success toast appears
+  [ ] PASS / FAIL  RELOAD PAGE (F5) → select same symbol → new value PERSISTED
+  [ ] PASS / FAIL  DevTools Network → PATCH /api/symbols was called
+  [ ] PASS / FAIL  Audit log → "Symbol updated: EURUSD" entry exists
+
+6.5  MONEY OPERATIONS
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Deposits page loads
+  [ ] PASS / FAIL  Withdrawal requests page loads
+  [ ] PASS / FAIL  Approve/reject deposit → status updates → reload → persists
+
+6.6  GROUPS & PERMISSIONS
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Groups page loads
+  [ ] PASS / FAIL  Create/edit group → saves → reload → persists
+
+6.7  PSP INTEGRATION
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  PSP settings page loads
+  [ ] PASS / FAIL  Configure PSP → save → reload → values persist (API key encrypted)
+
+
+================================================================================
+  SECTION 7 — CLIENT TERMINAL TESTS (localhost:4101)
+================================================================================
+  Login: trader@example.com / aeronex123
+
+7.1  DASHBOARD & PROFILE
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Dashboard loads with account overview
+  [ ] PASS / FAIL  Profile page (/api/me) shows correct trader info
+
+7.2  MARKET WATCH (Live Quotes)
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Market Watch loads with quote table (EURUSD, XAUUSD, BTCUSD, etc.)
+  [ ] PASS / FAIL  Prices update (SSE live stream or synthetic tick fallback)
+  [ ] PASS / FAIL  Badge shows "Live · stream" or "Offline · synthetic tick"
+  [ ] PASS / FAIL  Asset class filter buttons work (ALL, FX, METALS, INDICES, CRYPTO)
+
+7.3  WATCHLIST  *** M-006 FIX VERIFICATION ***
+─────────────────────────────────────────────────────────────────────────────────
+  !! CRITICAL — Previously had silent optimistic fallback on error.
+
+  [ ] PASS / FAIL  Click star on EURUSD → adds to favourites → star turns gold
+  [ ] PASS / FAIL  Click "Showing favourites" → only starred symbols appear
+  [ ] PASS / FAIL  Remove from favourites (click gold star) → symbol removed
+  [ ] PASS / FAIL  Add symbol via input → type "GBPUSD" + Enter → added
+  [ ] PASS / FAIL  ERROR TEST: stop API → toggle star → error message shown
+  [ ] PASS / FAIL  ERROR TEST: after error, star reverts to previous state
+
+7.4  PREFERENCES  *** M-002 FIX VERIFICATION ***
+─────────────────────────────────────────────────────────────────────────────────
+  !! CRITICAL — Previously showed green "SAVED" even when API call failed.
+
+  [ ] PASS / FAIL  Settings → Preferences page loads
+  [ ] PASS / FAIL  Change preference → Save → green "SAVED" badge appears
+  [ ] PASS / FAIL  Reload page → preference value persists
+  [ ] PASS / FAIL  ERROR TEST: stop API → save → red "ERROR" badge (NOT green "SAVED")
+
+7.5  NOTIFICATIONS  *** M-003 FIX VERIFICATION ***
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Settings → Notifications page loads
+  [ ] PASS / FAIL  Change notification setting → save → reload → persists
+  [ ] PASS / FAIL  ERROR TEST: stop API → save → red "ERROR" badge (NOT green "SAVED")
+
+7.6  TRADING
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Click symbol in Market Watch → opens symbol detail page
+  [ ] PASS / FAIL  Chart loads (candlestick or placeholder)
+  [ ] PASS / FAIL  Place order form visible with Buy/Sell, volume, SL/TP fields
+
+7.7  MONEY (Deposits & Withdrawals)
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Deposit page loads
+  [ ] PASS / FAIL  Submit deposit request with proof-of-payment upload → saves
+  [ ] PASS / FAIL  Withdrawal request page loads and submits correctly
+  [ ] PASS / FAIL  History shows past transactions
+
+7.8  KYC / DOCUMENT UPLOAD
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  KYC page loads
+  [ ] PASS / FAIL  Upload document → file uploads to tenant-scoped dir → status updates
+
+
+================================================================================
+  SECTION 8 — MUTATION CHAIN VERIFICATION (Post-Hardening)
+================================================================================
+
+  For EACH test: verify the FULL chain:
+  UI action → Network request → API endpoint → DB persisted → UI refreshed
+  → Reload confirms truth → Audit logged
+
+  ┌───────┬────────────────────────┬───────────────────────────────────────────┬──────────────────────┬─────────────────────┐
+  │ ID    │ Mutation               │ UI Path                                  │ API Endpoint         │ DB Effect           │
+  ├───────┼────────────────────────┼───────────────────────────────────────────┼──────────────────────┼─────────────────────┤
+  │ M-001 │ Broker Symbol Save     │ Broker → Risk → Symbols → Edit → Save   │ PATCH /api/symbols   │ symbolMaster.update │
+  │ M-002 │ Client Preferences     │ Client → Settings → Preferences → Save  │ PATCH /api/me        │ user.update         │
+  │ M-003 │ Client Notifications   │ Client → Settings → Notifications → Save│ PATCH /api/me        │ user.update         │
+  │ M-004 │ Max Accounts           │ Broker → Clients → [id] → Dropdown      │ PATCH /api/clients/id│ user.update         │
+  │ M-005 │ Profile Update Audit   │ Any portal → profile update             │ PATCH /api/me        │ audit table entry   │
+  │ M-006 │ Watchlist Toggle       │ Client → Market → Star icon             │ POST/DEL /api/watchl.│ watchlist update    │
+  └───────┴────────────────────────┴───────────────────────────────────────────┴──────────────────────┴─────────────────────┘
+
+  HOW TO VERIFY EACH CHAIN:
+  ─────────────────────────
+  1.  Open DevTools → Network tab (filter: Fetch/XHR)
+  2.  Perform the UI action (click save, toggle, select)
+  3.  Verify: correct HTTP method + URL fires in Network tab
+  4.  Verify: response is 200/201 (not 4xx/5xx)
+  5.  Verify: UI updates to reflect the change
+  6.  Hard reload (Ctrl+Shift+R) — verify value is still correct
+  7.  Open audit log — verify audit entry exists
+
+
+================================================================================
+  SECTION 9 — ERROR HANDLING & RESILIENCE TESTS
+================================================================================
+
+9.1  API DOWN SCENARIOS
+─────────────────────────────────────────────────────────────────────────────────
+  Stop the API server (Ctrl+C in Terminal 1), then test each portal:
+
+  [ ] PASS / FAIL  Client Market Watch → "Offline · synthetic tick" badge, prices still move
+  [ ] PASS / FAIL  Client Preferences save → red ERROR badge, NOT green SAVED
+  [ ] PASS / FAIL  Client Watchlist toggle → star reverts, error message shown
+  [ ] PASS / FAIL  Broker Symbol save → error toast, not silent failure
+  [ ] PASS / FAIL  Broker Max Accounts change → error toast shown
+  [ ] PASS / FAIL  All portals degrade gracefully (no white screen / crash)
+
+9.2  INVALID INPUT
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Submit empty required fields → Zod validation returns 400
+  [ ] PASS / FAIL  SQL injection string in text fields → properly escaped, no DB error
+  [ ] PASS / FAIL  Send request without CSRF token (via curl) → rejected
+
+9.3  RESTART API & VERIFY RECOVERY
+─────────────────────────────────────────────────────────────────────────────────
+  In Terminal 1:  npm run dev    (restart API server)
+
+  [ ] PASS / FAIL  Market Watch auto-reconnects to SSE (or falls back to polling)
+  [ ] PASS / FAIL  All save/update operations resume working without page reload
+
+
+================================================================================
+  SECTION 10 — CROSS-PORTAL INTEGRATION TESTS
+================================================================================
+
+10.1  SYSTEM-OF-RECORD ROUTING
+─────────────────────────────────────────────────────────────────────────────────
+  All 3 portals rewrite /api/* to the single API server at :4103.
+
+  [ ] PASS / FAIL  InfraOS: Network → API calls hit localhost:4103
+  [ ] PASS / FAIL  Broker:  Network → API calls hit localhost:4103
+  [ ] PASS / FAIL  Client:  Network → API calls hit localhost:4103
+
+10.2  TENANT ISOLATION
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Broker admin sees ONLY clients belonging to BRK-1001
+  [ ] PASS / FAIL  Client trader sees ONLY their own data (accounts, trades)
+  [ ] PASS / FAIL  InfraOS can see ALL tenants and cross-tenant data
+
+10.3  DATA FLOW: INFRAOS → BROKER → CLIENT
+─────────────────────────────────────────────────────────────────────────────────
+  [ ] PASS / FAIL  Create symbol in InfraOS → appears in Broker → appears in Client
+  [ ] PASS / FAIL  Change symbol status to SUSPENDED → reflected across portals
+  [ ] PASS / FAIL  Create user in Broker → user can login on Client terminal
+  [ ] PASS / FAIL  Approve deposit in Broker → balance reflected in Client account
+
+
+================================================================================
+  SECTION 11 — FINAL SIGN-OFF CHECKLIST
+================================================================================
+
+  Complete this section LAST, after all tests above pass.
+
+  [ ] PASS / FAIL   1.  All 3 portal logins work with correct credentials
+  [ ] PASS / FAIL   2.  Cross-realm login rejection works
+  [ ] PASS / FAIL   3.  CSRF tokens present on all state-changing requests
+  [ ] PASS / FAIL   4.  /api/health returns { ok: true }
+  [ ] PASS / FAIL   5.  System-of-record: all portals route to :4103
+  [ ] PASS / FAIL   6.  All 6 hardened mutations (M-001 → M-006) persist through reload
+  [ ] PASS / FAIL   7.  Error handling: no false-success badges, no silent failures
+  [ ] PASS / FAIL   8.  Watchlist revert-on-error works correctly
+  [ ] PASS / FAIL   9.  Audit log captures all state-changing actions
+  [ ] PASS / FAIL  10.  Tenant isolation enforced across all portals
+  [ ] PASS / FAIL  11.  Market Watch live quotes functional
+  [ ] PASS / FAIL  12.  File upload (KYC / proof-of-payment) works
+  [ ] PASS / FAIL  13.  No console errors in DevTools during normal operation
+  [ ] PASS / FAIL  14.  No white screens or unhandled crashes
+
+  ──────────────────────────────────────────────────────────────────────────
+  Tester Name:    ________________________
+  Date:           ________________________
+  Overall Result: [ ] ALL PASS   [ ] PARTIAL   [ ] FAIL
+  Notes:          ____________________________________________________________
+  ──────────────────────────────────────────────────────────────────────────
+
+
+================================================================================
+  QUICK REFERENCE CARD
+================================================================================
+
+  PORTS
+  ─────
+  API Server:       http://localhost:4103
+  InfraOS Portal:   http://localhost:4102
+  Broker Portal:    http://localhost:4100
+  Client Terminal:  http://localhost:4101
+  Health Check:     http://localhost:4103/api/health
+
+  TEST LOGINS
+  ───────────
+  InfraOS:  admin@aeronex.io       / aeronex123
+  Broker:   admin@halcyonfx.com    / aeronex123
+  Client:   trader@example.com     / aeronex123
+
+  VS CODE SHORTCUTS
+  ─────────────────
+  Ctrl + `           → Toggle terminal
+  Ctrl + Shift + `   → New terminal
+  Ctrl + Shift + R   → Hard reload browser (bypass cache)
+  F12                → Open DevTools
+  Ctrl + Shift + I   → Open DevTools (alt)
+
+  DEVTOOLS CHECKS
+  ────────────────
+  Network tab → Filter: Fetch/XHR → Watch API calls
+  Console tab → Check for errors/warnings
+  Application → Cookies → Verify csrf-token
+  Console:  fetch('/api/me').then(r=>r.json()).then(console.log)
+
+================================================================================
+  END OF TESTING PROMPT — v10-FINAL
+================================================================================

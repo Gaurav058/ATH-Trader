@@ -1,0 +1,30 @@
+﻿[
+    {
+        "page":  "client-login",
+        "perf":  100,
+        "a11y":  96,
+        "bp":  96,
+        "seo":  100
+    },
+    {
+        "page":  "broker-login",
+        "perf":  100,
+        "a11y":  95,
+        "bp":  96,
+        "seo":  100
+    },
+    {
+        "page":  "infraos-login",
+        "perf":  100,
+        "a11y":  95,
+        "bp":  96,
+        "seo":  100
+    },
+    {
+        "page":  "client-home",
+        "perf":  100,
+        "a11y":  96,
+        "bp":  96,
+        "seo":  100
+    }
+]

@@ -5,7 +5,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid, type Column } from "@/components/data/data-grid";
-import { tickets as mockTickets } from "@/lib/mock-data";
 import { useApi } from "@/lib/use-api";
 import type { SupportTicket as ApiTicket } from "@/lib/api-types";
 import type { SupportTicket } from "@/types";
@@ -38,7 +37,7 @@ export default function Page() {
 
   const { data } = useApi<ApiTicket[]>(`/api/tickets?_=${bump}`);
   const liveTickets = data ?? [];
-  const rows: SupportTicket[] = data ? liveTickets.map(toUITicket) : mockTickets;
+  const rows: SupportTicket[] = liveTickets.map(toUITicket);
   const rawById: Record<string, ApiTicket> = {};
   liveTickets.forEach((t) => { rawById[t.id] = t; });
 
@@ -65,10 +64,10 @@ export default function Page() {
     },
   ];
 
-  const open = liveTickets.filter(t => t.status === "OPEN").length || mockTickets.filter(t => t.status === "OPEN").length;
-  const inProgress = liveTickets.filter(t => t.status === "IN_PROGRESS").length || mockTickets.filter(t => t.status === "IN_PROGRESS").length;
-  const breached = liveTickets.filter(t => t.sla === "BREACHED").length || mockTickets.filter(t => t.sla === "BREACHED").length;
-  const dueSoon = liveTickets.filter(t => t.sla === "DUE_SOON").length || mockTickets.filter(t => t.sla === "DUE_SOON").length;
+  const open = liveTickets.filter(t => t.status === "OPEN").length;
+  const inProgress = liveTickets.filter(t => t.status === "IN_PROGRESS").length;
+  const breached = liveTickets.filter(t => t.sla === "BREACHED").length;
+  const dueSoon = liveTickets.filter(t => t.sla === "DUE_SOON").length;
 
   return (
     <div className="space-y-3 p-4">

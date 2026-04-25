@@ -5,7 +5,8 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiGet, apiPost, ApiError, getCsrfToken } from "@/lib/api-client";
+import { firstValidAccountId, normalizeAccountRows, safeLabel } from "@/lib/account-options";
 import { ShieldCheck, CreditCard, Banknote, Landmark, Bitcoin } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -22,18 +23,23 @@ export default function Page() {
   const [method, setMethod] = React.useState<typeof METHODS[number]["id"]>("WIRE");
   const [amount, setAmount] = React.useState("1000");
   const [reference, setReference] = React.useState("");
+  const [proofFile, setProofFile] = React.useState<File | null>(null);
   const [accts, setAccts] = React.useState<AcctLite[]>([]);
   const [accountId, setAccountId] = React.useState<string>("");
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
+  const accountRows = React.useMemo(
+    () => normalizeAccountRows(accts, (a) => a.id, (a) => [a.currency, a.type]),
+    [accts]
+  );
 
   React.useEffect(() => {
     apiGet<AcctLite[]>("/api/accounts")
       .then((rows) => {
         const list = rows ?? [];
         setAccts(list);
-        setAccountId(list[0]?.id ?? "");
+        setAccountId(firstValidAccountId(list, (x) => x.id));
       })
       .catch(() => {
         setAccts([]);
@@ -44,14 +50,42 @@ export default function Page() {
   async function submit() {
     setBusy(true); setErr(null); setMsg(null);
     try {
-      await apiPost("/api/money/deposits", {
+      const deposit = await apiPost<{ id: string }>("/api/money/deposits", {
         accountId,
         amount: Number(amount),
         method,
         reference: reference || undefined,
       });
-      setMsg(`Deposit request submitted · ${amount} to ${accountId}`);
+
+      // Upload proof-of-payment if provided
+      let proofWarning = "";
+      if (proofFile && deposit?.id) {
+        try {
+          const formData = new FormData();
+          formData.append("file", proofFile);
+          formData.append("depositId", deposit.id);
+          const uploadRes = await fetch("/api/uploads", {
+            method: "POST",
+            credentials: "include",
+            headers: { "x-csrf-token": getCsrfToken() || "" },
+            body: formData,
+          });
+          if (!uploadRes.ok) {
+            proofWarning = " ⚠ Proof upload failed — please re-upload or contact support.";
+          }
+        } catch {
+          proofWarning = " ⚠ Proof upload failed — please re-upload or contact support.";
+        }
+      }
+
+      if (proofWarning) {
+        setMsg(`Deposit request submitted · ${amount} to ${accountId}`);
+        setErr(proofWarning.trim());
+      } else {
+        setMsg(`Deposit request submitted · ${amount} to ${accountId}`);
+      }
       setReference("");
+      setProofFile(null);
     } catch (e) {
       setErr(e instanceof ApiError ? (e.message || `API ${e.status}`) : "Submission failed");
     } finally {
@@ -62,8 +96,8 @@ export default function Page() {
   const m = METHODS.find((x) => x.id === method)!;
 
   return (
-    <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Funds", "Deposit"]} title="Deposit" />
+    <div className="portal-page portal-page-stack">
+      <PageHeader crumbs={["Funds", "Deposit"]} title="Deposit" subtitle="Fund an eligible trading account and attach payment proof when needed." />
       <div className="grid gap-3 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader title="Method" />
@@ -93,29 +127,54 @@ export default function Page() {
 
             <div className="grid grid-cols-2 gap-2 pt-2">
               <label className="block">
-                <span className="text-2xs uppercase tracking-wider text-fgdim">Destination account</span>
+                <span className="portal-field-label">Destination account</span>
                 <select
                   value={accountId}
                   onChange={(e) => setAccountId(e.target.value)}
-                  className="mono-tab mt-1 h-7 w-full rounded border border-line bg-ink-700 px-2 text-xs focus:outline-none"
+                  className="portal-control portal-select mono-tab"
                 >
-                  {accts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.id} · {a.type ?? "LIVE"} · {a.currency}</option>
+                  {accountRows.map((row) => (
+                    <option key={row.key} value={row.value} disabled={!row.hasValidId}>
+                      {row.displayId} · {safeLabel(row.account.type, "LIVE")} · {safeLabel(row.account.currency, "USD")}
+                    </option>
                   ))}
                 </select>
               </label>
               <label className="block">
-                <span className="text-2xs uppercase tracking-wider text-fgdim">Amount</span>
-                <Input value={amount} onChange={(e) => setAmount(e.target.value)} className="mono-tab mt-1" />
+                <span className="portal-field-label">Amount</span>
+                <Input value={amount} onChange={(e) => setAmount(e.target.value)} className="mono-tab" />
               </label>
             </div>
 
             <label className="block">
-              <span className="text-2xs uppercase tracking-wider text-fgdim">Reference (optional)</span>
-              <Input value={reference} onChange={(e) => setReference(e.target.value)} className="mono-tab mt-1" placeholder="Wire ref, card last-4, txn hash…" />
+              <span className="portal-field-label">Reference (optional)</span>
+              <Input value={reference} onChange={(e) => setReference(e.target.value)} className="mono-tab" placeholder="Wire ref, card last-4, txn hash…" />
             </label>
 
-            <div className="rounded border border-info/30 bg-info/5 p-2 text-2xs text-info">
+            <div>
+              <span className="portal-field-label">Proof of Payment (optional)</span>
+              <div className="mt-1 flex items-center gap-2">
+                <label className="flex-1 cursor-pointer rounded border border-dashed border-line bg-ink-800 p-3 text-center text-xs text-fgdim hover:border-brand-400 hover:text-fg transition-colors">
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp,.pdf"
+                    className="hidden"
+                    onChange={(e) => setProofFile(e.target.files?.[0] ?? null)}
+                  />
+                  {proofFile ? (
+                    <span className="text-brand-400">{proofFile.name} ({(proofFile.size / 1024).toFixed(0)} KB)</span>
+                  ) : (
+                    <span>Click to upload bank receipt, screenshot, or transaction proof</span>
+                  )}
+                </label>
+                {proofFile && (
+                  <button onClick={() => setProofFile(null)} className="text-2xs text-fgdim hover:text-bad">Remove</button>
+                )}
+              </div>
+              <div className="text-2xs text-fgdim mt-1">Accepted: JPG, PNG, WebP, PDF (max 10MB)</div>
+            </div>
+
+            <div className="portal-note text-2xs text-info">
               <ShieldCheck className="mr-1 inline h-3 w-3" />
               Funds are protected in segregated accounts where regulatory rules apply.
             </div>
@@ -151,7 +210,7 @@ export default function Page() {
 
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="portal-kv-row">
       <span className="text-fgdim">{k}</span>
       <span className="mono-tab">{v}</span>
     </div>

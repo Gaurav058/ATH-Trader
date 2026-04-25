@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { tenants as mockTenants } from "@/lib/mock-data";
 import { Globe, ShieldCheck, RefreshCcw, ImageDown, Plus, Settings2 } from "lucide-react";
 import { useApi } from "@/lib/use-api";
 import { apiPatch, ApiError } from "@/lib/api-client";
@@ -14,10 +13,10 @@ import { Input } from "@/components/ui/input";
 
 export default function Page() {
   const { data: apiTenants, refresh } = useApi<Tenant[]>("/api/tenants");
-  const tenants = apiTenants ? apiTenants.map(t => ({
+  const tenants = (apiTenants ?? []).map(t => ({
     ...t, primaryDomain: t.primaryDomain ?? "—", whiteLabel: t.whiteLabel ?? "NONE",
     environment: t.environment, nextRenewal: "—",
-  })) : mockTenants;
+  }));
   const [flash, setFlash] = React.useState<string | null>(null);
   const [addOpen, setAddOpen] = React.useState(false);
   const [newDomain, setNewDomain] = React.useState("");

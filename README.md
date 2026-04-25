@@ -59,7 +59,7 @@ cd aeronex-client-terminal && npm install && npm run dev   # :4101
 
 All four ports are wired at the `package.json` scripts level so they can run in parallel.
 
-### Seeded logins (password `aeronex123`)
+### Seeded logins (password `test123`)
 
 ```
 admin@aeronex.io       InfraOS · PROVIDER_ADMIN

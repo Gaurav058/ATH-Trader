@@ -4,7 +4,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DataGrid } from "@/components/data/data-grid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { accounts as mockAccounts } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import { useApi } from "@/lib/use-api";
 import { toAccount } from "@/lib/adapters";
@@ -26,7 +25,7 @@ export default function AccountsPage() {
   const [bump, setBump] = React.useState(0);
   const [editing, setEditing] = React.useState<{ id: string; leverage: string; status: RawStatus } | null>(null);
   const { data } = useApi<(ApiAccount & { client?: { code: string; name: string } | null })[]>(`/api/accounts?_=${bump}`);
-  const accounts: Account[] = data ? data.map(toAccount) : mockAccounts;
+  const accounts: Account[] = data ? data.map(toAccount) : [];
   const rawById: Record<string, ApiAccount> = {};
   (data ?? []).forEach((a) => { rawById[a.id] = a; });
   const [toast, setToast] = React.useState<string | null>(null);
@@ -94,9 +93,9 @@ export default function AccountsPage() {
             <Button variant="brand" onClick={() => setNewAccOpen(true)}>
               <Plus className="w-4 h-4 mr-1" />Open New Account
             </Button>
-            <Button variant="outline" onClick={() => setToast("Select accounts to change group")}>Change Group</Button>
+            <Button variant="outline" disabled title="Bulk account group changes require multi-select (not yet implemented)">Change Group</Button>
             <Button variant="outline" onClick={() => { const first = accounts[0]; if (first) { const raw = rawById[first.id]; setEditing({ id: first.id, leverage: raw?.leverage ?? "1:100", status: (raw?.status ?? "ACTIVE") as RawStatus }); } else setToast("No accounts"); }}>Change Leverage</Button>
-            <Button variant="danger" onClick={() => setToast("Select an account row, then use Status action to freeze")}>Freeze</Button>
+            <Button variant="danger" disabled title="Use row Status action to freeze/unfreeze individual accounts">Freeze</Button>
           </>
         }
       />

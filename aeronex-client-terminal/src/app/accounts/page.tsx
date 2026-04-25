@@ -24,11 +24,12 @@ export default function Page() {
   React.useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 3000); return () => clearTimeout(t); } }, [toast]);
 
   return (
-    <div className="space-y-3 p-4">
+    <div className="portal-page portal-page-stack">
       {toast && <div className="fixed bottom-4 right-4 z-[200] rounded border border-line bg-ink-700 px-4 py-2 text-xs text-fg shadow-xl">{toast}</div>}
       <PageHeader
         crumbs={["Accounts", "My Accounts"]}
-        title="My Accounts"
+        title="Trading Accounts"
+        subtitle="Review balances, credentials, restrictions, and launch the trading workspace from one place."
         actions={
           <Button variant="brand" onClick={() => setNewAccOpen(true)}>
             <Plus className="w-4 h-4 mr-1" />Request New Account
@@ -43,7 +44,7 @@ export default function Page() {
       {!loading && accounts.length === 0 && (
         <Card>
           <CardBody className="p-6 text-center">
-            <div className="text-fgdim text-sm mb-3">You don't have any trading accounts yet.</div>
+            <div className="text-fgdim text-sm mb-3">You don&apos;t have any trading accounts yet.</div>
             <Button variant="brand" onClick={() => setNewAccOpen(true)}>
               <Plus className="w-4 h-4 mr-1" />Request Your First Account
             </Button>
@@ -53,7 +54,7 @@ export default function Page() {
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {accounts.map((a) => (
-          <AccountCard key={a.id} account={a} onOpen={() => { setAccount(a.id); router.push("/"); }} />
+          <AccountCard key={a.id} account={a} onOpen={() => { setAccount(a.id); router.push("/terminal"); }} />
         ))}
       </div>
 
@@ -151,7 +152,7 @@ function Kv({ k, v }: { k: string; v: React.ReactNode }) {
   return (
     <div>
       <div className="text-2xs uppercase tracking-wider text-fgdim">{k}</div>
-      <div className="mono-tab">{v}</div>
+      <div className="mono-tab mt-1 text-sm text-fg">{v}</div>
     </div>
   );
 }

@@ -202,26 +202,26 @@ export function CommandMenu() {
 
   return (
     <>
-      <div ref={ref} className="flex items-center gap-0.5 border-b border-line bg-ink-800 px-2 text-xs">
+      <div ref={ref} className="flex items-center gap-0.5 border-b border-line bg-ink-900 px-2 text-[10.5px]">
         {COMMAND_MENU.map((m) => (
           <div key={m.label} className="relative">
             <button
               onClick={() => setOpen(open === m.label ? null : m.label)}
               onMouseEnter={() => open && setOpen(m.label)}
               className={cn(
-                "rounded px-2 py-1 hover:bg-ink-700",
+                "rounded px-2 py-1 text-muted hover:bg-ink-700 hover:text-fg-1 transition-colors",
                 open === m.label && "bg-ink-700 text-brand-400"
               )}
             >
               {m.label}
             </button>
             {open === m.label && (
-              <div className="absolute left-0 top-full z-40 mt-0.5 min-w-[220px] rounded border border-line bg-ink-800 shadow-xl">
+              <div className="absolute left-0 top-full z-40 mt-0.5 min-w-[220px] rounded border border-line bg-ink-800 shadow-drop">
                 {m.items.map((item) => (
                   <button
                     key={item}
                     onClick={() => exec(item)}
-                    className="block w-full px-3 py-1.5 text-left text-xs hover:bg-ink-700"
+                    className="block w-full px-3 py-1.5 text-left text-[10.5px] text-fg-1 hover:bg-ink-700 hover:text-fg transition-colors"
                   >
                     {item}
                   </button>
@@ -230,7 +230,7 @@ export function CommandMenu() {
             )}
           </div>
         ))}
-        <div className="ml-auto flex items-center gap-2 text-2xs text-fgdim">
+        <div className="ml-auto flex items-center gap-2 text-2xs text-muted">
           <span>Workspace:</span>
           <span className="mono-tab rounded border border-line bg-ink-700 px-1.5 py-0.5">default</span>
         </div>

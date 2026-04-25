@@ -1,10 +1,10 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import type { Realm, Role } from "@prisma/client";
 import { recordLoginEvent, coarseGeoHint } from "@/lib/login-audit";
 import { verifyTotp } from "@/lib/totp";
+import { verifyAndMaybeRehash } from "@/lib/password-hash";
 
 declare module "next-auth" {
   interface Session {
@@ -50,6 +50,36 @@ if (!secret || secret.length < 32 || BANNED_SECRETS.includes(secret)) {
       "[AUTH WARN] AUTH_SECRET is a dev placeholder. Run `openssl rand -hex 32` and update .env before deploying."
     );
   }
+}
+
+// ─── 2FA local-testing bypass — TRIPLE-GATE ──────────────────────────
+// All THREE conditions must hold to skip TOTP. Any one fails → 2FA enforced.
+//   Gate 1: NODE_ENV !== 'production'  OR  NEXTAUTH_URL is localhost
+//   Gate 2: AERONEX_ENV !== 'prod'     (explicit deployment-tier marker)
+//   Gate 3: incoming request Host header is localhost/127.0.0.1/::1
+// AND the operator must opt-in via DISABLE_2FA_FOR_LOCAL_TESTING=1.
+// Production env-guard already refuses boot if DISABLE_2FA_FOR_LOCAL_TESTING=1
+// when NODE_ENV=production AND host is not localhost — this is defence in depth.
+const authUrl = process.env.NEXTAUTH_URL ?? "";
+const isLocalAuthHost = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(authUrl);
+const isProdHost = process.env.NODE_ENV === "production" && !isLocalAuthHost;
+const aeronexEnv = (process.env.AERONEX_ENV ?? "").toLowerCase();
+const bypassFlag = process.env.DISABLE_2FA_FOR_LOCAL_TESTING === "1";
+
+const LOCALHOST_HOSTNAME_RE = /^(localhost|127\.0\.0\.1|\[?::1\]?)(:\d+)?$/i;
+
+function requestIsLocalhost(req: Request | undefined): boolean {
+  if (!req) return false;
+  const host = req.headers.get("host") ?? "";
+  return LOCALHOST_HOSTNAME_RE.test(host);
+}
+
+function shouldSkipTotp(req: Request | undefined): boolean {
+  if (!bypassFlag) return false;
+  if (isProdHost) return false;             // gate 1
+  if (aeronexEnv === "prod") return false;  // gate 2
+  if (!requestIsLocalhost(req)) return false; // gate 3 (per-request)
+  return true;
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
@@ -103,14 +133,22 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "REALM_MISMATCH", ip, userAgent: ua, geoHint });
           return null;
         }
-        const ok = await bcrypt.compare(String(c.password), user.passwordHash);
-        if (!ok) {
+        const verify = await verifyAndMaybeRehash(String(c.password), user.passwordHash);
+        if (!verify.ok) {
           await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "BAD_PASSWORD", ip, userAgent: ua, geoHint });
           return null;
         }
+        if (verify.rehashedHash) {
+          // Best-effort upgrade from bcrypt → argon2id; do not fail login on persist error.
+          try {
+            await prisma.user.update({ where: { id: user.id }, data: { passwordHash: verify.rehashedHash } });
+          } catch {
+            /* swallow — next login will retry */
+          }
+        }
 
-        // 2FA enforcement — if the user has enrolled, require a valid TOTP code.
-        if (user.twoFactorEnabled && user.twoFactorSecret) {
+        // 2FA enforcement — disabled only when ALL bypass gates pass (local testing).
+        if (!shouldSkipTotp(req) && user.twoFactorEnabled && user.twoFactorSecret) {
           const code = c?.totpCode ? String(c.totpCode) : "";
           if (!code) {
             await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "TOTP_REQUIRED", ip, userAgent: ua, geoHint });

@@ -1,0 +1,38 @@
+{
+  "prisma.pinToPrisma6": true,
+
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+
+  "eslint.workingDirectories": [
+    "aeronex-api",
+    "aeronex-client-terminal",
+    "aeronex-broker-terminal",
+    "aeronex-infraos"
+  ],
+
+  "typescript.tsdk": "aeronex-api/node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+
+  "tailwindCSS.experimental.classRegex": [
+    ["cn\\(([^)]*)\\)", "'([^']*)'"]
+  ],
+
+  "files.associations": {
+    "*.css": "tailwindcss"
+  },
+
+  "[prisma]": {
+    "editor.defaultFormatter": "Prisma.prisma"
+  },
+
+  "errorLens.enabledDiagnosticLevels": ["error", "warning"],
+
+  "files.exclude": {
+    "**/node_modules": true,
+    "**/.next": true
+  }
+}
