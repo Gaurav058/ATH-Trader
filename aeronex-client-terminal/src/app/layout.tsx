@@ -7,6 +7,7 @@ import { SessionProvider } from "@/lib/session";
 import { RealmGuard } from "@/components/auth/realm-guard";
 import { FeatureProvider } from "@/lib/features";
 import { ThemeProvider } from "@/components/theme-provider";
+import { DevBypassBanner } from "@/components/dev-bypass-banner";
 
 const geistSans = Geist({
   subsets: ["latin"],
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} dark`} suppressHydrationWarning>
       <body className="min-h-screen bg-ink-900 text-fg antialiased">
+        <DevBypassBanner />
         <SessionProvider>
           <ThemeProvider>
             <ShellProvider>

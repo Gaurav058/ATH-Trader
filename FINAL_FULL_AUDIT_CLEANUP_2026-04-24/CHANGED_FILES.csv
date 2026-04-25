@@ -1,0 +1,19 @@
+path,action,type,before_state,after_state,notes
+aeronex-api/tsconfig.tsbuildinfo,DELETE,typescript-incremental-cache,present,absent,Regenerable on next tsc --build; runtime unaffected
+aeronex-client-terminal/tsconfig.tsbuildinfo,DELETE,typescript-incremental-cache,present,absent,Regenerable
+aeronex-client-terminal/tsconfig.tmp.tsbuildinfo,DELETE,temp-leftover,present,absent,Aborted-build residue
+aeronex-broker-terminal/tsconfig.tsbuildinfo,DELETE,typescript-incremental-cache,present,absent,Regenerable
+aeronex-infraos/tsconfig.tsbuildinfo,DELETE,typescript-incremental-cache,present,absent,Regenerable
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/FULL_AUDIT_DISCOVERY_REPORT.md,CREATE,report,absent,present,Discovery output
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/UNWANTED_FILES_AND_ASSETS_MATRIX.md,CREATE,report,absent,present,Evidence matrix
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/DEAD_CODE_AND_DUPLICATE_LOGIC_REPORT.md,CREATE,report,absent,present,Code-level audit
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/DATA_SEED_MOCK_RESET_REPORT.md,CREATE,report,absent,present,Data posture
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/PHOTO_ASSET_CLEANUP_REPORT.md,CREATE,report,absent,present,Asset audit
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/PERMANENT_DELETE_EXECUTION_REPORT.md,CREATE,report,absent,present,Execution log
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/ZERO_ERROR_VALIDATION_REPORT.md,CREATE,report,absent,present,Validation evidence
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/FRESH_STATE_REPO_STATUS.md,CREATE,report,absent,present,Post-cleanup state
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/CHANGED_FILES.csv,CREATE,csv,absent,present,This file
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/CONDITIONAL_DELETE_REVIEW_LIST.md,CREATE,report,absent,present,Operator sign-off items
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/PRESERVED_CRITICAL_FILES_LIST.md,CREATE,report,absent,present,Explicit preserve list
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/BUILD_AND_RUNTIME_COMMANDS_USED.md,CREATE,report,absent,present,Reproducibility log
+FINAL_FULL_AUDIT_CLEANUP_2026-04-24/FINAL_CLEAN_REPOSITORY_DECISION.md,CREATE,report,absent,present,Final verdict

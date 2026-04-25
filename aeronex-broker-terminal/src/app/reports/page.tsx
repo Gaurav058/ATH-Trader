@@ -4,7 +4,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DataGrid, type Column } from "@/components/data/data-grid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { accounts as mockAccounts, trades as mockTrades } from "@/lib/mock-data";
 import { useApi } from "@/lib/use-api";
 import { toAccount, toTrade } from "@/lib/adapters";
 import type { Account as ApiAccount, Trade as ApiTrade } from "@/lib/api-types";
@@ -67,8 +66,8 @@ export default function ReportsPage() {
     `/api/trades`
   );
 
-  const accounts: Account[] = accountsData ? accountsData.map(toAccount) : mockAccounts;
-  const trades: Trade[] = tradesData ? tradesData.map(toTrade) : mockTrades;
+  const accounts: Account[] = accountsData ? accountsData.map(toAccount) : [];
+  const trades: Trade[] = tradesData ? tradesData.map(toTrade) : [];
 
   React.useEffect(() => {
     if (toast) {

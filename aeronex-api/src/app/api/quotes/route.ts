@@ -1,5 +1,6 @@
 import { authorize, json, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
 import { applySyntheticQuoteMovement, getCanonicalQuotes } from "@/lib/market-data/service";
+import { marketDataDegradedResponse } from "@/lib/market-data/response";
 
 /**
  * GET /api/quotes
@@ -21,7 +22,8 @@ export async function GET(req: Request) {
     ? symbolsParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
     : null;
 
-  const envelope = await getCanonicalQuotes({ symbols, tenantId: ctx.tenantId });
+  const envelope = await getCanonicalQuotes({ symbols, tenantId: ctx.tenantId }).catch((e) => e);
+  if (envelope instanceof Error) return marketDataDegradedResponse(envelope);
   const out = applySyntheticQuoteMovement(envelope.quotes).map((quote) => ({
     symbol: quote.symbol,
     bid: quote.bid,

@@ -11,7 +11,6 @@ import type { Trade as ApiTrade } from "@/lib/api-types";
 import type { Trade } from "@/types";
 import * as React from "react";
 import { Download } from "lucide-react";
-import { trades as mockTrades } from "@/lib/mock-data";
 
 export default function TradeHistoryPage() {
   const [filterAccount, setFilterAccount] = React.useState("");
@@ -25,7 +24,7 @@ export default function TradeHistoryPage() {
   const { data, loading, error } = useApi<(ApiTrade & { account?: { client?: { name: string } | null } | null })[]>(
     "/api/trades?status=CLOSED",
   );
-  const allTrades: Trade[] = (data ?? []).length > 0 ? (data ?? []).map(toTrade) : mockTrades.filter(t => t.status === "CLOSED");
+  const allTrades: Trade[] = (data ?? []).map(toTrade);
   const trades = allTrades.filter((t) => {
     if (activeFilters.account && !t.account?.toLowerCase().includes(activeFilters.account.toLowerCase())) return false;
     if (activeFilters.symbol && !t.symbol.toLowerCase().includes(activeFilters.symbol.toLowerCase())) return false;

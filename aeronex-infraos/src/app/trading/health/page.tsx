@@ -4,7 +4,6 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useApi } from "@/lib/use-api";
-import { services as mockServices, incidents as mockIncidents } from "@/lib/mock-data";
 
 type HealthService = {
   name: string; group: string; state: string;
@@ -26,17 +25,20 @@ export default function Page() {
   const { data: svcData } = useApi<ServicesPayload>("/api/services");
   const { data: incData } = useApi<Incident[]>("/api/incidents");
 
-  const services = svcData?.services ?? mockServices;
-  const incidents = incData ?? mockIncidents;
+  const services = svcData?.services ?? [];
+  const incidents = incData ?? [];
 
   const byGroup: Record<string, HealthService[]> = {};
   services.forEach((s) => { (byGroup[s.group] ||= []).push(s); });
 
-  const score = Math.round(
-    services.reduce((s, x) => s + x.uptime30 * x.weight, 0) /
-    services.reduce((s, x) => s + x.weight, 0)
-  );
-  const band = score >= 99 ? { tone: "good" as const, label: "Healthy" } :
+  const score = services.length
+    ? Math.round(
+        services.reduce((s, x) => s + x.uptime30 * x.weight, 0) /
+        Math.max(1, services.reduce((s, x) => s + x.weight, 0))
+      )
+    : null;
+  const band = score === null ? { tone: "info" as const, label: "Awaiting telemetry" } :
+               score >= 99 ? { tone: "good" as const, label: "Healthy" } :
                score >= 97 ? { tone: "warn" as const, label: "Stable with Attention" } :
                score >= 90 ? { tone: "warn" as const, label: "Degraded" } :
                              { tone: "bad" as const,  label: "Critical" };
@@ -46,7 +48,7 @@ export default function Page() {
       <PageHeader
         crumbs={["Trading Infrastructure","System Health"]}
         title="System Health"
-        actions={<Badge tone={band.tone}>{band.label} · {score}%</Badge>}
+        actions={<Badge tone={band.tone}>{score === null ? band.label : `${band.label} · ${score}%`}</Badge>}
       />
 
       <Card>

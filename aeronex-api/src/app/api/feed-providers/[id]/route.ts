@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { z } from "zod";
 import { auditSafeProviderPayload, sanitizeFeedProvider, sanitizeTenantFeedBinding } from "@/lib/market-data/provider-governance";
 import { ensureMarketDataRegistry, resolveMarketDataProviderKey } from "@/lib/market-data/service";
+import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY } from "@/lib/runtime-mode";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -71,6 +72,23 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   const provider = await prisma.feedProvider.findUnique({ where: { id } });
   if (!provider) return json404("Feed provider not found");
+
+  // HARD LOCK: in strict production, only Twelve Data may be enabled/activated.
+  if (isProdStrict()) {
+    const nextProviderKey = parsed.data.providerKey ?? provider.providerKey ?? null;
+    const enabling = parsed.data.enabled === true;
+    const activatingState = parsed.data.state === "RUNNING" || parsed.data.state === "FAILOVER_ACTIVE";
+    if (parsed.data.providerKey && parsed.data.providerKey !== TWELVE_ONLY_PROVIDER_KEY) {
+      return json400(`Production lock: providerKey must be '${TWELVE_ONLY_PROVIDER_KEY}'.`);
+    }
+    if ((enabling || activatingState) && nextProviderKey !== TWELVE_ONLY_PROVIDER_KEY) {
+      return json400(`Production lock: only '${TWELVE_ONLY_PROVIDER_KEY}' providers may be enabled or activated.`);
+    }
+    if (parsed.data.action === "failover") {
+      // Failover target must also be Twelve.
+      return json400("Production lock: failover between providers is disabled — Twelve Data is the only permitted provider.");
+    }
+  }
 
   if (parsed.data.action === "failover") {
     // Find a standby/backup provider to activate

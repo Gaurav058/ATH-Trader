@@ -5,7 +5,6 @@ import { DataGrid } from "@/components/data/data-grid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { clients as mockClients } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import { useApi } from "@/lib/use-api";
 import { toClient, type ApiClient } from "@/lib/adapters";
@@ -28,7 +27,7 @@ export default function ClientsPage() {
   const [activeFilters, setActiveFilters] = React.useState<{ name: string; country: string }>({ name: "", country: "" });
   const toggleOne = (id: string) => setSelected(s => ({ ...s, [id]: !s[id] }));
   const { data } = useApi<ApiClient[]>(`/api/clients?_=${bump}`);
-  const allClients: Client[] = data ? data.map(toClient) : mockClients;
+  const allClients: Client[] = data ? data.map(toClient) : [];
   const clients = allClients.filter((c) => {
     if (activeFilters.name && !c.name.toLowerCase().includes(activeFilters.name.toLowerCase()) && !c.id.toLowerCase().includes(activeFilters.name.toLowerCase())) return false;
     if (activeFilters.country && !c.country?.toLowerCase().includes(activeFilters.country.toLowerCase())) return false;

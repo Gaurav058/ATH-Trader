@@ -4,7 +4,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DataGrid } from "@/components/data/data-grid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { accounts as mockAccounts } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import { useApi } from "@/lib/use-api";
 import { toAccount } from "@/lib/adapters";
@@ -26,7 +25,7 @@ export default function AccountsPage() {
   const [bump, setBump] = React.useState(0);
   const [editing, setEditing] = React.useState<{ id: string; leverage: string; status: RawStatus } | null>(null);
   const { data } = useApi<(ApiAccount & { client?: { code: string; name: string } | null })[]>(`/api/accounts?_=${bump}`);
-  const accounts: Account[] = data ? data.map(toAccount) : mockAccounts;
+  const accounts: Account[] = data ? data.map(toAccount) : [];
   const rawById: Record<string, ApiAccount> = {};
   (data ?? []).forEach((a) => { rawById[a.id] = a; });
   const [toast, setToast] = React.useState<string | null>(null);

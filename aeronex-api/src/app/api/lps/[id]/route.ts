@@ -24,6 +24,7 @@ const PatchLP = z.object({
   bridge:      z.enum(["FIX_4_4", "FIX_5_0", "PROPRIETARY", "REST"]).optional(),
   environment: z.enum(["PROD", "STAGE", "DEV"]).optional(),
   state:       z.enum(["RUNNING", "DEGRADED", "DOWN", "FAILOVER_ACTIVE", "UNKNOWN"]).optional(),
+  enabled:     z.boolean().optional(), // governance toggle: maps to state RUNNING/DOWN since no dedicated column yet
 });
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -37,17 +38,28 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const existing = await prisma.liquidityProvider.findUnique({ where: { id } });
   if (!existing) return json404("Liquidity provider not found");
 
+  // Map governance `enabled` toggle onto state until a dedicated column exists.
+  const { enabled, ...rest } = parsed.data;
+  const data: Record<string, unknown> = { ...rest };
+  if (enabled !== undefined) {
+    data.state = enabled ? "RUNNING" : "DOWN";
+  }
+
   const updated = await prisma.liquidityProvider.update({
     where: { id },
-    data: parsed.data,
+    data,
   });
 
   await audit({
     actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
-    action: `LP updated: ${id} — ${Object.keys(parsed.data).join(", ")}`,
+    action: enabled === false
+      ? `LP disabled: ${id}`
+      : enabled === true
+        ? `LP enabled: ${id}`
+        : `LP updated: ${id} — ${Object.keys(rest).join(", ")}`,
     targetType: "LP", targetId: id,
-    severity: parsed.data.state === "DOWN" ? "WARN" : "INFO",
-    payload: { prev: existing, next: updated },
+    severity: enabled === false || data.state === "DOWN" ? "WARN" : "INFO",
+    payload: { prev: existing, next: updated, enabledToggle: enabled ?? null },
   });
 
   return json(updated);

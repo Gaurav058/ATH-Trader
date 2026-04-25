@@ -1,5 +1,6 @@
 import { authorize, json, json400, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
-import { getCanonicalOHLC } from "@/lib/market-data/service";
+import { getCanonicalOHLC, ProviderNotAllowedInProdError } from "@/lib/market-data/service";
+import { marketDataDegradedResponse } from "@/lib/market-data/response";
 import { SUPPORTED_MARKET_DATA_INTERVALS, type MarketDataInterval } from "@/lib/market-data/types";
 
 /**
@@ -33,6 +34,7 @@ export async function GET(req: Request) {
     const envelope = await getCanonicalOHLC({ symbol, interval: tf as MarketDataInterval, limit, tenantId: ctx.tenantId });
     return json({ symbol: envelope.series.symbol, tf, bars: envelope.series.bars });
   } catch (error) {
+    if (error instanceof ProviderNotAllowedInProdError) return marketDataDegradedResponse(error);
     return json400(error instanceof Error ? error.message : `unknown symbol ${symbol}`);
   }
 }

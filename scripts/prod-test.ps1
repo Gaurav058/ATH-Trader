@@ -165,7 +165,7 @@ $ticketCheck = curl.exe -s -b $brokerCk "$API/api/tickets" | ConvertFrom-Json
 $hasTestTicket = $ticketCheck | Where-Object { $_.subject -eq "Test Ticket" }
 Log-Test "F2-Ticket-Persisted" ($hasTestTicket -ne $null) "found=$(if($hasTestTicket){'yes'}else{'no'})"
 
-# F3: Re-read /api/me to verify M-003 persisted  
+# F3: Re-read /api/me to verify M-003 persisted
 $meCheck = curl.exe -s -b $brokerCk "$API/api/me" | ConvertFrom-Json
 Log-Test "F3-Profile-Persisted" ($meCheck.name -eq "H. Admin Updated") "name=$($meCheck.name)"
 

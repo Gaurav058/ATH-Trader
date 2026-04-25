@@ -6,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataGrid, type Column } from "@/components/data/data-grid";
-import { tenants as mockTenants } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import type { BrokerTenant } from "@/types";
 import { Plus, Filter, Download, Settings2 } from "lucide-react";
@@ -28,8 +27,7 @@ export default function Page() {
   const [settingsTenant, setSettingsTenant] = React.useState<BrokerTenant | null>(null);
   const [bump, setBump] = React.useState(0);
   const { data, loading, error } = useApi<ApiTenant[]>(`/api/tenants?_=${bump}`);
-  const tenants: BrokerTenant[] = data ? data.map(toBrokerTenant) : mockTenants;
-  const usingMock = !data;
+  const tenants: BrokerTenant[] = data ? data.map(toBrokerTenant) : [];
 
   const rows = tenants.filter((t) =>
     (life === "ALL" || t.lifecycle === life) &&
@@ -100,7 +98,6 @@ export default function Page() {
             <div className="ml-auto text-2xs text-fgdim">
               {loading && <span className="mr-2 text-brand-300">loading…</span>}
               {error && <span className="mr-2 text-bad">API {error.status}</span>}
-              {usingMock && !loading && <span className="mr-2 text-warn">· mock fallback</span>}
               {rows.length} of {tenants.length} tenants
             </div>
           </div>

@@ -1,7 +1,6 @@
 "use client";
 import { PageHeader } from "@/components/shell/page-header";
 import { DataGrid } from "@/components/data/data-grid";
-import { trades as mockTrades } from "@/lib/mock-data";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,7 +33,7 @@ export default function OpenTradesPage() {
   const selectedIds = React.useMemo(() => Object.keys(selected).filter(k => selected[k]), [selected]);
   const toggleOne = (id: string) => setSelected(s => ({ ...s, [id]: !s[id] }));
   const { data } = useApi<(ApiTrade & { account?: { client?: { name: string } | null } | null })[]>(`/api/trades?status=OPEN&_=${bump}`);
-  const allTrades: Trade[] = data ? data.map(toTrade) : mockTrades.filter(t => t.status === "OPEN");
+  const allTrades: Trade[] = data ? data.map(toTrade) : [];
   const trades = allTrades.filter((t) => {
     if (activeFilters.account && !t.account?.toLowerCase().includes(activeFilters.account.toLowerCase())) return false;
     if (activeFilters.symbol && !t.symbol.toLowerCase().includes(activeFilters.symbol.toLowerCase())) return false;

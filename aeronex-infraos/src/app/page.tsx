@@ -7,7 +7,16 @@ import { Badge } from "@/components/ui/badge";
 import { useShell } from "@/components/shell/shell-context";
 import { Activity, AlertOctagon, Building2, HeartPulse, ShieldAlert, Receipt, Bell } from "lucide-react";
 import { useApi } from "@/lib/use-api";
-import { summary as mockSummary, tenants as mockTenants, incidents as mockIncidents, securityEvents, services as mockServices, audit as mockAudit } from "@/lib/mock-data";
+import { SYNTHETIC_PANELS_HIDDEN, syntheticPanelNotice } from "@/lib/public-prod";
+
+const EMPTY_SUMMARY = {
+  totalTenants: 0,
+  liveTenants: 0,
+  restricted: 0,
+  overduePayments: 0,
+  openIncidents: 0,
+  criticalAlerts: 0,
+};
 
 type DashboardData = {
   summary: {
@@ -45,26 +54,32 @@ export default function Page() {
   const { data: dashData } = useApi<DashboardData>("/api/dashboard");
   const { data: svcData } = useApi<ServiceData>("/api/services");
 
-  // Fallback to mock data when API is unavailable
-  const summary = dashData?.summary ?? mockSummary;
-  const tenants = dashData?.tenants ?? mockTenants;
-  const incidents = dashData?.incidents ?? mockIncidents;
-  const auditEntries = dashData?.audit ?? mockAudit;
-  const services = svcData?.services ?? mockServices;
+  // No mock fallback: render truthful empty state when API is unavailable
+  const summary = dashData?.summary ?? EMPTY_SUMMARY;
+  const tenants = dashData?.tenants ?? [];
+  const incidents = dashData?.incidents ?? [];
+  const auditEntries = dashData?.audit ?? [];
+  // Service health: only render live data; no hardcoded uptime % placeholders.
+  const services = svcData?.services ?? [];
+  const hasServiceData = services.length > 0;
 
-  const avgHealth = Math.round(
-    services.reduce((s, x) => s + x.uptime30 * x.weight, 0) /
-    services.reduce((s, x) => s + x.weight, 0)
-  );
-  const healthBand = avgHealth >= 99 ? "Healthy" : avgHealth >= 97 ? "Stable" : "Degraded";
+  const avgHealth = hasServiceData
+    ? Math.round(
+        services.reduce((s, x) => s + x.uptime30 * x.weight, 0) /
+        Math.max(1, services.reduce((s, x) => s + x.weight, 0))
+      )
+    : null;
+  const healthBand = avgHealth === null
+    ? "Awaiting telemetry"
+    : avgHealth >= 99 ? "Healthy" : avgHealth >= 97 ? "Stable" : "Degraded";
 
   return (
     <div className="space-y-3 p-4">
       <PageHeader
         crumbs={["Command Center", "Dashboard"]}
         title="Provider Control Dashboard"
-        actions={<Badge tone={avgHealth >= 99 ? "good" : avgHealth >= 97 ? "warn" : "bad"}>
-          Platform {healthBand} · {avgHealth}%
+        actions={<Badge tone={avgHealth === null ? "info" : avgHealth >= 99 ? "good" : avgHealth >= 97 ? "warn" : "bad"}>
+          {avgHealth === null ? "Platform — Awaiting telemetry" : `Platform ${healthBand} · ${avgHealth}%`}
         </Badge>}
       />
 
@@ -127,19 +142,7 @@ export default function Page() {
         <Card>
           <CardHeader title="Security Events" right={<ShieldAlert className="h-4 w-4 text-bad" />} />
           <CardBody className="p-0">
-            <ul className="divide-y divide-line text-xs">
-              {securityEvents.slice(0, 5).map((e) => (
-                <li key={e.id} className="flex items-start justify-between gap-2 px-3 py-2">
-                  <div>
-                    <div className="font-medium">{e.type.replace(/_/g," ").toLowerCase()}</div>
-                    <div className="text-2xs text-fgdim">{e.actor} · {e.source}</div>
-                  </div>
-                  <Badge tone={e.severity === "SAFE" ? "good" : e.severity === "GUARDED" || e.severity === "ELEVATED" ? "warn" : "bad"}>
-                    {e.severity.replace("_"," ")}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <div className="p-3 text-xs text-fgdim">{SYNTHETIC_PANELS_HIDDEN ? syntheticPanelNotice("Security events feed") : "Awaiting security events feed."}</div>
           </CardBody>
         </Card>
       </div>
@@ -148,20 +151,27 @@ export default function Page() {
         <Card>
           <CardHeader title="Service Health" />
           <CardBody className="p-0">
-            <div className="grid grid-cols-2 gap-0.5 p-0.5">
-              {services.map((s) => (
-                <div key={s.name} className="rounded bg-ink-800 p-2 text-2xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium">{s.name}</span>
-                    <Badge tone={s.state === "RUNNING" ? "good" : s.state === "DEGRADED" ? "warn" : "bad"}>{s.state.replace("_"," ")}</Badge>
+            {hasServiceData ? (
+              <div className="grid grid-cols-2 gap-0.5 p-0.5">
+                {services.map((s) => (
+                  <div key={s.name} className="rounded bg-ink-800 p-2 text-2xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium">{s.name}</span>
+                      <Badge tone={s.state === "RUNNING" ? "good" : s.state === "DEGRADED" ? "warn" : "bad"}>{s.state.replace("_"," ")}</Badge>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-fgdim">
+                      <span>{s.group}</span>
+                      <span className="mono-tab">{s.uptime30}% · {s.incidents7} inc</span>
+                    </div>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-fgdim">
-                    <span>{s.group}</span>
-                    <span className="mono-tab">{s.uptime30}% · {s.incidents7} inc</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-4 text-xs text-fgdim">
+                Awaiting service telemetry. Hardcoded uptime placeholders have been removed;
+                this widget will populate once the live /api/services telemetry stream is connected.
+              </div>
+            )}
           </CardBody>
         </Card>
 

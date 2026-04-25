@@ -1,37 +1,67 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { shouldRedirectToAgreement, isAlwaysAllowedPath, isProtectedPath } from "@/lib/agreement-gate";
 
 /**
- * Frontend Middleware — CSRF Cookie Distribution.
+ * Frontend Middleware — CSRF Cookie Distribution + Trader-Agreement Gate.
  *
- * The API server is accessed via Next.js rewrites (browser → :4101/api/* → :4103/api/*).
- * Set-Cookie headers from the API don't reach the browser through rewrites.
- * This middleware ensures the CSRF cookie exists on the browser-facing domain
- * so the api-client can read it and send it as the X-CSRF-Token header.
- *
- * Flow:
- *  1. This middleware sets `csrf-token` cookie on every response (browser domain).
- *  2. api-client.ts reads the cookie and sends X-CSRF-Token header on POST/PATCH/DELETE.
- *  3. API middleware.ts reads the X-CSRF-Token header and validates it.
- *     (API no longer relies on its own cookie — it trusts the header alone in dev,
- *      and validates header-vs-forwarded-cookie in production.)
+ * 1. CSRF cookie distribution (legacy).
+ * 2. Trader-agreement gate: when the user's accepted version is below the
+ *    tenant's current version, transparently redirect protected pages to
+ *    /agreement/re-accept. Uses an optimistic `agreement-ok` cookie to avoid
+ *    re-querying the API on every request.
  */
 
 const CSRF_COOKIE = "csrf-token";
+const AGREEMENT_OK_COOKIE = "agreement-ok";
+const AGREEMENT_API_BASE = process.env.AGREEMENT_API_BASE || "http://localhost:4103";
 
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   const response = NextResponse.next();
 
-  // Set CSRF cookie if not present
   if (!req.cookies.get(CSRF_COOKIE)?.value) {
     const token = crypto.randomUUID() + "-" + crypto.randomUUID();
     response.cookies.set(CSRF_COOKIE, token, {
-      httpOnly: false,   // JS must read this
+      httpOnly: false,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
       path: "/",
-      maxAge: 60 * 60 * 8, // 8 hours, matches session
+      maxAge: 60 * 60 * 8,
     });
+  }
+
+  // Agreement gate — only consult API for protected, non-allow-listed paths
+  // and only when the optimistic cookie is missing.
+  const path = req.nextUrl.pathname;
+  const okCookie = req.cookies.get(AGREEMENT_OK_COOKIE)?.value;
+  if (!isAlwaysAllowedPath(path) && isProtectedPath(path) && okCookie !== "1") {
+    try {
+      const apiResp = await fetch(`${AGREEMENT_API_BASE}/api/agreement`, {
+        headers: { cookie: req.headers.get("cookie") ?? "" },
+        cache: "no-store",
+      });
+      if (apiResp.ok) {
+        const json = (await apiResp.json()) as { mustReAccept?: boolean };
+        const mustReAccept = json.mustReAccept === true;
+        if (shouldRedirectToAgreement({ path, mustReAccept, agreementOkCookie: okCookie })) {
+          const url = req.nextUrl.clone();
+          url.pathname = "/agreement/re-accept";
+          url.searchParams.set("from", path);
+          return NextResponse.redirect(url);
+        }
+        if (!mustReAccept) {
+          response.cookies.set(AGREEMENT_OK_COOKIE, "1", {
+            httpOnly: false,
+            sameSite: "lax",
+            secure: process.env.NODE_ENV === "production",
+            path: "/",
+            maxAge: 60 * 30, // 30 minutes optimistic cache
+          });
+        }
+      }
+    } catch {
+      // Fail-open: don't block users on transient API hiccups.
+    }
   }
 
   return response;
@@ -39,7 +69,7 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   matcher: [
-    // Match all paths except static assets and _next internals
     "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };
+

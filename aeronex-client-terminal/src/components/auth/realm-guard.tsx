@@ -27,11 +27,17 @@ export function RealmGuard({ children }: { children: React.ReactNode }) {
         router.replace(`/login?next=${encodeURIComponent(pathname || "/")}`);
       }
     }
+    // A stale session from another portal (cookies are port-agnostic on the
+    // same hostname) must be cleared automatically; otherwise the user is
+    // stranded on the "Wrong portal" panel. This tightens realm separation.
+    if (status === "wrong-realm") {
+      void signOut();
+    }
     // Redirect to change-password page when mustChangePassword is true
     if (status === "authed" && user?.mustChangePassword && !onChangePassword && !onLogin && !onRegister) {
       router.replace("/change-password");
     }
-  }, [status, pathname, router, onLogin, onRegister, onChangePassword, user?.mustChangePassword]);
+  }, [status, pathname, router, onLogin, onRegister, onChangePassword, user?.mustChangePassword, signOut]);
 
   if (onLogin || onRegister || onChangePassword) return <>{children}</>;
 

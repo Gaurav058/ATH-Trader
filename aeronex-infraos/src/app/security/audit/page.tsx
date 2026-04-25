@@ -4,7 +4,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { DataGrid, type Column } from "@/components/data/data-grid";
-import { audit as mockAudit } from "@/lib/mock-data";
 import type { AuditEntry } from "@/types";
 import * as React from "react";
 import { useApi } from "@/lib/use-api";
@@ -14,7 +13,7 @@ import type { AuditEntry as ApiAudit } from "@/lib/api-types";
 export default function Page() {
   const [q, setQ] = React.useState("");
   const { data } = useApi<ApiAudit[]>("/api/audit?limit=200");
-  const audit: AuditEntry[] = data ? data.map(toAudit) : mockAudit;
+  const audit: AuditEntry[] = data ? data.map(toAudit) : [];
   const rows = audit.filter(a =>
     [a.actor, a.action, a.target, a.role].some(v => v.toLowerCase().includes(q.toLowerCase()))
   );

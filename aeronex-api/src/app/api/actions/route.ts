@@ -81,6 +81,72 @@ const ACTION_HANDLERS: Record<string, (tenantId: string, reason?: string) => Pro
     }
     return { message: `Incident acknowledged${open.length ? ` (${open[0].id})` : ""}` };
   },
+  // ──────────────────────────────────────────────────────────
+  //  Operational safety actions (added pre-lock)
+  //  These reuse existing status fields — no schema migration.
+  // ──────────────────────────────────────────────────────────
+  "freeze-all-clients": async (tenantId) => {
+    const r = await prisma.client.updateMany({ where: { tenantId, status: { not: "CLOSED" } }, data: { status: "FROZEN" } });
+    return { message: `${r.count} client(s) frozen for ${tenantId}` };
+  },
+  "freeze-all-accounts": async (tenantId) => {
+    const r = await prisma.account.updateMany({ where: { tenantId, status: { notIn: ["FROZEN", "CLOSED"] } }, data: { status: "FROZEN" } });
+    return { message: `${r.count} account(s) frozen for ${tenantId}` };
+  },
+  "thaw-all-accounts": async (tenantId) => {
+    const r = await prisma.account.updateMany({ where: { tenantId, status: "FROZEN" }, data: { status: "ACTIVE" } });
+    return { message: `${r.count} account(s) thawed for ${tenantId}` };
+  },
+  "stop-trading": async (tenantId) => {
+    // Set every non-closed account to READ_ONLY so new orders are blocked but views still work.
+    const r = await prisma.account.updateMany({ where: { tenantId, status: { notIn: ["READ_ONLY", "FROZEN", "CLOSED"] } }, data: { status: "READ_ONLY" } });
+    return { message: `Trading stopped on ${r.count} account(s) for ${tenantId} (READ_ONLY)` };
+  },
+  "resume-trading": async (tenantId) => {
+    const r = await prisma.account.updateMany({ where: { tenantId, status: "READ_ONLY" }, data: { status: "ACTIVE" } });
+    return { message: `Trading resumed on ${r.count} account(s) for ${tenantId}` };
+  },
+  "emergency-freeze": async (tenantId, reason) => {
+    // 1. Suspend tenant. 2. Freeze every client. 3. Freeze every account. 4. Open an incident.
+    await prisma.tenant.update({ where: { id: tenantId }, data: { lifecycle: "SUSPENDED", security: "HIGH_RISK" } });
+    const c = await prisma.client.updateMany({ where: { tenantId, status: { not: "CLOSED" } }, data: { status: "FROZEN" } });
+    const a = await prisma.account.updateMany({ where: { tenantId, status: { notIn: ["FROZEN", "CLOSED"] } }, data: { status: "FROZEN" } });
+    await prisma.incident.create({
+      data: {
+        title: `Emergency freeze: ${tenantId}`,
+        service: "Tenant Operations",
+        severity: "SEV1",
+        status: "INVESTIGATING",
+        startedAt: new Date(),
+        tenantsImpacted: 1,
+      },
+    }).catch(() => null); // tolerant — incident model may not have all fields in older deployments
+    return {
+      message: `Emergency freeze: tenant SUSPENDED, ${c.count} client(s) frozen, ${a.count} account(s) frozen${reason ? ` · ${reason}` : ""}`,
+      patch: undefined,
+    };
+  },
+  // ──────────────────────────────────────────────────────────
+  //  Small operational ops (GTM closure)
+  // ──────────────────────────────────────────────────────────
+  "clear-symbol-cache": async (tenantId) => {
+    // Best-effort cache invalidation signal. The platform's live feed refetches
+    // symbols on demand from the quote provider; this action marks tenant activity
+    // so downstream services know to repull. Audited INFO.
+    await prisma.tenant.update({
+      where: { id: tenantId },
+      data: { lastActivity: new Date() },
+    });
+    return { message: `Symbol map cache invalidated for ${tenantId}` };
+  },
+  "invalidate-tenant-sessions": async (tenantId, reason) => {
+    // Kill every active Session belonging to any user in the tenant.
+    const users = await prisma.user.findMany({ where: { tenantId }, select: { id: true } });
+    const ids = users.map((u) => u.id);
+    if (!ids.length) return { message: `No users on ${tenantId}; no sessions to invalidate` };
+    const r = await prisma.session.deleteMany({ where: { userId: { in: ids } } });
+    return { message: `Invalidated ${r.count} session(s) across ${ids.length} user(s) on ${tenantId}${reason ? ` · ${reason}` : ""}` };
+  },
 };
 
 export async function POST(req: Request) {
@@ -113,7 +179,16 @@ export async function POST(req: Request) {
     targetType: "TENANT",
     targetId: tenantId,
     tenantId,
-    severity: ["disable-tenant", "suspend-billing", "activate-backup"].includes(action) ? "CRIT" : "INFO",
+    severity: [
+      "disable-tenant",
+      "suspend-billing",
+      "activate-backup",
+      "emergency-freeze",
+      "freeze-all-clients",
+      "freeze-all-accounts",
+      "stop-trading",
+      "invalidate-tenant-sessions",
+    ].includes(action) ? "CRIT" : "INFO",
     payload: { action, reason, result: result.message },
   });
 

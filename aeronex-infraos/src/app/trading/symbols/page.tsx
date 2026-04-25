@@ -5,7 +5,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid, type Column } from "@/components/data/data-grid";
-import { symbols as mockSymbols } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import type { SymbolMaster } from "@/types";
 import { LineChart, Plus, Settings2 } from "lucide-react";
@@ -24,7 +23,7 @@ type ApiSym = {
 export default function Page() {
   const { openEntity } = useShell();
   const { data, refresh } = useApi<ApiSym[]>("/api/symbols");
-  const symbols: SymbolMaster[] = data ? data.map(toSymbol) : mockSymbols;
+  const symbols: SymbolMaster[] = data ? data.map(toSymbol) : [];
   const [flash, setFlash] = React.useState<string | null>(null);
   const [addOpen, setAddOpen] = React.useState(false);
   const [symForm, setSymForm] = React.useState({ code: "", description: "", group: "FX" as string, pipSize: 0.0001, contractSize: 100000, digits: 5 });

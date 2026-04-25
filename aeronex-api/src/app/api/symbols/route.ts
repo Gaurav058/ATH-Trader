@@ -1,7 +1,8 @@
 import { authorize, json, json400, INFRAOS_WRITE, BROKER_ADMIN, isCtx } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
-import { getCanonicalQuotes, getCanonicalSymbolResolutions } from "@/lib/market-data/service";
+import { getCanonicalQuotes, getCanonicalSymbolResolutions, ProviderNotAllowedInProdError } from "@/lib/market-data/service";
+import { marketDataDegradedResponse } from "@/lib/market-data/response";
 import { z } from "zod";
 
 async function getCanonicalSymbolUniverse(tenantId: string | null) {
@@ -26,27 +27,32 @@ export async function GET(req: Request) {
   if (!isCtx(ctx)) return ctx;
   const url = new URL(req.url);
   const providerLookup = ["1", "true", "yes"].includes((url.searchParams.get("providerLookup") ?? "").toLowerCase());
-  if (providerLookup) {
-    const query = url.searchParams.get("query")?.trim() || undefined;
-    const symbols = url.searchParams.get("symbols")
-      ?.split(",")
-      .map((symbol) => symbol.trim().toUpperCase())
-      .filter(Boolean);
-    if (!query && !symbols?.length) {
-      return json400("query or symbols is required when providerLookup=1");
+  try {
+    if (providerLookup) {
+      const query = url.searchParams.get("query")?.trim() || undefined;
+      const symbols = url.searchParams.get("symbols")
+        ?.split(",")
+        .map((symbol) => symbol.trim().toUpperCase())
+        .filter(Boolean);
+      if (!query && !symbols?.length) {
+        return json400("query or symbols is required when providerLookup=1");
+      }
+
+      const envelope = await getCanonicalSymbolResolutions({ query, symbols, tenantId: ctx.tenantId });
+      return json({ provider: envelope.provider, health: envelope.health, matches: envelope.matches });
+    }
+    // Keep InfraOS on full SymbolMaster; return feed-canonical symbol universe for trading realms.
+    if (ctx.realm === "CLIENT" || ctx.realm === "BROKER") {
+      const symbols = await getCanonicalSymbolUniverse(ctx.tenantId);
+      return json(symbols);
     }
 
-    const envelope = await getCanonicalSymbolResolutions({ query, symbols, tenantId: ctx.tenantId });
-    return json({ provider: envelope.provider, health: envelope.health, matches: envelope.matches });
-  }
-  // Keep InfraOS on full SymbolMaster; return feed-canonical symbol universe for trading realms.
-  if (ctx.realm === "CLIENT" || ctx.realm === "BROKER") {
-    const symbols = await getCanonicalSymbolUniverse(ctx.tenantId);
+    const symbols = await prisma.symbolMaster.findMany({ orderBy: { code: "asc" } });
     return json(symbols);
+  } catch (error) {
+    if (error instanceof ProviderNotAllowedInProdError) return marketDataDegradedResponse(error);
+    throw error;
   }
-
-  const symbols = await prisma.symbolMaster.findMany({ orderBy: { code: "asc" } });
-  return json(symbols);
 }
 
 const NewSymbol = z.object({

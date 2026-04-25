@@ -19,13 +19,6 @@ type AnomalyResponse = {
   anomalies: Anomaly[];
 };
 
-const MOCK: Anomaly[] = [
-  { id: "a-1", kind: "VOLUME_SPIKE", actor: "BROKER", action: "Trade",   score: 0.92, count: 41, firstSeen: "2026-04-15T07:12:00Z", lastSeen: "2026-04-15T07:58:00Z", rationale: "Count 41 is 3.8σ above mean (6.2)." },
-  { id: "a-2", kind: "CRIT_BURST",   actor: "INFRAOS", action: "Risk",    score: 0.80, count:  8, firstSeen: "2026-04-15T04:02:00Z", lastSeen: "2026-04-15T04:21:00Z", rationale: "8 CRIT-severity events clustered." },
-  { id: "a-3", kind: "OFF_HOURS",    actor: "BROKER", action: "Freeze",  score: 0.67, count:  4, firstSeen: "2026-04-15T02:31:00Z", lastSeen: "2026-04-15T05:10:00Z", rationale: "4/6 events outside 06–22 UTC." },
-  { id: "a-4", kind: "RARE_ACTION",  actor: "CLIENT", action: "Delete",  score: 0.50, count:  1, firstSeen: "2026-04-15T10:00:00Z", lastSeen: "2026-04-15T10:00:00Z", rationale: "Single occurrence (avg 7.1)." },
-];
-
 export default function RiskAnomaliesPage() {
   const [win, setWin] = React.useState<"1h" | "6h" | "24h" | "7d">("24h");
   const [resp, setResp] = React.useState<AnomalyResponse | null>(null);
@@ -37,7 +30,7 @@ export default function RiskAnomaliesPage() {
   }, [win]);
   React.useEffect(() => { void load(); }, [load]);
 
-  const anomalies = resp?.anomalies ?? MOCK;
+  const anomalies = resp?.anomalies ?? [];
 
   const tone: Record<Anomaly["kind"], "good" | "bad" | "warn" | "info" | "brand" | "neutral"> = {
     VOLUME_SPIKE: "bad", CRIT_BURST: "bad", OFF_HOURS: "warn", RARE_ACTION: "info",

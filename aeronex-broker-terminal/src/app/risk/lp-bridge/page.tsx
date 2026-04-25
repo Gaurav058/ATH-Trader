@@ -5,7 +5,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DataGrid } from "@/components/data/data-grid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { lpBridges as mockLpBridges } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import { useApi } from "@/lib/use-api";
 import type { LiquidityProvider } from "@/lib/api-types";
@@ -40,8 +39,8 @@ export default function LPBridgePage() {
     };
   };
 
-  // Map API data to display format, fall back to mock
-  const baseLpBridges = ((lpData ?? []).length > 0 ? (lpData ?? []).map((lp) => ({
+  // Map API data to display format; honest empty otherwise
+  const baseLpBridges = (lpData ?? []).map((lp) => ({
     id: lp.id,
     provider: lp.name,
     type: (lp.bridge === "FIX_4_4" || lp.bridge === "FIX_5_0" ? "STP" : lp.bridge === "PROPRIETARY" ? "Hybrid" : "B-Book") as "STP" | "A-Book" | "B-Book" | "Hybrid",
@@ -49,7 +48,7 @@ export default function LPBridgePage() {
     volume24h: 0,
     fx: 1.0,
     status: (lp.state === "RUNNING" ? "NORMAL" : lp.state === "DEGRADED" ? "WARN" : "CRIT") as "NORMAL" | "WARN" | "CRIT",
-  })) : mockLpBridges);
+  }));
 
   const lpBridges: LPBridgeEnhanced[] = baseLpBridges.map((lp) => ({
     ...lp,

@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
-import { Plus, Copy, Eye, EyeOff, Key } from "lucide-react";
+import { Plus, Copy, Eye, EyeOff, Key, ShieldOff, LogOut } from "lucide-react";
 
 type Account = {
   id: string; type: string; currency: string; leverage: string;
@@ -346,6 +346,8 @@ function KycCard({ clientId }: { clientId: string }) {
 function ClientCredentialsCard({ clientCode, email, clientId }: { clientCode: string; email: string; clientId: string }) {
   const [showPw, setShowPw] = React.useState(false);
   const [resetBusy, setResetBusy] = React.useState(false);
+  const [mfaBusy, setMfaBusy] = React.useState(false);
+  const [revokeBusy, setRevokeBusy] = React.useState(false);
   const [newPw, setNewPw] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
   React.useEffect(() => { if (toast) { const t = setTimeout(() => setToast(null), 3000); return () => clearTimeout(t); } }, [toast]);
@@ -364,6 +366,30 @@ function ClientCredentialsCard({ clientCode, email, clientId }: { clientCode: st
     } catch (e) {
       setToast(e instanceof ApiError ? e.message : "Reset failed");
     } finally { setResetBusy(false); }
+  }
+
+  async function resetMfa() {
+    const reason = prompt(`Reset MFA for ${clientCode}? This will disable 2FA and clear any enrolment. Enter reason (min 4 chars):`);
+    if (!reason || reason.trim().length < 4) return;
+    setMfaBusy(true);
+    try {
+      const res = await apiPost<{ wasEnabled: boolean }>(`/api/clients/${clientId}/reset-mfa`, { reason: reason.trim() });
+      setToast(res.wasEnabled ? "MFA reset. Client will re-enrol on next login." : "MFA enrolment cleared (was not active).");
+    } catch (e) {
+      setToast(e instanceof ApiError ? e.message : "MFA reset failed");
+    } finally { setMfaBusy(false); }
+  }
+
+  async function revokeSessions() {
+    const reason = prompt(`Revoke all active sessions for ${clientCode}? Client will be signed out on every device. Enter reason (min 4 chars):`);
+    if (!reason || reason.trim().length < 4) return;
+    setRevokeBusy(true);
+    try {
+      const res = await apiPost<{ revokedCount: number }>(`/api/clients/${clientId}/revoke-sessions`, { reason: reason.trim() });
+      setToast(`Revoked ${res.revokedCount} session(s). Client must re-authenticate.`);
+    } catch (e) {
+      setToast(e instanceof ApiError ? e.message : "Session revoke failed");
+    } finally { setRevokeBusy(false); }
   }
 
   return (
@@ -419,6 +445,28 @@ function ClientCredentialsCard({ clientCode, email, clientId }: { clientCode: st
         </div>
         <div className="mt-3 rounded border border-line bg-ink-900 p-2 text-2xs text-fgdim">
           Client can login to the trading portal using either their <span className="text-fg font-medium">Client ID ({clientCode})</span> or <span className="text-fg font-medium">Email ({email})</span> with their password.
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <div className="text-2xs font-semibold uppercase tracking-wider text-fgdim mr-2">Admin intervention</div>
+          <button
+            onClick={resetMfa}
+            disabled={mfaBusy}
+            className="flex items-center gap-1 rounded border border-warn/40 bg-warn/10 px-2 py-1 text-2xs text-warn hover:bg-warn/20 disabled:opacity-50"
+            title="Disable 2FA and clear enrolment"
+          >
+            <ShieldOff className="h-3 w-3" />
+            {mfaBusy ? "Resetting…" : "Reset MFA"}
+          </button>
+          <button
+            onClick={revokeSessions}
+            disabled={revokeBusy}
+            className="flex items-center gap-1 rounded border border-bad/40 bg-bad/10 px-2 py-1 text-2xs text-bad hover:bg-bad/20 disabled:opacity-50"
+            title="Kill all active sessions for this client"
+          >
+            <LogOut className="h-3 w-3" />
+            {revokeBusy ? "Revoking…" : "Revoke Sessions"}
+          </button>
+          <span className="text-2xs text-fgdim">Reason required. Audited CRIT.</span>
         </div>
       </CardBody>
     </Card>

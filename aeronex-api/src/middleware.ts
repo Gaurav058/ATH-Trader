@@ -83,6 +83,46 @@ function getClientIp(req: NextRequest): string {
   return "127.0.0.1";
 }
 
+// ─── Token-bucket v2 (memory only inside Edge middleware) ─────────
+interface BucketState { tokens: number; lastRefillMs: number }
+const buckets = new Map<string, BucketState>();
+
+interface BucketRule { prefix: string; capacity: number; refillSec: number }
+const BUCKET_RULES = {
+  login:    { prefix: "b:login",    capacity: 5,  refillSec: 60 },
+  pwReset:  { prefix: "b:pwreset",  capacity: 3,  refillSec: 15 * 60 },
+  writeApi: { prefix: "b:writeapi", capacity: 60, refillSec: 60 },
+} satisfies Record<string, BucketRule>;
+
+function pickBucketRule(pathname: string, method: string): BucketRule | null {
+  if (/^\/api\/auth\/(callback|login)/.test(pathname)) return BUCKET_RULES.login;
+  if (/reset-password$/.test(pathname)) return BUCKET_RULES.pwReset;
+  if (/^\/api\//.test(pathname) && (method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE")) {
+    return BUCKET_RULES.writeApi;
+  }
+  return null;
+}
+
+function bucketCheck(key: string, rule: BucketRule): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const refillPerMs = rule.capacity / (rule.refillSec * 1000);
+  const existing = buckets.get(key);
+  const state: BucketState = existing
+    ? { ...existing }
+    : { tokens: rule.capacity, lastRefillMs: now };
+  const elapsed = Math.max(0, now - state.lastRefillMs);
+  state.tokens = Math.min(rule.capacity, state.tokens + elapsed * refillPerMs);
+  state.lastRefillMs = now;
+  if (state.tokens >= 1) {
+    state.tokens -= 1;
+    buckets.set(key, state);
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  const msToNext = Math.ceil((1 - state.tokens) / refillPerMs);
+  buckets.set(key, state);
+  return { allowed: false, retryAfterSec: Math.ceil(msToNext / 1000) };
+}
+
 // ─── CSRF (Double-Submit Cookie) ─────────────────────────────────
 const CSRF_COOKIE = "csrf-token";
 const CSRF_HEADER = "x-csrf-token";
@@ -139,9 +179,14 @@ export function middleware(req: NextRequest) {
     return applyCors(req, new NextResponse(null, { status: 204 }));
   }
 
-  // ── Rate Limiting ─────────────────────────────────────────────
+  // ── Rate Limiting (legacy sliding window) ─────────────────────
   const clientIp = getClientIp(req);
+  // Health probes and CSRF token bootstrap are intentionally exempt — they
+  // are read-only, side-effect-free, and used by load balancers / k6 / browser
+  // bootstrap which would otherwise tarpit the global 200/min cap.
+  const isExemptFromRateLimit = pathname === "/api/health" || pathname === "/api/csrf-token";
   for (const rule of RATE_LIMITS) {
+    if (isExemptFromRateLimit) break;
     if (rule.pattern.test(pathname)) {
       const key = `${rule.keyPrefix}:${clientIp}`;
       const result = checkRateLimit(key, rule.windowMs, rule.max);
@@ -156,10 +201,30 @@ export function middleware(req: NextRequest) {
         applySecurityHeaders(res);
         return res;
       }
-      // Only apply the most specific match (first wins), except global which always applies
       if (rule.keyPrefix !== "global") break;
     }
   }
+
+  // ── Rate Limiting (token-bucket v2 — tighter, single-burst) ───
+  // Layered on top of the sliding window. Memory adapter only here because
+  // middleware runs per-request and we do not want to await Redis on every
+  // call. Bucket Redis adapter is used by route-handler-level checks.
+  if (!RELAX_LOCAL_RATE_LIMITS && !isExemptFromRateLimit) {
+    const bucketRule = pickBucketRule(pathname, method);
+    if (bucketRule) {
+      const bk = `${bucketRule.prefix}:${clientIp}`;
+      const r = bucketCheck(bk, bucketRule);
+      if (!r.allowed) {
+        const res = NextResponse.json({ error: "rate_limited", retryAfterSec: r.retryAfterSec }, { status: 429 });
+        res.headers.set("Retry-After", String(r.retryAfterSec));
+        res.headers.set("X-RateLimit-Remaining", "0");
+        applyCors(req, res);
+        applySecurityHeaders(res);
+        return res;
+      }
+    }
+  }
+
 
   // ── CSRF Validation (Header-Only Mode) ────────────────────────
   // The API runs behind Next.js rewrite proxies (ports 4100-4102 → 4103).

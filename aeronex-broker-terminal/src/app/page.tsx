@@ -6,7 +6,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid } from "@/components/data/data-grid";
-import { marginAlerts as mockMarginAlerts, lpBridges as mockLpBridges, auditEntries as mockAuditEntries, summary as mockSummary } from "@/lib/mock-data";
 import { useShell } from "@/components/shell/shell-context";
 import { useApi } from "@/lib/use-api";
 import { toAudit } from "@/lib/adapters";
@@ -23,7 +22,7 @@ export default function Dashboard() {
   const { data: lpData } = useApi<LiquidityProvider[]>("/api/lps");
   const { data: auditData } = useApi<(ApiAudit & { actor: string })[]>("/api/audit?limit=50");
 
-  // Compute broker summary from live data, fall back to mock
+  // Compute broker summary from live data; fall back to zeroed honest empty state
   const openTrades = tradesData ?? [];
   const accounts = accountsData ?? [];
   const lps = lpData ?? [];
@@ -36,7 +35,10 @@ export default function Dashboard() {
     frozenAccounts: accounts.filter((a) => a.status === "LOCKED" || a.status === "CLOSED").length,
     lpLive: lps.filter((l) => l.state === "RUNNING").length,
     lpTotal: lps.length,
-  } : mockSummary;
+  } : {
+    openTrades: 0, openVolume: 0, floatingPnl: 0, marginCalls: 0,
+    activeClients: 0, frozenAccounts: 0, lpLive: 0, lpTotal: 0,
+  };
 
   // Compute margin alerts from accounts with low margin levels
   const marginAlerts = (accountsData ?? [])
@@ -49,7 +51,7 @@ export default function Dashboard() {
       marginLevel: a.marginLevel,
       threshold: a.marginLevel < 50 ? "STOP_OUT" as const : a.marginLevel < 100 ? "CALL" as const : "WARN" as const,
       urgency: a.marginLevel < 50 ? "HIGH" as const : a.marginLevel < 100 ? "MED" as const : "LOW" as const,
-    })) ?? mockMarginAlerts;
+    }));
 
   // Map LP providers to bridge format
   const lpBridges = (lpData ?? []).map((lp) => ({
@@ -60,9 +62,9 @@ export default function Dashboard() {
     volume24h: 0, // Not available in API
     fx: 1.0,
     status: lp.state === "RUNNING" ? "NORMAL" as const : lp.state === "DEGRADED" ? "WARN" as const : "CRIT" as const,
-  })) ?? mockLpBridges;
+  }));
 
-  const auditEntries = (auditData ?? []).map(toAudit) ?? mockAuditEntries;
+  const auditEntries = (auditData ?? []).map(toAudit);
   return (
     <div className="space-y-4">
       <PageHeader

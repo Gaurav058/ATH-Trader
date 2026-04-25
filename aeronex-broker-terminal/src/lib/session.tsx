@@ -37,7 +37,11 @@ const SessionContext = createContext<Ctx | null>(null);
 /** Change per portal: INFRAOS · BROKER · CLIENT */
 export const EXPECTED_REALM: Realm = "BROKER";
 
-const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+// DEMO_MODE is a documented dev/offline bypass. It is force-disabled in
+// production builds so a stray env flag cannot short-circuit real auth.
+const DEMO_MODE =
+  process.env.NODE_ENV !== "production" &&
+  process.env.NEXT_PUBLIC_DEMO_MODE === "1";
 const DEMO_USER: SessionUser = {
   id: "demo-broker",
   email: "demo@halcyonfx.com",

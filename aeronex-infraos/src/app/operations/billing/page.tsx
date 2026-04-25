@@ -5,7 +5,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid, type Column } from "@/components/data/data-grid";
-import { invoices as mockInvoices } from "@/lib/mock-data";
 import type { Invoice } from "@/types";
 import { Receipt, RefreshCcw, Send, Download } from "lucide-react";
 import { useApi } from "@/lib/use-api";
@@ -16,7 +15,7 @@ import Link from "next/link";
 
 export default function Page() {
   const { data, refresh } = useApi<ApiInvoice[]>("/api/invoices");
-  const invoices: Invoice[] = data ? data.map(toInvoice) : mockInvoices;
+  const invoices: Invoice[] = data ? data.map(toInvoice) : [];
   const [flash, setFlash] = React.useState<string | null>(null);
   const [cycling, setCycling] = React.useState(false);
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); } }, [flash]);

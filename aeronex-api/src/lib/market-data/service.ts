@@ -1,13 +1,15 @@
-import { ensureMarketDataRegistry, resolveConfiguredMarketDataRuntime, resolveMarketDataProviderKey, getInternalSimulatedFallback } from "@/lib/market-data/runtime";
+import { ensureMarketDataRegistry, resolveConfiguredMarketDataRuntime, resolveMarketDataProviderKey, getInternalSimulatedFallback, ProviderNotAllowedInProdError } from "@/lib/market-data/runtime";
+import { isProdStrict } from "@/lib/runtime-mode";
 import type { CanonicalQuoteSnapshot, MarketDataInterval } from "@/lib/market-data/types";
 
-export { ensureMarketDataRegistry, resolveMarketDataProviderKey } from "@/lib/market-data/runtime";
+export { ensureMarketDataRegistry, resolveMarketDataProviderKey, ProviderNotAllowedInProdError } from "@/lib/market-data/runtime";
 
 export async function getCanonicalQuotes(args: { symbols?: string[] | null; tenantId?: string | null }) {
   const { adapter, runtime, fallback } = await resolveConfiguredMarketDataRuntime({ tenantId: args.tenantId ?? null });
   try {
     return await adapter.getLatestQuotes({ symbols: args.symbols, runtime });
   } catch (error) {
+    if (isProdStrict()) throw error;
     if (!fallback) {
       const { adapter: fallbackAdapter, runtime: fallbackRuntime } = getInternalSimulatedFallback(args);
       return fallbackAdapter.getLatestQuotes({ symbols: args.symbols, runtime: fallbackRuntime });
@@ -21,8 +23,8 @@ export async function getCanonicalOHLC(args: { symbol: string; interval: MarketD
   try {
     return await adapter.getOHLC({ ...args, runtime });
   } catch (error) {
-    // If using an external provider that failed (credits exhausted, network error, etc.),
-    // fall back to the internal simulated adapter so charts remain functional.
+    // HARD LOCK: never fall back to simulated OHLC in production.
+    if (isProdStrict()) throw error;
     if (!fallback) {
       const { adapter: fallbackAdapter, runtime: fallbackRuntime } = getInternalSimulatedFallback(args);
       return fallbackAdapter.getOHLC({ ...args, runtime: fallbackRuntime });
@@ -36,6 +38,7 @@ export async function getCanonicalSymbolResolutions(args: { symbols?: string[]; 
   try {
     return await adapter.resolveSymbols({ symbols: args.symbols, query: args.query, runtime });
   } catch (error) {
+    if (isProdStrict()) throw error;
     if (!fallback) {
       const { adapter: fallbackAdapter, runtime: fallbackRuntime } = getInternalSimulatedFallback(args);
       return fallbackAdapter.resolveSymbols({ symbols: args.symbols, query: args.query, runtime: fallbackRuntime });
@@ -45,6 +48,8 @@ export async function getCanonicalSymbolResolutions(args: { symbols?: string[]; 
 }
 
 export function applySyntheticQuoteMovement(quotes: CanonicalQuoteSnapshot[], now = Date.now()) {
+  // In strict production, never synthesise movement.
+  if (isProdStrict()) return quotes;
   return quotes.map((quote) => {
     if (quote.sourceKind === "external") {
       return quote;

@@ -1,17 +1,37 @@
 /**
  * AeroNex seed — mirrors the mock data already used in the three frontends so
  * the portals hit live tenant / feed / LP / symbol / account data once wired up.
+ *
+ * PRODUCTION SAFETY:
+ *   This seed embeds insecure defaults (shared TOTP secret + known test123
+ *   password) suitable only for local dev / staging rehearsal. It refuses to
+ *   run against a production database unless the caller explicitly opts in
+ *   with SEED_ALLOW_INSECURE_DEFAULTS=1. Never set that flag in production.
  */
 import { PrismaClient, Realm, Role } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
-// Fixed TOTP secret for all seed accounts — use in Google Authenticator / Authy / 1Password
-const SEED_TOTP_SECRET = "JBSWY3DPEHPK3PXP";
+if (
+  process.env.NODE_ENV === "production" &&
+  process.env.SEED_ALLOW_INSECURE_DEFAULTS !== "1"
+) {
+  console.error(
+    "[SEED FATAL] Refusing to run against a production database with insecure defaults.\n" +
+    "  This seed installs a shared TOTP secret and a known default password.\n" +
+    "  Set SEED_ALLOW_INSECURE_DEFAULTS=1 only if you fully understand the risk.\n"
+  );
+  process.exit(1);
+}
+
+// Fixed TOTP secret for all seed accounts — DEV/STAGE ONLY.
+// Rotate or replace with per-user enrollment before any production use.
+const SEED_TOTP_SECRET = process.env.SEED_TOTP_SECRET || "JBSWY3DPEHPK3PXP";
+const SEED_PASSWORD = process.env.SEED_DEFAULT_PASSWORD || "test123";
 
 async function main() {
-  const pw = await bcrypt.hash("test123", 10);
+  const pw = await bcrypt.hash(SEED_PASSWORD, 10);
 
   // ── Feed providers ──────────────────────────────────────────
   await prisma.feedProvider.createMany({
