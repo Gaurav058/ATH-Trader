@@ -62,3 +62,6 @@ aeronex-client-terminal/4101
 aeronex-infraos/4102
 
 scripts/last-run.json
+
+# --- Local UAT credential files (never commit) --------------------
+docs/release/*.local.md
