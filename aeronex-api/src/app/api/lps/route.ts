@@ -16,7 +16,7 @@ export async function GET(req: Request) {
       where: { tenantId: ctx.tenantId },
       include: { lp: true },
     });
-    return json(bindings.map(b => ({ ...b.lp, routePolicy: b.routePolicy })));
+    return json(bindings.map(b => ({ ...b.lp, routePolicy: b.routePolicy, executionMode: b.executionMode ?? null })));
   }
   const lps = await prisma.liquidityProvider.findMany({ orderBy: { name: "asc" } });
   return json(lps);

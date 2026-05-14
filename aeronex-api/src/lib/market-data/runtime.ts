@@ -3,8 +3,9 @@ import { resolveTenantFeedBinding } from "@/lib/market-data/binding-policy";
 import { getMarketDataProvider, hasMarketDataProvider, registerMarketDataProvider } from "@/lib/market-data/registry";
 import { InternalSimulatedMarketDataAdapter } from "@/lib/market-data/providers/internal-simulated";
 import { TwelveDataMarketDataAdapter } from "@/lib/market-data/providers/twelve-data";
+import { Mt5ConnectorMarketDataAdapter, MT5_CONNECTOR_PROVIDER_KEY } from "@/lib/market-data/providers/mt5-connector";
 import type { MarketDataProviderAdapter, MarketDataProviderRuntimeContext, RuntimeEnvironment } from "@/lib/market-data/adapter";
-import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY } from "@/lib/runtime-mode";
+import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY, isProviderAllowedInProd } from "@/lib/runtime-mode";
 
 /**
  * Public runtime error thrown whenever production is asked to serve market
@@ -58,6 +59,9 @@ export function ensureMarketDataRegistry() {
   }
   if (!hasMarketDataProvider("twelve-data")) {
     registerMarketDataProvider(new TwelveDataMarketDataAdapter());
+  }
+  if (!hasMarketDataProvider(MT5_CONNECTOR_PROVIDER_KEY)) {
+    registerMarketDataProvider(new Mt5ConnectorMarketDataAdapter());
   }
   registryInitialized = true;
 }
@@ -249,8 +253,9 @@ export async function resolveConfiguredMarketDataRuntime(args: {
   const runtime = toRuntimeContext(configuredProvider, args);
   const providerKey = runtime.providerKey;
 
-  // HARD LOCK: in strict production, the only permitted runtime provider is Twelve Data.
-  if (prodStrict && providerKey !== TWELVE_ONLY_PROVIDER_KEY) {
+  // HARD LOCK: in strict production, the only permitted runtime providers are
+  // Twelve Data and (when its switch is ON) the MT5 Connector.
+  if (prodStrict && !(await isProviderAllowedInProd(providerKey))) {
     throw new ProviderNotAllowedInProdError(providerKey, "non-twelve-provider");
   }
 

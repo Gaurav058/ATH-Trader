@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
+import { resolveTenantFromHost, RESOLVED_TENANT_HEADER } from "@/lib/subdomain-tenant";
 
 // ─── CORS Origins ────────────────────────────────────────────────
 const defaultAllowedOrigins = new Set([
@@ -18,15 +21,31 @@ for (const value of (process.env.ALLOWED_ORIGINS ?? "").split(",")) {
   if (origin) defaultAllowedOrigins.add(origin);
 }
 
-// ─── Rate Limiting (in-memory sliding window) ────────────────────
-// Simple in-memory implementation. For multi-instance production,
-// replace with Redis-backed store.
-interface SlidingWindow {
-  timestamps: number[];
-}
+// ─── Rate Limiting — Upstash Redis when configured, in-memory fallback ─────
+// Behaviour:
+//   • If UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN are set, every
+//     rate-limit decision is made by Upstash via fetch (Edge-compatible).
+//     This is the cluster-SAFE path: every aeronex-api replica on Railway
+//     shares one counter per (rule, ip) key.
+//   • If they are NOT set, fall back to the legacy in-memory Map. This keeps
+//     localhost / single-instance dev working with zero new env vars.
+//
+// We use sliding-window for the legacy "global / auth / register / pwreset /
+// cleanup" rules (matches the prior behaviour shape) and a separate
+// token-bucket for the strict v2 rules (login / pwReset / writeApi).
+const UPSTASH_REST_URL = process.env.UPSTASH_REDIS_REST_URL ?? "";
+const UPSTASH_REST_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN ?? "";
+const USE_UPSTASH = Boolean(UPSTASH_REST_URL && UPSTASH_REST_TOKEN);
+
+const upstashRedis = USE_UPSTASH
+  ? new Redis({ url: UPSTASH_REST_URL, token: UPSTASH_REST_TOKEN })
+  : null;
+
+// ─── Legacy in-memory sliding-window (fallback only) ────────────────────────
+interface SlidingWindow { timestamps: number[] }
 const rateLimitStore = new Map<string, SlidingWindow>();
 
-function checkRateLimit(key: string, windowMs: number, max: number): { allowed: boolean; remaining: number; retryAfterMs: number } {
+function checkRateLimitMem(key: string, windowMs: number, max: number): { allowed: boolean; remaining: number; retryAfterMs: number } {
   const now = Date.now();
   const entry = rateLimitStore.get(key) ?? { timestamps: [] };
   entry.timestamps = entry.timestamps.filter((t) => now - t < windowMs);
@@ -39,6 +58,37 @@ function checkRateLimit(key: string, windowMs: number, max: number): { allowed: 
   entry.timestamps.push(now);
   rateLimitStore.set(key, entry);
   return { allowed: true, remaining: max - entry.timestamps.length, retryAfterMs: 0 };
+}
+
+// ─── Cached Upstash sliding-window limiters (one per rule+window pair) ──────
+const upstashLimiterCache = new Map<string, Ratelimit>();
+function getUpstashSlidingLimiter(prefix: string, windowMs: number, max: number): Ratelimit {
+  const cacheKey = `${prefix}:${windowMs}:${max}`;
+  let limiter = upstashLimiterCache.get(cacheKey);
+  if (!limiter) {
+    limiter = new Ratelimit({
+      redis: upstashRedis!,
+      // Upstash's `slidingWindow(max, window)` semantics match the in-memory implementation.
+      limiter: Ratelimit.slidingWindow(max, `${windowMs} ms` as `${number} ms`),
+      analytics: false,
+      prefix: `mw:${prefix}`,
+    });
+    upstashLimiterCache.set(cacheKey, limiter);
+  }
+  return limiter;
+}
+
+async function checkRateLimit(key: string, windowMs: number, max: number, prefix: string): Promise<{ allowed: boolean; remaining: number; retryAfterMs: number }> {
+  if (USE_UPSTASH) {
+    const limiter = getUpstashSlidingLimiter(prefix, windowMs, max);
+    const result = await limiter.limit(key);
+    return {
+      allowed: result.success,
+      remaining: Math.max(0, result.remaining),
+      retryAfterMs: result.success ? 0 : Math.max(0, result.reset - Date.now()),
+    };
+  }
+  return checkRateLimitMem(key, windowMs, max);
 }
 
 // ─── Rate limit configurations ────────────────────────────────────
@@ -66,14 +116,16 @@ const RATE_LIMITS: { pattern: RegExp; windowMs: number; max: number; keyPrefix: 
 // Max window across all rules (used for cleanup — keep timestamps until the longest window expires)
 const MAX_WINDOW_MS = Math.max(...RATE_LIMITS.map((r) => r.windowMs));
 
-// Periodic cleanup every 5 minutes
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of rateLimitStore) {
-    entry.timestamps = entry.timestamps.filter((t) => now - t < MAX_WINDOW_MS);
-    if (entry.timestamps.length === 0) rateLimitStore.delete(key);
-  }
-}, 5 * 60 * 1000).unref?.();
+// Periodic cleanup every 5 minutes — only relevant for the in-memory fallback.
+if (!USE_UPSTASH) {
+  setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of rateLimitStore) {
+      entry.timestamps = entry.timestamps.filter((t) => now - t < MAX_WINDOW_MS);
+      if (entry.timestamps.length === 0) rateLimitStore.delete(key);
+    }
+  }, 5 * 60 * 1000).unref?.();
+}
 
 function getClientIp(req: NextRequest): string {
   const forwarded = req.headers.get("x-forwarded-for");
@@ -83,7 +135,7 @@ function getClientIp(req: NextRequest): string {
   return "127.0.0.1";
 }
 
-// ─── Token-bucket v2 (memory only inside Edge middleware) ─────────
+// ─── Token-bucket v2 (Upstash when configured, memory otherwise) ──────────
 interface BucketState { tokens: number; lastRefillMs: number }
 const buckets = new Map<string, BucketState>();
 
@@ -103,7 +155,7 @@ function pickBucketRule(pathname: string, method: string): BucketRule | null {
   return null;
 }
 
-function bucketCheck(key: string, rule: BucketRule): { allowed: boolean; retryAfterSec: number } {
+function bucketCheckMem(key: string, rule: BucketRule): { allowed: boolean; retryAfterSec: number } {
   const now = Date.now();
   const refillPerMs = rule.capacity / (rule.refillSec * 1000);
   const existing = buckets.get(key);
@@ -121,6 +173,37 @@ function bucketCheck(key: string, rule: BucketRule): { allowed: boolean; retryAf
   const msToNext = Math.ceil((1 - state.tokens) / refillPerMs);
   buckets.set(key, state);
   return { allowed: false, retryAfterSec: Math.ceil(msToNext / 1000) };
+}
+
+// ─── Cached Upstash token-bucket limiters (one per BucketRule prefix) ──────
+const upstashBucketCache = new Map<string, Ratelimit>();
+function getUpstashTokenBucket(rule: BucketRule): Ratelimit {
+  let limiter = upstashBucketCache.get(rule.prefix);
+  if (!limiter) {
+    limiter = new Ratelimit({
+      redis: upstashRedis!,
+      // tokenBucket(refillRate, interval, maxTokens)
+      // We refill the whole bucket every `refillSec` seconds (matches the
+      // semantics of the in-memory implementation that refills proportionally).
+      limiter: Ratelimit.tokenBucket(rule.capacity, `${rule.refillSec} s` as `${number} s`, rule.capacity),
+      analytics: false,
+      prefix: `mw:${rule.prefix}`,
+    });
+    upstashBucketCache.set(rule.prefix, limiter);
+  }
+  return limiter;
+}
+
+async function bucketCheck(key: string, rule: BucketRule): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  if (USE_UPSTASH) {
+    const limiter = getUpstashTokenBucket(rule);
+    const result = await limiter.limit(key);
+    return {
+      allowed: result.success,
+      retryAfterSec: result.success ? 0 : Math.max(1, Math.ceil((result.reset - Date.now()) / 1000)),
+    };
+  }
+  return bucketCheckMem(key, rule);
 }
 
 // ─── CSRF (Double-Submit Cookie) ─────────────────────────────────
@@ -170,7 +253,7 @@ function applyCors(req: NextRequest, res: NextResponse) {
 // MIDDLEWARE ENTRY POINT
 // ═══════════════════════════════════════════════════════════════════
 
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
   const method = req.method;
 
@@ -179,7 +262,7 @@ export function middleware(req: NextRequest) {
     return applyCors(req, new NextResponse(null, { status: 204 }));
   }
 
-  // ── Rate Limiting (legacy sliding window) ─────────────────────
+  // ── Rate Limiting (legacy sliding window — Upstash or memory) ─
   const clientIp = getClientIp(req);
   // Health probes and CSRF token bootstrap are intentionally exempt — they
   // are read-only, side-effect-free, and used by load balancers / k6 / browser
@@ -189,7 +272,7 @@ export function middleware(req: NextRequest) {
     if (isExemptFromRateLimit) break;
     if (rule.pattern.test(pathname)) {
       const key = `${rule.keyPrefix}:${clientIp}`;
-      const result = checkRateLimit(key, rule.windowMs, rule.max);
+      const result = await checkRateLimit(key, rule.windowMs, rule.max, rule.keyPrefix);
       if (!result.allowed) {
         const res = NextResponse.json(
           { error: "Too many requests. Please try again later." },
@@ -205,15 +288,12 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  // ── Rate Limiting (token-bucket v2 — tighter, single-burst) ───
-  // Layered on top of the sliding window. Memory adapter only here because
-  // middleware runs per-request and we do not want to await Redis on every
-  // call. Bucket Redis adapter is used by route-handler-level checks.
+  // ── Rate Limiting (token-bucket v2 — Upstash or memory) ───────
   if (!RELAX_LOCAL_RATE_LIMITS && !isExemptFromRateLimit) {
     const bucketRule = pickBucketRule(pathname, method);
     if (bucketRule) {
       const bk = `${bucketRule.prefix}:${clientIp}`;
-      const r = bucketCheck(bk, bucketRule);
+      const r = await bucketCheck(bk, bucketRule);
       if (!r.allowed) {
         const res = NextResponse.json({ error: "rate_limited", retryAfterSec: r.retryAfterSec }, { status: 429 });
         res.headers.set("Retry-After", String(r.retryAfterSec));
@@ -256,8 +336,20 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  // ── Continue ──────────────────────────────────────────────────
-  const response = NextResponse.next();
+  // ── Continue (with informational subdomain → tenant resolution) ──
+  // We attach the resolved tenant id as a REQUEST header so downstream
+  // routes can read it via headers().get(RESOLVED_TENANT_HEADER) without
+  // adding a JSON parse on every request. This DOES NOT gate any access —
+  // RBAC remains the sole authority and is unchanged. Inbound spoofing of
+  // this header is neutralised because we always overwrite it here.
+  const resolved = resolveTenantFromHost(req.headers.get("host"));
+  const fwdHeaders = new Headers(req.headers);
+  if (resolved.tenantId) {
+    fwdHeaders.set(RESOLVED_TENANT_HEADER, resolved.tenantId);
+  } else {
+    fwdHeaders.delete(RESOLVED_TENANT_HEADER);
+  }
+  const response = NextResponse.next({ request: { headers: fwdHeaders } });
   applyCors(req, response);
   applySecurityHeaders(response);
   return response;

@@ -4,7 +4,7 @@ import { audit } from "@/lib/audit";
 import { z } from "zod";
 import { sanitizeFeedProvider, sanitizeTenantFeedBinding } from "@/lib/market-data/provider-governance";
 import { resolveMarketDataProviderKey } from "@/lib/market-data/service";
-import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY } from "@/lib/runtime-mode";
+import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY, isProviderAllowedInProd } from "@/lib/runtime-mode";
 
 /**
  * GET /api/tenants/:id/feed-bindings — list feed-provider bindings for this tenant.
@@ -74,9 +74,10 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
 
   const environment = parsed.data.environment ?? "PROD";
 
-  // HARD LOCK: in strict production, only Twelve Data bindings are allowed for PROD environment.
-  if (isProdStrict() && environment === "PROD" && provider.providerKey !== TWELVE_ONLY_PROVIDER_KEY) {
-    return json400(`Production lock: PROD feed-binding must target a '${TWELVE_ONLY_PROVIDER_KEY}' provider. Refusing '${provider.providerKey ?? "unknown"}'.`);
+  // HARD LOCK: in strict production, only permitted providers (Twelve Data;
+  // MT5 connector when `mt5_connector_prod_eligible` is ON) may be bound.
+  if (isProdStrict() && environment === "PROD" && !(await isProviderAllowedInProd(provider.providerKey))) {
+    return json400(`Production lock: PROD feed-binding must target a permitted provider (default '${TWELVE_ONLY_PROVIDER_KEY}'). Refusing '${provider.providerKey ?? "unknown"}'.`);
   }
 
   if (parsed.data.isDefault) {

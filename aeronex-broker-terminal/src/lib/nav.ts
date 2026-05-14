@@ -5,7 +5,7 @@ import {
   Copy, PieChart, ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, BadgeDollarSign,
   Radar, Eye, AlertTriangle, FileText, Brain, Network, Gauge, Sparkles,
   Flag, Scroll, UserCog, KeySquare, Settings, Terminal, BarChart3,
-  Zap, Server, Mail, Ticket,
+  Zap, Server, Mail, Ticket, Layers as LayersIcon,
 } from "lucide-react";
 
 export type NavItem = {
@@ -70,6 +70,7 @@ export const NAV: NavGroup[] = [
     title: "Risk & Monitoring",
     items: [
       { label: "Exposure Monitor", href: "/risk/exposure", icon: Radar },
+      { label: "B-book Exposure", href: "/risk/bbook-exposure", icon: LayersIcon },
       { label: "Symbol Watch", href: "/risk/symbols", icon: Eye },
       { label: "Margin Alerts", href: "/risk/margin", icon: AlertTriangle },
       { label: "Risk Policy Engine", href: "/risk/policy", icon: Gauge },

@@ -203,6 +203,10 @@ model Tenant {
   // re-accept before placing new trades. Nullable for backwards-compat.
   traderAgreementVersion Int?
 
+  // Default trade execution mode for new LP-bindings on this tenant.
+  // One of: "A-book", "B-book", "Hybrid-NN".
+  executionMode String @default("A-book")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -642,7 +646,17 @@ model TenantFeedBinding {
   isDefault      Boolean      @default(false)
   createdAt      DateTime     @default(now())
 
+  // governance (Neon migration 20260513000000)
+  isActive         Boolean   @default(true)
+  disabledReason   String?
+  lastChangedBy    String?
+  lastChangedAt    DateTime?
+  lastRetestAt     DateTime?
+  lastRetestStatus String?
+  lastRetestDetail String?
+
   @@unique([tenantId, providerId, environment])
+  @@index([isActive, environment])
 }
 
 enum BridgeKind {
@@ -664,7 +678,15 @@ model LiquidityProvider {
   slippageBps   Decimal      @default(0) @db.Decimal(6, 2)
   routePolicies Int          @default(0)
 
+  // governance (Neon migration 20260513000000)
+  enabled                  Boolean   @default(true)
+  lastConnectionTestAt     DateTime?
+  lastConnectionTestStatus String?
+  lastConnectionTestDetail String?
+
   bindings TenantLPBinding[]
+
+  @@index([enabled, state])
 }
 
 model TenantLPBinding {
@@ -676,7 +698,21 @@ model TenantLPBinding {
   routePolicy String            @default("A-Book Pass-through")
   createdAt   DateTime          @default(now())
 
+  // Per-binding execution mode override. When null, falls back to Tenant.executionMode.
+  // One of: "A-book", "B-book", "Hybrid-NN".
+  executionMode String?
+
+  // governance (Neon migration 20260513000000)
+  isActive         Boolean   @default(true)
+  disabledReason   String?
+  lastChangedBy    String?
+  lastChangedAt    DateTime?
+  lastRetestAt     DateTime?
+  lastRetestStatus String?
+  lastRetestDetail String?
+
   @@unique([tenantId, lpId])
+  @@index([isActive])
 }
 
 enum SymbolGroup {

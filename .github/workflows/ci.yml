@@ -7,9 +7,47 @@ on:
     branches: [main, develop]
 
 jobs:
+  secret-scan:
+    name: gitleaks + tracked-env guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Refuse if a real .env is tracked by git
+        run: |
+          if git ls-files | grep -E '^(.*/)?\.env(\.local|\.production|\.staging)?$' ; then
+            echo "::error::A real .env file is tracked by git. Remove it (history-purge if needed) and add to .gitignore."
+            exit 1
+          fi
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+  npm-audit:
+    name: npm audit (high+) — ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    needs: [secret-scan]
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [aeronex-api, aeronex-broker-terminal, aeronex-client-terminal, aeronex-infraos]
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm audit --audit-level=high
+
   api:
     name: aeronex-api · lint + build + tests
     runs-on: ubuntu-latest
+    needs: [secret-scan]
     defaults:
       run:
         working-directory: aeronex-api
@@ -42,6 +80,7 @@ jobs:
   portals:
     name: portals · build
     runs-on: ubuntu-latest
+    needs: [secret-scan]
     strategy:
       fail-fast: false
       matrix:

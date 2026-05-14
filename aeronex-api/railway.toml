@@ -1,0 +1,40 @@
+# Railway deployment manifest for aeronex-api.
+# Bind the Postgres URL via Railway's variable panel — DO NOT inline secrets here.
+#
+# Required env (configured in Railway dashboard, NOT committed):
+#   AUTH_SECRET                      — openssl rand -hex 32
+#   DATABASE_URL                     — Neon POOLED connection string
+#   DIRECT_URL                       — Neon DIRECT connection (for prisma migrate deploy)
+#   NEXTAUTH_URL                     — https://api.yourdomain.com  (must NOT contain localhost)
+#   ALLOWED_ORIGINS                  — comma-separated frontend origins
+#                                       https://broker1.yourdomain.com,https://broker2.yourdomain.com,...
+#                                       https://app1.yourdomain.com,...
+#                                       https://infra.yourdomain.com
+#   SMTP_ENCRYPTION_KEY              — openssl rand -hex 32
+#   PSP_ENCRYPTION_KEY               — openssl rand -hex 32
+#   TWELVE_DATA_API_KEY              — platform-wide single key
+#   UPSTASH_REDIS_REST_URL           — Upstash dashboard
+#   UPSTASH_REDIS_REST_TOKEN         — Upstash dashboard
+#   SENTRY_DSN                       — Sentry project DSN (server-side)
+#   NODE_ENV                         — production
+#   AERONEX_ENV                      — production
+#
+# env-guard.ts will refuse boot if any of the encryption keys / NEXTAUTH /
+# DATABASE_URL / TWELVE_DATA_API_KEY is missing.
+
+[build]
+builder = "NIXPACKS"
+buildCommand = "npm install && npx prisma generate && npx prisma migrate deploy && npm run build"
+
+[deploy]
+# IMPORTANT: package.json `start` is hardcoded to `next start -p 4103` for local
+# dev. Railway assigns $PORT dynamically. We override the start command here so
+# we never have to touch package.json (preserves the locked-architecture rule).
+startCommand = "npx next start -p ${PORT:-4103}"
+healthcheckPath = "/api/health"
+healthcheckTimeout = 30
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
+
+[[services]]
+name = "aeronex-api"

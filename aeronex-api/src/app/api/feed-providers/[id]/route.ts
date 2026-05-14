@@ -4,7 +4,7 @@ import { audit } from "@/lib/audit";
 import { z } from "zod";
 import { auditSafeProviderPayload, sanitizeFeedProvider, sanitizeTenantFeedBinding } from "@/lib/market-data/provider-governance";
 import { ensureMarketDataRegistry, resolveMarketDataProviderKey } from "@/lib/market-data/service";
-import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY } from "@/lib/runtime-mode";
+import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY, isProviderAllowedInProd } from "@/lib/runtime-mode";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -73,19 +73,21 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const provider = await prisma.feedProvider.findUnique({ where: { id } });
   if (!provider) return json404("Feed provider not found");
 
-  // HARD LOCK: in strict production, only Twelve Data may be enabled/activated.
+  // HARD LOCK: in strict production, only Twelve Data (and the MT5 connector
+  // when `mt5_connector_prod_eligible` is ON) may be enabled/activated.
   if (isProdStrict()) {
     const nextProviderKey = parsed.data.providerKey ?? provider.providerKey ?? null;
     const enabling = parsed.data.enabled === true;
     const activatingState = parsed.data.state === "RUNNING" || parsed.data.state === "FAILOVER_ACTIVE";
-    if (parsed.data.providerKey && parsed.data.providerKey !== TWELVE_ONLY_PROVIDER_KEY) {
-      return json400(`Production lock: providerKey must be '${TWELVE_ONLY_PROVIDER_KEY}'.`);
+    if (parsed.data.providerKey && !(await isProviderAllowedInProd(parsed.data.providerKey))) {
+      return json400(`Production lock: providerKey '${parsed.data.providerKey}' is not permitted (only '${TWELVE_ONLY_PROVIDER_KEY}' or eligibility-gated 'mt5-connector').`);
     }
-    if ((enabling || activatingState) && nextProviderKey !== TWELVE_ONLY_PROVIDER_KEY) {
-      return json400(`Production lock: only '${TWELVE_ONLY_PROVIDER_KEY}' providers may be enabled or activated.`);
+    if ((enabling || activatingState) && !(await isProviderAllowedInProd(nextProviderKey))) {
+      return json400(`Production lock: only permitted providers may be enabled or activated. Got '${nextProviderKey ?? "<null>"}'.`);
     }
     if (parsed.data.action === "failover") {
-      // Failover target must also be Twelve.
+      // Failover target must be a permitted provider; with the lock this is
+      // currently always Twelve Data (MT5 is gated and not yet eligible).
       return json400("Production lock: failover between providers is disabled — Twelve Data is the only permitted provider.");
     }
   }

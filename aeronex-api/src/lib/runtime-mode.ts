@@ -18,11 +18,25 @@ export function isProdStrict(): boolean {
 }
 
 export const TWELVE_ONLY_PROVIDER_KEY = "twelve-data";
+export const MT5_CONNECTOR_PROVIDER_KEY = "mt5-connector";
 
 /**
  * In strict production, the only permitted live market-data providerKey is
- * `twelve-data`. Internal-simulated must never serve quotes / OHLC.
+ * `twelve-data`. The MT5 connector is additionally gated behind the
+ * `mt5_connector_prod_eligible` SystemConfig switch (default OFF). Any other
+ * provider — including `internal-simulated` — is rejected.
+ *
+ * NOTE: this function is async because the MT5 gate is DB-backed. Callers
+ * that previously consumed the sync version must `await` accordingly.
  */
-export function isProviderAllowedInProd(providerKey: string | null | undefined): boolean {
-  return providerKey === TWELVE_ONLY_PROVIDER_KEY;
+export async function isProviderAllowedInProd(
+  providerKey: string | null | undefined,
+): Promise<boolean> {
+  if (providerKey === TWELVE_ONLY_PROVIDER_KEY) return true;
+  if (providerKey === MT5_CONNECTOR_PROVIDER_KEY) {
+    // Lazy import to avoid circulars (system-config -> prisma -> ... -> runtime-mode).
+    const { getSystemConfigBool } = await import("@/lib/system-config");
+    return getSystemConfigBool("mt5_connector_prod_eligible", false);
+  }
+  return false;
 }

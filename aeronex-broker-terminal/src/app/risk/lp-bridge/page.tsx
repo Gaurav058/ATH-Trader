@@ -13,6 +13,7 @@ interface LPBridgeEnhanced {
   id: string;
   provider: string;
   type: "STP" | "A-Book" | "B-Book" | "Hybrid";
+  executionMode: string;
   connection: "LIVE" | "DEGRADED" | "DOWN";
   volume24h: number;
   fx: number;
@@ -40,15 +41,28 @@ export default function LPBridgePage() {
   };
 
   // Map API data to display format; honest empty otherwise
-  const baseLpBridges = (lpData ?? []).map((lp) => ({
-    id: lp.id,
-    provider: lp.name,
-    type: (lp.bridge === "FIX_4_4" || lp.bridge === "FIX_5_0" ? "STP" : lp.bridge === "PROPRIETARY" ? "Hybrid" : "B-Book") as "STP" | "A-Book" | "B-Book" | "Hybrid",
-    connection: (lp.state === "RUNNING" ? "LIVE" : lp.state === "DEGRADED" ? "DEGRADED" : "DOWN") as "LIVE" | "DEGRADED" | "DOWN",
-    volume24h: 0,
-    fx: 1.0,
-    status: (lp.state === "RUNNING" ? "NORMAL" : lp.state === "DEGRADED" ? "WARN" : "CRIT") as "NORMAL" | "WARN" | "CRIT",
-  }));
+  const baseLpBridges = (lpData ?? []).map((lp) => {
+    const inferredType = (lp.bridge === "FIX_4_4" || lp.bridge === "FIX_5_0"
+      ? "STP"
+      : lp.bridge === "PROPRIETARY"
+      ? "Hybrid"
+      : "B-Book") as "STP" | "A-Book" | "B-Book" | "Hybrid";
+    const execMode = lp.executionMode
+      ? lp.executionMode
+      : lp.id === "INTERNAL_BBOOK"
+      ? "B-book"
+      : "A-book";
+    return {
+      id: lp.id,
+      provider: lp.name,
+      type: inferredType,
+      executionMode: execMode,
+      connection: (lp.state === "RUNNING" ? "LIVE" : lp.state === "DEGRADED" ? "DEGRADED" : "DOWN") as "LIVE" | "DEGRADED" | "DOWN",
+      volume24h: 0,
+      fx: 1.0,
+      status: (lp.state === "RUNNING" ? "NORMAL" : lp.state === "DEGRADED" ? "WARN" : "CRIT") as "NORMAL" | "WARN" | "CRIT",
+    };
+  });
 
   const lpBridges: LPBridgeEnhanced[] = baseLpBridges.map((lp) => ({
     ...lp,
@@ -105,6 +119,13 @@ export default function LPBridgePage() {
               { key: "provider", header: "Provider" },
               {
                 key: "type", header: "Type", render: (r) => <Badge tone="brand">{r.type}</Badge>,
+              },
+              {
+                key: "executionMode", header: "Execution Mode", render: (r) => (
+                  <Badge tone={r.executionMode === "B-book" ? "warn" : r.executionMode === "A-book" ? "good" : "info"}>
+                    {r.executionMode}
+                  </Badge>
+                ),
               },
               {
                 key: "connection", header: "Connection", render: (r) => (

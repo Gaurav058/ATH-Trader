@@ -52,8 +52,9 @@ async function run() {
   // 2. runtime-mode classification
   const { isProdStrict, isProviderAllowedInProd } = await import("../src/lib/runtime-mode");
   console.log(JSON.stringify({ test: "isProdStrict() === true", pass: isProdStrict() === true }));
-  console.log(JSON.stringify({ test: "isProviderAllowedInProd('internal-simulated') === false", pass: isProviderAllowedInProd("internal-simulated") === false }));
-  console.log(JSON.stringify({ test: "isProviderAllowedInProd('twelve-data') === true", pass: isProviderAllowedInProd("twelve-data") === true }));
+  console.log(JSON.stringify({ test: "isProviderAllowedInProd('internal-simulated') === false", pass: (await isProviderAllowedInProd("internal-simulated")) === false }));
+  console.log(JSON.stringify({ test: "isProviderAllowedInProd('twelve-data') === true", pass: (await isProviderAllowedInProd("twelve-data")) === true }));
+  console.log(JSON.stringify({ test: "isProviderAllowedInProd('mt5-connector') === false (switch OFF default)", pass: (await isProviderAllowedInProd("mt5-connector")) === false }));
 
   // 3. getInternalSimulatedFallback must throw ProviderNotAllowedInProdError
   const { getInternalSimulatedFallback, ProviderNotAllowedInProdError } = await import("../src/lib/market-data/runtime");

@@ -38,6 +38,8 @@ export type LiquidityProvider = {
   bridge: "FIX_4_4" | "FIX_5_0" | "PROPRIETARY" | "REST";
   state: "RUNNING" | "DEGRADED" | "FAILOVER_ACTIVE" | "DOWN";
   avgSpread: number; rejectRate: number; slippageBps: number; routePolicies: number;
+  /** Execution mode reported by the tenant binding when surfaced through BROKER realm. */
+  executionMode?: string | null;
 };
 
 export type Account = {

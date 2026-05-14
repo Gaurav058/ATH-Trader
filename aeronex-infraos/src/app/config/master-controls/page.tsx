@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiPost, ApiError } from "@/lib/api-client";
-import { ShieldCheck, Clock, KeyRound, Activity, LineChart, Archive, Lock, Power } from "lucide-react";
+import { ShieldCheck, Clock, KeyRound, Activity, LineChart, Archive, Lock, Power, Plug, Cable, Layers, Trash2 } from "lucide-react";
 
 /**
  * GTM Master Controls — dedicated UI tiles over /api/config/system keys.
@@ -92,6 +92,30 @@ const CONTROLS: Control[] = [
     label: "Global Trading",
     description: "Kill-switch for all trade execution across all tenants.",
     icon: Power, kind: "bool", default: "true", severity: "CRIT",
+  },
+  {
+    key: "mt5_connector_enabled",
+    label: "MT5 Connector (Module)",
+    description: "Enable the MT5 connector adapter module. PROD eligibility is gated separately.",
+    icon: Plug, kind: "bool", default: "false", severity: "INFO",
+  },
+  {
+    key: "mt5_connector_prod_eligible",
+    label: "MT5 Connector — PROD Eligible",
+    description: "Allow the MT5 connector to bind/run in strict-PROD. Twelve-only law applies when OFF.",
+    icon: Cable, kind: "bool", default: "false", severity: "CRIT",
+  },
+  {
+    key: "bbook_execution_enabled",
+    label: "B-book Execution",
+    description: "Allow tenants to route execution to the internal B-book (INTERNAL_BBOOK LP).",
+    icon: Layers, kind: "bool", default: "false", severity: "CRIT",
+  },
+  {
+    key: "data_reset_enabled",
+    label: "Destructive Data Reset",
+    description: "Master arming switch for the destructive operational data-reset flow.",
+    icon: Trash2, kind: "bool", default: "false", severity: "CRIT",
   },
 ];
 

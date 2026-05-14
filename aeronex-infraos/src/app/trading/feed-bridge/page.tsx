@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DataGrid, type Column } from "@/components/data/data-grid";
 import { useShell } from "@/components/shell/shell-context";
 import type { FeedProvider } from "@/types";
-import { Radio, Zap, Settings2 } from "lucide-react";
+import { Radio, Zap, Settings2, Plug, Cable } from "lucide-react";
 import { useApi } from "@/lib/use-api";
 import { apiPatch, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
@@ -88,6 +88,8 @@ export default function Page() {
         <Tile label="Degraded"         value={feedProviders.filter(f => f.state === "DEGRADED").length} tone="warn" />
         <Tile label="Failover Active"  value={feedProviders.filter(f => f.state === "FAILOVER_ACTIVE").length} tone="warn" />
       </div>
+
+      <Mt5ConnectorStatusCard />
 
       <Card>
         <CardHeader title="Providers" right={<Badge tone="info">Normalized feed catalog</Badge>} />
@@ -186,4 +188,53 @@ function Tile({ label, value, tone }: { label: string; value: number | string; t
 }
 function Row({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="flex items-center justify-between"><span className="text-fgdim">{k}</span><span className="mono-tab">{v}</span></div>;
+}
+
+type EffectiveConfig = { key: string; effectiveValue: string; effectiveTier: string };
+
+function Mt5ConnectorStatusCard() {
+  const { data: configs } = useApi<EffectiveConfig[]>("/api/config/system");
+  const get = (k: string, fb: string) => configs?.find(c => c.key === k)?.effectiveValue ?? fb;
+  const moduleOn = get("mt5_connector_enabled", "false") === "true";
+  const prodEligible = get("mt5_connector_prod_eligible", "false") === "true";
+  return (
+    <Card>
+      <CardHeader
+        title="MT5 Connector"
+        subtitle="Adapter for MetaTrader 5 connector. Module + PROD eligibility are governed by master switches."
+        right={
+          <div className="flex gap-2">
+            <Badge tone={moduleOn ? "good" : "warn"}>{moduleOn ? "MODULE ON" : "MODULE OFF"}</Badge>
+            <Badge tone={prodEligible ? "good" : "bad"}>{prodEligible ? "PROD ELIGIBLE" : "PROD BLOCKED"}</Badge>
+          </div>
+        }
+      />
+      <CardBody className="grid gap-3 lg:grid-cols-2">
+        <div className="rounded border border-line bg-ink-900 p-3">
+          <div className="flex items-center gap-2 text-sm font-medium text-fg">
+            <Plug className="h-4 w-4 text-brand-400" /> Module Status
+          </div>
+          <div className="mt-1 text-2xs text-fgdim">
+            Toggle <code>mt5_connector_enabled</code> in Master Controls. When OFF the adapter is registered
+            but reports <code>config-blocked</code> on health probes — quotes never silently fall back.
+          </div>
+          <div className="mt-2 text-2xs">
+            Provider key: <span className="mono-tab text-fg">mt5-connector</span>
+          </div>
+        </div>
+        <div className="rounded border border-line bg-ink-900 p-3">
+          <div className="flex items-center gap-2 text-sm font-medium text-fg">
+            <Cable className="h-4 w-4 text-brand-400" /> Production Eligibility
+          </div>
+          <div className="mt-1 text-2xs text-fgdim">
+            Toggle <code>mt5_connector_prod_eligible</code> in Master Controls. While OFF the twelve-only
+            production lock rejects any feed-binding or runtime resolve targeting <code>mt5-connector</code>.
+          </div>
+          <div className="mt-2 text-2xs">
+            Status: <span className={prodEligible ? "text-good" : "text-fgdim"}>{prodEligible ? "permitted in PROD" : "twelve-only law in effect"}</span>
+          </div>
+        </div>
+      </CardBody>
+    </Card>
+  );
 }
