@@ -72,6 +72,35 @@ function safeJson(t: string): unknown {
   try { return JSON.parse(t); } catch { return t; }
 }
 
+/**
+ * Fetch a NextAuth CSRF token with a diagnostic-friendly error surface.
+ * When the API is unreachable, returns HTML (stale .next cache, crashed
+ * server, missing rewrite), or returns malformed JSON, we surface a clean
+ * ApiError instead of a cryptic "Unexpected token '<'" JSON parse failure.
+ */
+async function fetchCsrfTokenSafe(base: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`${base}/api/auth/csrf`, { credentials: "include" });
+  } catch {
+    throw new ApiError(0, null, "AeroNex API is unreachable. Make sure aeronex-api is running on port 4103.");
+  }
+  if (!res.ok) {
+    throw new ApiError(res.status, null, `AeroNex API returned ${res.status} on /api/auth/csrf — check the aeronex-api server logs.`);
+  }
+  const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+  if (!ct.includes("application/json")) {
+    throw new ApiError(res.status, null, "AeroNex API returned an unexpected response (not JSON). The API may be crashed or its build cache is stale. Try: stop aeronex-api, `rm -rf aeronex-api/.next`, restart.");
+  }
+  try {
+    const data = (await res.json()) as { csrfToken?: string };
+    if (!data.csrfToken) throw new Error("missing csrfToken");
+    return data.csrfToken;
+  } catch {
+    throw new ApiError(res.status, null, "AeroNex API returned a malformed CSRF response.");
+  }
+}
+
 /** Convenience shortcuts */
 export const apiGet   = <T,>(p: string, o?: Omit<Opts, "method" | "body">) => api<T>(p, { ...o, method: "GET" });
 export const apiPost  = <T,>(p: string, body: unknown, o?: Omit<Opts, "method" | "body">) => api<T>(p, { ...o, method: "POST", body });
@@ -88,8 +117,7 @@ export async function apiLogin(email: string, password: string, realm?: string, 
   form.set("redirect", "false");
   form.set("json", "true");
 
-  const csrfRes = await fetch(`${API_URL}/api/auth/csrf`, { credentials: "include" });
-  const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+  const csrfToken = await fetchCsrfTokenSafe(API_URL);
   form.set("csrfToken", csrfToken);
 
   const res = await fetch(`${API_URL}/api/auth/callback/credentials`, {
@@ -116,8 +144,7 @@ export async function apiLogin(email: string, password: string, realm?: string, 
 }
 
 export async function apiLogout() {
-  const csrfRes = await fetch(`${API_URL}/api/auth/csrf`, { credentials: "include" });
-  const { csrfToken } = (await csrfRes.json()) as { csrfToken: string };
+  const csrfToken = await fetchCsrfTokenSafe(API_URL);
 
   await fetch(`${API_URL}/api/auth/signout`, {
     method: "POST",

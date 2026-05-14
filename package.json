@@ -16,6 +16,7 @@
     "dev:client": "npm --prefix aeronex-client-terminal run dev",
     "dev": "concurrently -k -n api,infraos,broker,client -c magenta,cyan,yellow,green \"npm:dev:api\" \"npm:dev:infraos\" \"npm:dev:broker\" \"npm:dev:client\"",
     "build:all": "npm --prefix aeronex-api run build && npm --prefix aeronex-infraos run build && npm --prefix aeronex-broker-terminal run build && npm --prefix aeronex-client-terminal run build",
+    "clean:all": "npm --prefix aeronex-api run clean && npm --prefix aeronex-infraos run clean && npm --prefix aeronex-broker-terminal run clean && npm --prefix aeronex-client-terminal run clean",
     "start": "concurrently -k -n api,infraos,broker,client -c magenta,cyan,yellow,green \"npm --prefix aeronex-api run start\" \"npm --prefix aeronex-infraos run start\" \"npm --prefix aeronex-broker-terminal run start\" \"npm --prefix aeronex-client-terminal run start\""
   },
   "devDependencies": {

@@ -16,6 +16,7 @@
     "db:studio": "prisma studio",
     "db:backup": "tsx scripts/db-backup.ts",
     "db:restore": "tsx scripts/db-restore.ts",
+    "clean": "rm -rf .next node_modules/.cache",
     "test": "vitest run",
     "test:watch": "vitest"
   },
