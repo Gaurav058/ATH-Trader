@@ -141,7 +141,7 @@ export default function Page() {
         f.credentialRef
           ? (
             <div className="flex flex-col items-end gap-0.5">
-              <Badge tone={f.enabled === false ? "warn" : "good"}>{f.enabled === false ? "SET · OFF" : "SET"}</Badge>
+              <Badge tone="good">SET</Badge>
               {f.credentialUpdatedAt && (
                 <span className="text-[10px] text-fgdim" title={f.credentialUpdatedAt}>
                   updated {new Date(f.credentialUpdatedAt).toLocaleString()}
@@ -152,8 +152,14 @@ export default function Page() {
           : <Badge tone="bad">NOT SET</Badge>,
     },
     {
+      key: "live",
+      header: "Live",
+      align: "right",
+      render: (f) => <Badge tone={f.enabled === false ? "warn" : "good"}>{f.enabled === false ? "DISABLED" : "ENABLED"}</Badge>,
+    },
+    {
       key: "enabled",
-      header: "Enabled",
+      header: "Toggle",
       align: "right",
       render: (f) => {
         const on = f.enabled !== false;
@@ -203,7 +209,7 @@ export default function Page() {
         l.credentialRef
           ? (
             <div className="flex flex-col items-end gap-0.5">
-              <Badge tone={l.enabled === false ? "warn" : "good"}>{l.enabled === false ? "SET · OFF" : "SET"}</Badge>
+              <Badge tone="good">SET</Badge>
               {l.credentialUpdatedAt && (
                 <span className="text-[10px] text-fgdim" title={l.credentialUpdatedAt}>
                   updated {new Date(l.credentialUpdatedAt).toLocaleString()}
@@ -214,8 +220,14 @@ export default function Page() {
           : <Badge tone="bad">NOT SET</Badge>,
     },
     {
+      key: "live",
+      header: "Live",
+      align: "right",
+      render: (l) => <Badge tone={l.enabled === false ? "warn" : "good"}>{l.enabled === false ? "DISABLED" : "ENABLED"}</Badge>,
+    },
+    {
       key: "enabled",
-      header: "Enabled",
+      header: "Toggle",
       align: "right",
       render: (l) => {
         const on = l.enabled !== false;
@@ -282,7 +294,7 @@ export default function Page() {
                   onChange={(e) => setHideDisabled(e.target.checked)}
                   className="h-3 w-3 accent-brand-500"
                 />
-                Hide disabled ({feedProviders.filter(f => f.enabled === false).length})
+                Hide disabled ({fpWithOptimistic.filter(f => f.enabled === false).length})
               </label>
               <Badge tone="info">Normalized feed catalog</Badge>
             </div>
@@ -292,7 +304,7 @@ export default function Page() {
           <DataGrid rows={visibleFPs} columns={columns} onRowClick={(f) => openEntity({ kind: "feed", id: f.id })} />
           {visibleFPs.length === 0 && feedProviders.length > 0 && hideDisabled && (
             <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-3 text-2xs text-fgdim">
-              <span>{feedProviders.filter(f => f.enabled === false).length} provider(s) are hidden by the disabled filter.</span>
+              <span>{fpWithOptimistic.filter(f => f.enabled === false).length} provider(s) are hidden by the disabled filter.</span>
               <button
                 onClick={() => setHideDisabled(false)}
                 className="rounded border border-brand-500/40 bg-brand-500/10 px-2 py-1 text-xs font-medium text-brand-300 hover:bg-brand-500/20"
@@ -317,7 +329,7 @@ export default function Page() {
                   onChange={(e) => setHideDisabledLP(e.target.checked)}
                   className="h-3 w-3 accent-brand-500"
                 />
-                Hide disabled ({lps.filter(l => l.enabled === false).length})
+                Hide disabled ({lpsWithOptimistic.filter(l => l.enabled === false).length})
               </label>
               <Link href="/trading/lp" className="rounded border border-line bg-ink-700 px-2 py-1 text-2xs text-fgdim hover:text-fg" onClick={(e) => e.stopPropagation()}>
                 Manage LPs →
@@ -329,7 +341,7 @@ export default function Page() {
           <DataGrid rows={visibleLPs} columns={lpColumns} onRowClick={(l) => openEntity({ kind: "lp", id: l.id })} />
           {visibleLPs.length === 0 && lps.length > 0 && hideDisabledLP && (
             <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-3 text-2xs text-fgdim">
-              <span>{lps.filter(l => l.enabled === false).length} LP(s) are hidden by the disabled filter.</span>
+              <span>{lpsWithOptimistic.filter(l => l.enabled === false).length} LP(s) are hidden by the disabled filter.</span>
               <button
                 onClick={() => setHideDisabledLP(false)}
                 className="rounded border border-brand-500/40 bg-brand-500/10 px-2 py-1 text-xs font-medium text-brand-300 hover:bg-brand-500/20"

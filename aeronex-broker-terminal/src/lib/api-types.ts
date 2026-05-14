@@ -40,6 +40,8 @@ export type LiquidityProvider = {
   avgSpread: number; rejectRate: number; slippageBps: number; routePolicies: number;
   /** Execution mode reported by the tenant binding when surfaced through BROKER realm. */
   executionMode?: string | null;
+  /** Soft-disable flag governed by InfraOS. Broker terminals should hide disabled LPs. */
+  enabled?: boolean;
 };
 
 export type Account = {

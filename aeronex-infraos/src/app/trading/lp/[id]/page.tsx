@@ -127,7 +127,7 @@ export default function Page() {
               k="Credential"
               v={
                 lp.credentialRef
-                  ? <Badge tone={lp.enabled === false ? "warn" : "good"}>{lp.enabled === false ? "SET · DISABLED" : "SET"}</Badge>
+                  ? <Badge tone="good">SET</Badge>
                   : <Badge tone="bad">NOT SET</Badge>
               }
             />

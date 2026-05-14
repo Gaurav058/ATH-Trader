@@ -40,8 +40,9 @@ export default function LPBridgePage() {
     };
   };
 
-  // Map API data to display format; honest empty otherwise
-  const baseLpBridges = (lpData ?? []).map((lp) => {
+  // Map API data to display format; honest empty otherwise.
+  // Filter out soft-disabled LPs — broker should only see live providers.
+  const baseLpBridges = (lpData ?? []).filter((lp) => lp.enabled !== false).map((lp) => {
     const inferredType = (lp.bridge === "FIX_4_4" || lp.bridge === "FIX_5_0"
       ? "STP"
       : lp.bridge === "PROPRIETARY"

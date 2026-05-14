@@ -122,8 +122,11 @@ export default function Page() {
     { key: "state",   header: "State",     render: (l) => <Badge tone={l.state === "RUNNING" ? "good" : l.state === "DEGRADED" || l.state === "FAILOVER_ACTIVE" ? "warn" : "bad"}>{l.state.replace("_"," ")}</Badge> },
     { key: "cred",    header: "Credential", render: (l) => (
       l.credentialRef
-        ? <Badge tone={l.enabled === false ? "warn" : "good"}>{l.enabled === false ? "SET · OFF" : "SET"}</Badge>
+        ? <Badge tone="good">SET</Badge>
         : <Badge tone="bad">NOT SET</Badge>
+    ) },
+    { key: "live",    header: "Live",       render: (l) => (
+      <Badge tone={l.enabled === false ? "warn" : "good"}>{l.enabled === false ? "DISABLED" : "ENABLED"}</Badge>
     ) },
     { key: "spread",  header: "Avg Spread", align: "right", render: (l) => <span className="mono-tab">{l.avgSpread}</span> },
     { key: "reject",  header: "Reject %",   align: "right", render: (l) => <span className="mono-tab">{l.rejectRate}%</span> },
@@ -203,8 +206,14 @@ export default function Page() {
       </Card>
 
       {addOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60">
-          <div className="max-h-[90vh] w-[560px] overflow-y-auto rounded border border-line bg-ink-800 p-4 shadow-2xl">
+        <div
+          className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-black/60 p-6 pt-16"
+          onClick={() => !creating && setAddOpen(false)}
+        >
+          <div
+            className="my-auto w-full max-w-[560px] rounded border border-line bg-ink-800 p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="text-sm font-semibold">New Liquidity Provider</div>
             <div className="mt-1 text-2xs text-fgdim">
               Identity is required. Provider key, credential reference, and runtime config can be set now or later via the LP Settings panel.
