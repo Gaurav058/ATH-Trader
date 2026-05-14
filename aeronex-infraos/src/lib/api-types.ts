@@ -78,6 +78,8 @@ export type LpConnectionTestResult = {
   status: "ok" | "misconfigured" | "unsupported" | "failed";
   detail: string;
   testedAt: string;
+  /** Adapter-level diagnostic blob — FIX msg type, REST status code, host/port, etc. */
+  protocolDetail?: Record<string, unknown> | null;
 };
 
 export type Account = {

@@ -7,13 +7,15 @@ import { maskCredentialRef } from "@/lib/lp/governance";
 /**
  * POST /api/lps/:id/connection-test — InfraOS-only LP route-state probe.
  *
- * Phase 2: now uses the shared `runLpConnectionTest` helper which validates
- * that the credential reference resolves at runtime. The result is stamped
- * onto the LP row (`lastConnectionTestAt / Status / Detail`) so the next GET
- * sees it without another POST.
+ * Phase 3 (real-probe): `runLpConnectionTest` now resolves the LP's adapter
+ * from the registry (FIX-generic / REST-generic / proprietary-stub) and calls
+ * `adapter.healthCheck(runtime)` for a live probe. For FIX bridges that's a
+ * Logon → response → Logout round-trip; for REST it's an authenticated HTTP
+ * ping. The credential-resolution checks remain as preconditions, so a missing
+ * credential still surfaces as `misconfigured` without an unnecessary TCP dial.
  *
- * A real FIX/REST heartbeat probe is still pending — see the helper file
- * for the upgrade path.
+ * The probe result is stamped onto the LP row (`lastConnectionTestAt / Status /
+ * Detail`) and emitted in the audit payload (with the credentialRef masked).
  */
 export async function POST(req: Request, ctxParams: { params: Promise<{ id: string }> }) {
   const ctx = await authorize(req, { realms: ["INFRAOS"], roles: INFRAOS_WRITE });
@@ -42,6 +44,7 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
       status: result.status,
       detail: result.detail,
       testedAt: result.testedAt,
+      protocolDetail: result.protocolDetail ?? null,
     },
   });
 

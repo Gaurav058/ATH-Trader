@@ -1,26 +1,25 @@
 /**
  * LP connection-test helper.
  *
- * Mirrors `runProviderConnectionTest` in `@/lib/market-data/connection-test`
- * but for liquidity providers (FIX 4.4 / 5.0 / proprietary / REST bridges).
+ * Mirrors `runProviderConnectionTest` in `@/lib/market-data/connection-test`.
  *
- * Current scope:
- *   - Validates that the LP is enabled, has a credentialRef set, and that the
- *     credentialRef resolves to a non-empty value at runtime (env var, file mount,
- *     etc — see `resolveCredentialReferenceValue`).
- *   - Stamps `lastConnectionTestAt / Status / Detail` on the LP row.
- *
- * Out of scope (future):
- *   - Live FIX heartbeat probe (TestRequest / Heartbeat → Logon → Logout).
- *   - Live REST adapter ping.
- *   When a real LP adapter registry lands, drop in `adapter.healthCheck(runtime)`
- *   the same way `runProviderConnectionTest` does for feed providers.
- *
- * The result type intentionally matches `ProviderConnectionTestResult` so the
- * shared `CredentialPanel` UI can render either without branching.
+ * Pipeline:
+ *   1. Look up the LP row. Not found → `failed`.
+ *   2. If `!enabled` → `misconfigured` (UI surfaces this without a probe).
+ *   3. If no `credentialRef` → `misconfigured`.
+ *   4. Resolve credentialRef via `resolveCredentialReferenceValue`. If the ref
+ *      is set but does not resolve to a value → `misconfigured`.
+ *   5. Resolve the LP adapter + runtime context via `resolveConfiguredLpRuntime`,
+ *      then call `adapter.healthCheck({ runtime })` for a live probe.
+ *      - `healthy`  → status="ok"     ok=true
+ *      - `degraded` → status="failed" ok=false (visible to operator)
+ *      - `down`     → status="failed" ok=false
+ *      - `unknown`  → status="unsupported" ok=false  (proprietary stub etc.)
+ *   6. Stamp `lastConnectionTestAt / Status / Detail` on the LP row.
  */
 import { prisma } from "@/lib/prisma";
 import { resolveCredentialReferenceValue } from "@/lib/market-data/runtime";
+import { resolveConfiguredLpRuntime } from "@/lib/lp/runtime";
 
 export type LpConnectionTestResult = {
   lpId: string;
@@ -29,6 +28,8 @@ export type LpConnectionTestResult = {
   status: "ok" | "misconfigured" | "unsupported" | "failed";
   detail: string;
   testedAt: string;
+  /** Optional adapter-level diagnostics — host/port, FIX MsgType, REST status. */
+  protocolDetail?: Record<string, unknown> | null;
 };
 
 export async function runLpConnectionTest(lpId: string): Promise<LpConnectionTestResult> {
@@ -51,7 +52,6 @@ export async function runLpConnectionTest(lpId: string): Promise<LpConnectionTes
   }
 
   const providerKey = lp.providerKey ?? null;
-  const bindingCount = lp._count.bindings;
   let result: LpConnectionTestResult;
 
   if (!lp.enabled) {
@@ -72,28 +72,47 @@ export async function runLpConnectionTest(lpId: string): Promise<LpConnectionTes
       detail: "Credential reference is not configured",
       testedAt: now(),
     };
+  } else if (!resolveCredentialReferenceValue(lp.credentialRef)) {
+    result = {
+      lpId,
+      providerKey,
+      ok: false,
+      status: "misconfigured",
+      detail: `Credential reference '${lp.credentialRef}' did not resolve to a value (check env var / file mount)`,
+      testedAt: now(),
+    };
   } else {
-    const resolved = resolveCredentialReferenceValue(lp.credentialRef);
-    if (!resolved) {
+    try {
+      const { adapter, runtime, fallbackAdapter } = await resolveConfiguredLpRuntime({ lpId });
+      const health = await adapter.healthCheck({ runtime });
+
+      const status: LpConnectionTestResult["status"] =
+        health.status === "healthy" ? "ok" :
+        health.status === "unknown" ? "unsupported" :
+        "failed";
+
+      const ok = status === "ok";
+
+      const detailPrefix = fallbackAdapter
+        ? `[adapter=${runtime.providerKey} (bridge-default)] `
+        : `[adapter=${runtime.providerKey}] `;
+
+      result = {
+        lpId,
+        providerKey: runtime.providerKey,
+        ok,
+        status,
+        detail: `${detailPrefix}${health.detail ?? `LP health=${health.status}`}`,
+        testedAt: health.checkedAt,
+        protocolDetail: health.protocolDetail ?? null,
+      };
+    } catch (error) {
       result = {
         lpId,
         providerKey,
         ok: false,
-        status: "misconfigured",
-        detail: `Credential reference '${lp.credentialRef}' did not resolve to a value (check env var / file mount)`,
-        testedAt: now(),
-      };
-    } else {
-      // Credential resolves. We do not yet probe the live FIX/REST endpoint,
-      // so the optimistic result is "ok" with a candid disclaimer in `detail`.
-      // Replace this branch with a real adapter `.healthCheck(runtime)` once an
-      // LP adapter registry exists.
-      result = {
-        lpId,
-        providerKey,
-        ok: true,
-        status: "ok",
-        detail: `Credential resolved. LP ${lp.name} (${lp.bridge}) state=${lp.state}; ${bindingCount} tenant binding(s). Live FIX/REST heartbeat probe not yet wired — reporting credential-resolution status only.`,
+        status: "unsupported",
+        detail: error instanceof Error ? error.message : "LP adapter unavailable",
         testedAt: now(),
       };
     }
