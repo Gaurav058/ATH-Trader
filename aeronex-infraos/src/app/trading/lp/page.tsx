@@ -17,6 +17,7 @@ import type { LiquidityProvider as ApiLP, LpConnectionTestResult } from "@/lib/a
 import { SYNTHETIC_PANELS_HIDDEN, syntheticPanelNotice } from "@/lib/public-prod";
 import { CredentialPanel } from "@/components/credentials/credential-panel";
 import { LpRuntimeConfigEditor } from "@/components/lp/runtime-config-editor";
+import { CapabilityFlagsEditor } from "@/components/governance/capability-flags-editor";
 
 // Known LP adapter keys (forward-looking — no registry yet, so this is a hint
 // list only; the CredentialPanel falls back to free-text input when the field
@@ -30,6 +31,17 @@ export default function Page() {
   const [flash, setFlash] = React.useState<string | null>(null);
   const [addOpen, setAddOpen] = React.useState(false);
   const [lpForm, setLpForm] = React.useState({ id: "", name: "", region: "Global", bridge: "FIX_4_4" as string });
+  // Optional governance fields captured at create-time. Empty strings = unset.
+  // `runtimeConfig` and `capabilityFlags` are raw JSON text and parsed at submit.
+  const [lpFormGov, setLpFormGov] = React.useState({
+    providerKey: "",
+    credentialRef: "",
+    runtimeConfigJson: "",
+    capabilityFlagsJson: "",
+  });
+  const [govExpanded, setGovExpanded] = React.useState(false);
+  const [createError, setCreateError] = React.useState<string | null>(null);
+  const [creating, setCreating] = React.useState(false);
   const [editLP, setEditLP] = React.useState<LiquidityProvider | null>(null);
   const [editForm, setEditForm] = React.useState({ name: "", region: "Global", bridge: "FIX_4_4", spreadThreshold: "2.5", rejectThreshold: "5", slippageLimit: "10", failoverPriority: "1" });
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); } }, [flash]);
@@ -82,7 +94,13 @@ export default function Page() {
         actions={
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => { openEntity({ kind: "lp", id: "policies" }); }}><Route className="mr-1 h-3 w-3" /> Route Policies</Button>
-            <Button size="sm" variant="brand" onClick={() => { setAddOpen(true); setLpForm({ id: `LP-${String(lps.length + 1).padStart(2, "0")}`, name: "", region: "Global", bridge: "FIX_4_4" }); }}><Waves className="mr-1 h-3 w-3" /> New LP</Button>
+            <Button size="sm" variant="brand" onClick={() => {
+              setAddOpen(true);
+              setLpForm({ id: `LP-${String(lps.length + 1).padStart(2, "0")}`, name: "", region: "Global", bridge: "FIX_4_4" });
+              setLpFormGov({ providerKey: "", credentialRef: "", runtimeConfigJson: "", capabilityFlagsJson: "" });
+              setGovExpanded(false);
+              setCreateError(null);
+            }}><Waves className="mr-1 h-3 w-3" /> New LP</Button>
           </div>
         }
       />
@@ -102,8 +120,13 @@ export default function Page() {
 
       {addOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60">
-          <div className="w-96 rounded border border-line bg-ink-800 p-4 shadow-2xl">
+          <div className="max-h-[90vh] w-[560px] overflow-y-auto rounded border border-line bg-ink-800 p-4 shadow-2xl">
             <div className="text-sm font-semibold">New Liquidity Provider</div>
+            <div className="mt-1 text-2xs text-fgdim">
+              Identity is required. Provider key, credential reference, and runtime config can be set now or later via the LP Settings panel.
+            </div>
+
+            {/* Section A — Identity */}
             <div className="mt-3 space-y-2">
               <div>
                 <label className="text-2xs uppercase tracking-wider text-fgdim">ID</label>
@@ -113,27 +136,148 @@ export default function Page() {
                 <label className="text-2xs uppercase tracking-wider text-fgdim">Provider Name</label>
                 <input value={lpForm.name} onChange={e => setLpForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Citadel Connect" className="mt-1 w-full rounded border border-line bg-ink-900 p-2 text-xs focus:outline-none" />
               </div>
-              <div>
-                <label className="text-2xs uppercase tracking-wider text-fgdim">Region</label>
-                <select value={lpForm.region} onChange={e => setLpForm(p => ({ ...p, region: e.target.value }))} className="mt-1 w-full rounded border border-line bg-ink-800 p-2 text-xs focus:outline-none">
-                  {["Global","EU","APAC","MEA","LATAM","NA"].map(r => <option key={r} value={r}>{r}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-2xs uppercase tracking-wider text-fgdim">Bridge</label>
-                <select value={lpForm.bridge} onChange={e => setLpForm(p => ({ ...p, bridge: e.target.value }))} className="mt-1 w-full rounded border border-line bg-ink-800 p-2 text-xs focus:outline-none">
-                  {["FIX_4_4","FIX_5_0","PROPRIETARY","REST"].map(b => <option key={b} value={b}>{b.replace(/_/g, " ")}</option>)}
-                </select>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-2xs uppercase tracking-wider text-fgdim">Region</label>
+                  <select value={lpForm.region} onChange={e => setLpForm(p => ({ ...p, region: e.target.value }))} className="mt-1 w-full rounded border border-line bg-ink-800 p-2 text-xs focus:outline-none">
+                    {["Global","EU","APAC","MEA","LATAM","NA"].map(r => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-2xs uppercase tracking-wider text-fgdim">Bridge</label>
+                  <select value={lpForm.bridge} onChange={e => setLpForm(p => ({ ...p, bridge: e.target.value }))} className="mt-1 w-full rounded border border-line bg-ink-800 p-2 text-xs focus:outline-none">
+                    {["FIX_4_4","FIX_5_0","PROPRIETARY","REST"].map(b => <option key={b} value={b}>{b.replace(/_/g, " ")}</option>)}
+                  </select>
+                </div>
               </div>
             </div>
-            <div className="mt-3 flex justify-end gap-2">
-              <Button size="sm" variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
-              <Button size="sm" variant="brand" disabled={!lpForm.name.trim()} onClick={async () => {
-                try {
-                  await apiPost("/api/lps", lpForm);
-                  setFlash(`LP ${lpForm.name} created`); setAddOpen(false); refresh();
-                } catch (err: unknown) { setFlash(err instanceof Error ? err.message : "Failed to create LP"); }
-              }}>Create</Button>
+
+            {/* Section B — Optional governance */}
+            <div className="mt-4 border-t border-line pt-3">
+              <button
+                type="button"
+                onClick={() => setGovExpanded(v => !v)}
+                className="flex w-full items-center justify-between text-2xs uppercase tracking-wider text-fgdim hover:text-fg"
+              >
+                <span>Provider & credentials (optional)</span>
+                <span className="text-fg">{govExpanded ? "−" : "+"}</span>
+              </button>
+
+              {govExpanded && (
+                <div className="mt-2 space-y-2">
+                  <div>
+                    <label className="text-2xs uppercase tracking-wider text-fgdim">Provider Key</label>
+                    <input
+                      list="lp-provider-key-options"
+                      value={lpFormGov.providerKey}
+                      onChange={e => setLpFormGov(p => ({ ...p, providerKey: e.target.value }))}
+                      placeholder="fix-citadel"
+                      className="mt-1 w-full rounded border border-line bg-ink-900 p-2 font-mono text-xs focus:outline-none"
+                    />
+                    <datalist id="lp-provider-key-options">
+                      {LP_PROVIDER_KEY_OPTIONS.map(k => <option key={k} value={k} />)}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label className="text-2xs uppercase tracking-wider text-fgdim">Credential Reference</label>
+                    <input
+                      value={lpFormGov.credentialRef}
+                      onChange={e => setLpFormGov(p => ({ ...p, credentialRef: e.target.value }))}
+                      placeholder="env:LP_CITADEL_API_KEY  |  secret://path/to/secret  |  file:///abs/path"
+                      className="mt-1 w-full rounded border border-line bg-ink-900 p-2 font-mono text-xs focus:outline-none"
+                    />
+                    <div className="mt-1 text-2xs text-fgdim">
+                      Pointer only — the raw secret never leaves the server. Stamps <span className="mono-tab">credentialUpdatedAt</span> on save.
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-2xs uppercase tracking-wider text-fgdim">Runtime Config (JSON object, optional)</label>
+                    <textarea
+                      rows={5}
+                      value={lpFormGov.runtimeConfigJson}
+                      onChange={e => setLpFormGov(p => ({ ...p, runtimeConfigJson: e.target.value }))}
+                      placeholder={`{\n  "host": "fix.citadel.com",\n  "port": 9876\n}`}
+                      spellCheck={false}
+                      className="mt-1 w-full rounded border border-line bg-ink-900 p-2 font-mono text-xs focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-2xs uppercase tracking-wider text-fgdim">Capability Flags (JSON object, optional)</label>
+                    <textarea
+                      rows={4}
+                      value={lpFormGov.capabilityFlagsJson}
+                      onChange={e => setLpFormGov(p => ({ ...p, capabilityFlagsJson: e.target.value }))}
+                      placeholder={`{\n  "supportsResting": true,\n  "supportsIOC": true\n}`}
+                      spellCheck={false}
+                      className="mt-1 w-full rounded border border-line bg-ink-900 p-2 font-mono text-xs focus:outline-none"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {createError && (
+              <div className="mt-3 rounded border border-bad/50 bg-bad/10 p-2 text-2xs text-bad">{createError}</div>
+            )}
+
+            <div className="mt-4 flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setAddOpen(false)} disabled={creating}>Cancel</Button>
+              <Button
+                size="sm"
+                variant="brand"
+                disabled={!lpForm.name.trim() || !lpForm.id.trim() || creating}
+                onClick={async () => {
+                  setCreateError(null);
+
+                  // Build POST payload — only include governance fields the user actually filled in.
+                  const payload: Record<string, unknown> = { ...lpForm };
+
+                  if (lpFormGov.providerKey.trim()) payload.providerKey = lpFormGov.providerKey.trim();
+                  if (lpFormGov.credentialRef.trim()) payload.credentialRef = lpFormGov.credentialRef.trim();
+
+                  if (lpFormGov.runtimeConfigJson.trim()) {
+                    try {
+                      const parsed = JSON.parse(lpFormGov.runtimeConfigJson) as unknown;
+                      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+                        setCreateError("Runtime Config must be a JSON object");
+                        return;
+                      }
+                      payload.runtimeConfig = parsed;
+                    } catch (err) {
+                      setCreateError(`Runtime Config JSON invalid: ${err instanceof Error ? err.message : String(err)}`);
+                      return;
+                    }
+                  }
+
+                  if (lpFormGov.capabilityFlagsJson.trim()) {
+                    try {
+                      const parsed = JSON.parse(lpFormGov.capabilityFlagsJson) as unknown;
+                      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+                        setCreateError("Capability Flags must be a JSON object");
+                        return;
+                      }
+                      payload.capabilityFlags = parsed;
+                    } catch (err) {
+                      setCreateError(`Capability Flags JSON invalid: ${err instanceof Error ? err.message : String(err)}`);
+                      return;
+                    }
+                  }
+
+                  setCreating(true);
+                  try {
+                    await apiPost("/api/lps", payload);
+                    setFlash(`LP ${lpForm.name} created`);
+                    setAddOpen(false);
+                    refresh();
+                  } catch (err: unknown) {
+                    setCreateError(err instanceof Error ? err.message : "Failed to create LP");
+                  } finally {
+                    setCreating(false);
+                  }
+                }}
+              >
+                {creating ? "Creating…" : "Create LP"}
+              </Button>
             </div>
           </div>
         </div>
@@ -226,6 +370,23 @@ export default function Page() {
                 if (!editLP) return;
                 await apiPatch(`/api/lps/${editLP.id}`, { runtimeConfig: next });
                 setFlash(`Runtime configuration saved for ${editLP.name}`);
+                refresh();
+              }}
+            />
+          </div>
+        )}
+
+        {editLP && (
+          <div className="mt-4 border-t border-line pt-4">
+            <CapabilityFlagsEditor
+              label="LP capability flags"
+              value={editLP.capabilityFlags ?? null}
+              canEdit
+              hint={<>Common LP flags: <span className="mono-tab">supportsResting</span>, <span className="mono-tab">supportsIOC</span>, <span className="mono-tab">supportsAggregation</span>, <span className="mono-tab">disableDuringRollover</span>.</>}
+              onSave={async (next) => {
+                if (!editLP) return;
+                await apiPatch(`/api/lps/${editLP.id}`, { capabilityFlags: next });
+                setFlash(`Capability flags saved for ${editLP.name}`);
                 refresh();
               }}
             />

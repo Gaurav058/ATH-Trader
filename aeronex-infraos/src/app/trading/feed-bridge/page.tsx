@@ -15,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { toFeedProvider } from "@/lib/adapters";
 import type { FeedProvider as ApiFP, FeedConnectionTestResult } from "@/lib/api-types";
 import { CredentialPanel } from "@/components/credentials/credential-panel";
+import { FeedProviderRuntimeConfigEditor } from "@/components/feed-provider/runtime-config-editor";
+import { CapabilityFlagsEditor } from "@/components/governance/capability-flags-editor";
 import Link from "next/link";
 
 // Curated set of provider keys offered in the dropdown. Free-text fallback is
@@ -178,6 +180,39 @@ export default function Page() {
                   setFlash(r.ok ? `Connection OK: ${editFP.name}` : `Connection ${r.status}: ${r.detail}`);
                   refresh();
                   return r;
+                }}
+              />
+            </div>
+          )}
+
+          {editFP && (
+            <div className="border-t border-line pt-4">
+              <FeedProviderRuntimeConfigEditor
+                providerKey={editFP.providerKey ?? null}
+                value={editFP.runtimeConfig ?? null}
+                canEdit
+                onSave={async (next) => {
+                  if (!editFP) return;
+                  await apiPatch(`/api/feed-providers/${editFP.id}`, { runtimeConfig: next });
+                  setFlash(`Runtime configuration saved for ${editFP.name}`);
+                  refresh();
+                }}
+              />
+            </div>
+          )}
+
+          {editFP && (
+            <div className="border-t border-line pt-4">
+              <CapabilityFlagsEditor
+                label="Feed provider capability flags"
+                value={editFP.capabilityFlags ?? null}
+                canEdit
+                hint={<>Common FP flags: <span className="mono-tab">supportsLevel2</span>, <span className="mono-tab">supportsTrades</span>, <span className="mono-tab">supportsHistoricBars</span>, <span className="mono-tab">requiresApiKey</span>.</>}
+                onSave={async (next) => {
+                  if (!editFP) return;
+                  await apiPatch(`/api/feed-providers/${editFP.id}`, { capabilityFlags: next });
+                  setFlash(`Capability flags saved for ${editFP.name}`);
+                  refresh();
                 }}
               />
             </div>

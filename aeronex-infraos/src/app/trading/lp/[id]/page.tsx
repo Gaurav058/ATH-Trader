@@ -12,6 +12,7 @@ import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { CredentialPanel } from "@/components/credentials/credential-panel";
 import { LpRuntimeConfigEditor } from "@/components/lp/runtime-config-editor";
+import { CapabilityFlagsEditor } from "@/components/governance/capability-flags-editor";
 import type { LpConnectionTestResult } from "@/lib/api-types";
 
 const LP_PROVIDER_KEY_OPTIONS = ["fix-onezero", "fix-citadel", "fix-truefx", "fix-lmax", "rest-generic"];
@@ -44,6 +45,7 @@ type LpRecord = {
   credentialRef?: string | null;
   credentialUpdatedAt?: string | null;
   runtimeConfig?: Record<string, unknown> | null;
+  capabilityFlags?: Record<string, unknown> | null;
   lastConnectionTestAt?: string | null;
   lastConnectionTestStatus?: string | null;
   lastConnectionTestDetail?: string | null;
@@ -59,7 +61,6 @@ export default function Page() {
   const [editForm, setEditForm] = React.useState({
     name: "", region: "Global", bridge: "FIX_4_4",
   });
-
   React.useEffect(() => {
     apiGet<LpRecord>(`/api/lps/${id}`)
       .then(setLp)
@@ -191,6 +192,27 @@ export default function Page() {
               const fresh = await apiGet<LpRecord>(`/api/lps/${lp.id}`);
               setLp(fresh);
               setFlash(`Runtime configuration saved for ${lp.name}`);
+            }}
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Capability Flags"
+          subtitle="Free-form feature toggles & adapter capability declarations"
+        />
+        <CardBody>
+          <CapabilityFlagsEditor
+            label="LP capability flags"
+            value={lp.capabilityFlags ?? null}
+            canEdit
+            hint={<>Common LP flags: <span className="mono-tab">supportsResting</span>, <span className="mono-tab">supportsIOC</span>, <span className="mono-tab">supportsAggregation</span>, <span className="mono-tab">disableDuringRollover</span>.</>}
+            onSave={async (next) => {
+              await apiPatch(`/api/lps/${lp.id}`, { capabilityFlags: next });
+              const fresh = await apiGet<LpRecord>(`/api/lps/${lp.id}`);
+              setLp(fresh);
+              setFlash(`Capability flags saved for ${lp.name}`);
             }}
           />
         </CardBody>

@@ -11,6 +11,8 @@ import { Settings2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { CredentialPanel } from "@/components/credentials/credential-panel";
+import { FeedProviderRuntimeConfigEditor } from "@/components/feed-provider/runtime-config-editor";
+import { CapabilityFlagsEditor } from "@/components/governance/capability-flags-editor";
 import type { FeedConnectionTestResult } from "@/lib/api-types";
 
 const FEED_PROVIDER_KEY_OPTIONS = ["twelve-data", "mt5-connector", "internal-simulated"];
@@ -29,6 +31,8 @@ type FeedProvider = {
   providerKey?: string | null;
   credentialRef?: string | null;
   credentialUpdatedAt?: string | null;
+  runtimeConfig?: Record<string, unknown> | null;
+  capabilityFlags?: Record<string, unknown> | null;
   enabled?: boolean;
   lastConnectionTestAt?: string | null;
   lastConnectionTestStatus?: string | null;
@@ -152,6 +156,47 @@ export default function Page() {
               setFp(fresh);
               setFlash(r.ok ? `Connection OK: ${fp.name}` : `Connection ${r.status}: ${r.detail}`);
               return r;
+            }}
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Runtime Configuration"
+          subtitle="Provider-specific probe settings (baseUrl / probe symbol / timeouts / aliases)"
+        />
+        <CardBody>
+          <FeedProviderRuntimeConfigEditor
+            providerKey={fp.providerKey ?? null}
+            value={fp.runtimeConfig ?? null}
+            canEdit
+            onSave={async (next) => {
+              await apiPatch(`/api/feed-providers/${fp.id}`, { runtimeConfig: next });
+              const fresh = await apiGet<FeedProvider>(`/api/feed-providers/${fp.id}`);
+              setFp(fresh);
+              setFlash(`Runtime configuration saved for ${fp.name}`);
+            }}
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Capability Flags"
+          subtitle="Free-form feature toggles & adapter capability declarations"
+        />
+        <CardBody>
+          <CapabilityFlagsEditor
+            label="Feed provider capability flags"
+            value={fp.capabilityFlags ?? null}
+            canEdit
+            hint={<>Common FP flags: <span className="mono-tab">supportsLevel2</span>, <span className="mono-tab">supportsTrades</span>, <span className="mono-tab">supportsHistoricBars</span>, <span className="mono-tab">requiresApiKey</span>.</>}
+            onSave={async (next) => {
+              await apiPatch(`/api/feed-providers/${fp.id}`, { capabilityFlags: next });
+              const fresh = await apiGet<FeedProvider>(`/api/feed-providers/${fp.id}`);
+              setFp(fresh);
+              setFlash(`Capability flags saved for ${fp.name}`);
             }}
           />
         </CardBody>
