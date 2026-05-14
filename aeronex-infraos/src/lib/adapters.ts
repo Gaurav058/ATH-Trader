@@ -47,6 +47,16 @@ export function toFeedProvider(p: FeedProvider): FPView {
     latencyMs: p.latencyMs, uptimePct: p.uptimePct, tickDelayMs: p.tickDelayMs,
     symbols: p.symbols, connectedTenants: 0, state: p.state,
     qualityScore: p.qualityScore,
+    // Pass credential governance fields through verbatim.
+    providerKey: p.providerKey ?? null,
+    credentialRef: p.credentialRef ?? null,
+    credentialUpdatedAt: p.credentialUpdatedAt ?? null,
+    runtimeConfig: p.runtimeConfig ?? null,
+    capabilityFlags: p.capabilityFlags ?? null,
+    enabled: p.enabled,
+    lastConnectionTestAt: p.lastConnectionTestAt ?? null,
+    lastConnectionTestStatus: p.lastConnectionTestStatus ?? null,
+    lastConnectionTestDetail: p.lastConnectionTestDetail ?? null,
   };
 }
 
@@ -59,6 +69,16 @@ export function toLP(l: LiquidityProvider): LPView {
     bridge: bridgeMap[l.bridge] ?? "REST", state: l.state,
     avgSpread: l.avgSpread, rejectRate: l.rejectRate, slippageBps: l.slippageBps,
     routePolicies: l.routePolicies, boundTenants: 0,
+    // Credential governance — pass through verbatim (server-sanitized).
+    enabled: l.enabled,
+    providerKey: l.providerKey ?? null,
+    credentialRef: l.credentialRef ?? null,
+    credentialUpdatedAt: l.credentialUpdatedAt ?? null,
+    runtimeConfig: l.runtimeConfig ?? null,
+    capabilityFlags: l.capabilityFlags ?? null,
+    lastConnectionTestAt: l.lastConnectionTestAt ?? null,
+    lastConnectionTestStatus: l.lastConnectionTestStatus ?? null,
+    lastConnectionTestDetail: l.lastConnectionTestDetail ?? null,
   };
 }
 

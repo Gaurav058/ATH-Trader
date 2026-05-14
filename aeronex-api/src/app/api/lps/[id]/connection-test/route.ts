@@ -1,13 +1,19 @@
 import { authorize, json, json404, INFRAOS_WRITE, isCtx } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
+import { runLpConnectionTest } from "@/lib/lp/connection-test";
+import { maskCredentialRef } from "@/lib/lp/governance";
 
 /**
  * POST /api/lps/:id/connection-test — InfraOS-only LP route-state probe.
  *
- * No synthetic telemetry: we only report the last-known DB state plus the
- * count of active tenant bindings. When a real LP telemetry/FIX heartbeat
- * source is wired, replace this body with a live probe.
+ * Phase 2: now uses the shared `runLpConnectionTest` helper which validates
+ * that the credential reference resolves at runtime. The result is stamped
+ * onto the LP row (`lastConnectionTestAt / Status / Detail`) so the next GET
+ * sees it without another POST.
+ *
+ * A real FIX/REST heartbeat probe is still pending — see the helper file
+ * for the upgrade path.
  */
 export async function POST(req: Request, ctxParams: { params: Promise<{ id: string }> }) {
   const ctx = await authorize(req, { realms: ["INFRAOS"], roles: INFRAOS_WRITE });
@@ -16,17 +22,11 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
   const { id } = await ctxParams.params;
   const lp = await prisma.liquidityProvider.findUnique({
     where: { id },
-    include: { _count: { select: { bindings: true } } },
+    select: { id: true, name: true, providerKey: true, credentialRef: true },
   });
   if (!lp) return json404("Liquidity provider not found");
 
-  const testedAt = new Date().toISOString();
-  const result = {
-    ok: lp.state === "RUNNING",
-    status: lp.state,
-    detail: `LP ${lp.name} (${lp.bridge}) state=${lp.state}; ${lp._count.bindings} tenant binding(s). No live FIX/REST heartbeat source wired — reporting persisted state only.`,
-    testedAt,
-  };
+  const result = await runLpConnectionTest(id);
 
   await audit({
     actorUserId: ctx.userId,
@@ -36,7 +36,13 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
     targetType: "LP",
     targetId: id,
     severity: result.ok ? "INFO" : "WARN",
-    payload: { state: lp.state, bridge: lp.bridge, region: lp.region, testedAt },
+    payload: {
+      providerKey: lp.providerKey,
+      credentialReferencePreview: maskCredentialRef(lp.credentialRef),
+      status: result.status,
+      detail: result.detail,
+      testedAt: result.testedAt,
+    },
   });
 
   return json(result);

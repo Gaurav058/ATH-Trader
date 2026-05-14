@@ -6,10 +6,14 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiGet, apiPatch, ApiError } from "@/lib/api-client";
+import { apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { Settings2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
+import { CredentialPanel } from "@/components/credentials/credential-panel";
+import type { FeedConnectionTestResult } from "@/lib/api-types";
+
+const FEED_PROVIDER_KEY_OPTIONS = ["twelve-data", "mt5-connector", "internal-simulated"];
 
 type Binding = {
   id: string; tenantId: string; providerId: string;
@@ -21,6 +25,14 @@ type FeedProvider = {
   latencyMs: number; uptimePct: string | number; tickDelayMs: number;
   symbols: number; state: string; qualityScore: number;
   bindings?: Binding[];
+  // Credential governance — server-sanitized.
+  providerKey?: string | null;
+  credentialRef?: string | null;
+  credentialUpdatedAt?: string | null;
+  enabled?: boolean;
+  lastConnectionTestAt?: string | null;
+  lastConnectionTestStatus?: string | null;
+  lastConnectionTestDetail?: string | null;
 };
 
 export default function Page() {
@@ -85,6 +97,15 @@ export default function Page() {
             <Row k="Uptime 30d" v={`${fp.uptimePct}%`} />
             <Row k="Symbols" v={fp.symbols} />
             <Row k="Connected tenants" v={fp.bindings?.length ?? 0} />
+            <Row k="Provider key" v={<span className="mono-tab">{fp.providerKey ?? "—"}</span>} />
+            <Row
+              k="Credential"
+              v={
+                fp.credentialRef
+                  ? <Badge tone={fp.enabled === false ? "warn" : "good"}>{fp.enabled === false ? "SET · DISABLED" : "SET"}</Badge>
+                  : <Badge tone="bad">NOT SET</Badge>
+              }
+            />
           </CardBody>
         </Card>
 
@@ -98,6 +119,43 @@ export default function Page() {
           </CardBody>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader title="Credential & Connection" subtitle="Adapter selector, credential reference, and live connection check" />
+        <CardBody>
+          <CredentialPanel
+            resourceLabel={fp.name}
+            providerKey={fp.providerKey ?? null}
+            providerKeyOptions={FEED_PROVIDER_KEY_OPTIONS}
+            credentialRef={fp.credentialRef ?? null}
+            credentialUpdatedAt={fp.credentialUpdatedAt ?? null}
+            enabled={fp.enabled}
+            lastTest={{
+              at: fp.lastConnectionTestAt ?? null,
+              status: fp.lastConnectionTestStatus ?? null,
+              detail: fp.lastConnectionTestDetail ?? null,
+            }}
+            canEdit
+            onSave={async ({ providerKey, credentialRef }) => {
+              await apiPatch(`/api/feed-providers/${fp.id}`, {
+                providerKey: providerKey ?? undefined,
+                credentialRef: credentialRef ?? null,
+              });
+              // Re-fetch so credentialUpdatedAt / lastTest reflect the new state.
+              const fresh = await apiGet<FeedProvider>(`/api/feed-providers/${fp.id}`);
+              setFp(fresh);
+              setFlash(`Credential reference updated for ${fp.name}`);
+            }}
+            onTest={async () => {
+              const r = await apiPost<FeedConnectionTestResult>(`/api/feed-providers/${fp.id}/connection-test`, {});
+              const fresh = await apiGet<FeedProvider>(`/api/feed-providers/${fp.id}`);
+              setFp(fresh);
+              setFlash(r.ok ? `Connection OK: ${fp.name}` : `Connection ${r.status}: ${r.detail}`);
+              return r;
+            }}
+          />
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader

@@ -13,8 +13,14 @@ import { apiPost, apiPatch, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { toLP } from "@/lib/adapters";
-import type { LiquidityProvider as ApiLP } from "@/lib/api-types";
+import type { LiquidityProvider as ApiLP, LpConnectionTestResult } from "@/lib/api-types";
 import { SYNTHETIC_PANELS_HIDDEN, syntheticPanelNotice } from "@/lib/public-prod";
+import { CredentialPanel } from "@/components/credentials/credential-panel";
+
+// Known LP adapter keys (forward-looking — no registry yet, so this is a hint
+// list only; the CredentialPanel falls back to free-text input when the field
+// is unrecognised).
+const LP_PROVIDER_KEY_OPTIONS = ["fix-onezero", "fix-citadel", "fix-truefx", "fix-lmax", "rest-generic"];
 
 export default function Page() {
   const { openEntity } = useShell();
@@ -48,6 +54,11 @@ export default function Page() {
     { key: "bridge",  header: "Bridge",    render: (l) => <Badge tone="info">{l.bridge}</Badge> },
     { key: "env",     header: "Env",       render: (l) => <Badge tone={l.environment === "PROD" ? "bad" : "warn"}>{l.environment}</Badge> },
     { key: "state",   header: "State",     render: (l) => <Badge tone={l.state === "RUNNING" ? "good" : l.state === "DEGRADED" || l.state === "FAILOVER_ACTIVE" ? "warn" : "bad"}>{l.state.replace("_"," ")}</Badge> },
+    { key: "cred",    header: "Credential", render: (l) => (
+      l.credentialRef
+        ? <Badge tone={l.enabled === false ? "warn" : "good"}>{l.enabled === false ? "SET · OFF" : "SET"}</Badge>
+        : <Badge tone="bad">NOT SET</Badge>
+    ) },
     { key: "spread",  header: "Avg Spread", align: "right", render: (l) => <span className="mono-tab">{l.avgSpread}</span> },
     { key: "reject",  header: "Reject %",   align: "right", render: (l) => <span className="mono-tab">{l.rejectRate}%</span> },
     { key: "slip",    header: "Slippage",   align: "right", render: (l) => <span className="mono-tab">{l.slippageBps} bps</span> },
@@ -127,7 +138,7 @@ export default function Page() {
         </div>
       )}
 
-      <Modal open={!!editLP} onClose={() => setEditLP(null)} title={`LP Settings — ${editLP?.name ?? ""}`} width={520}>
+      <Modal open={!!editLP} onClose={() => setEditLP(null)} title={`LP Settings — ${editLP?.name ?? ""}`} width={680}>
         <form onSubmit={async (e) => {
           e.preventDefault();
           if (!editLP) return;
@@ -167,6 +178,42 @@ export default function Page() {
             <Button type="submit" size="sm" variant="brand">Save Settings</Button>
           </div>
         </form>
+
+        {editLP && (
+          <div className="mt-4 border-t border-line pt-4">
+            <CredentialPanel
+              resourceLabel={`${editLP.name} (${editLP.id})`}
+              providerKey={editLP.providerKey ?? null}
+              providerKeyOptions={LP_PROVIDER_KEY_OPTIONS}
+              credentialRef={editLP.credentialRef ?? null}
+              credentialUpdatedAt={editLP.credentialUpdatedAt ?? null}
+              enabled={editLP.enabled}
+              canEdit
+              lastTest={{
+                at: editLP.lastConnectionTestAt ?? null,
+                status: editLP.lastConnectionTestStatus ?? null,
+                detail: editLP.lastConnectionTestDetail ?? null,
+              }}
+              onSave={async ({ providerKey, credentialRef }) => {
+                if (!editLP) return;
+                await apiPatch(`/api/lps/${editLP.id}`, { providerKey, credentialRef });
+                setFlash(`Credential reference saved for ${editLP.name}`);
+                refresh();
+              }}
+              onTest={async () => {
+                if (!editLP) throw new Error("No LP selected");
+                const result = await apiPost<LpConnectionTestResult>(`/api/lps/${editLP.id}/connection-test`, {});
+                refresh();
+                return {
+                  ok: result.ok,
+                  status: result.status,
+                  detail: result.detail,
+                  testedAt: result.testedAt,
+                };
+              }}
+            />
+          </div>
+        )}
       </Modal>
 
       <div className="grid gap-3 lg:grid-cols-2">

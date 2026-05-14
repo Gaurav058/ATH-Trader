@@ -684,6 +684,16 @@ model LiquidityProvider {
   lastConnectionTestStatus String?
   lastConnectionTestDetail String?
 
+  // credentials (migration 20260514000000_lp_credentials_governance)
+  // Pointer to a secret (e.g. "env:ONEZERO_FIX_PASSWORD", "file:///run/secrets/foo").
+  // Raw secret values are NEVER stored — only the reference. The runtime resolves
+  // the reference via resolveCredentialReferenceValue() identically to FeedProvider.
+  providerKey         String?
+  credentialRef       String?
+  credentialUpdatedAt DateTime?
+  runtimeConfig       Json?
+  capabilityFlags     Json?
+
   bindings TenantLPBinding[]
 
   @@index([enabled, state])

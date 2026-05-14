@@ -32,6 +32,25 @@ export type FeedProvider = {
   latencyMs: number; uptimePct: number; tickDelayMs: number; symbols: number;
   state: "RUNNING" | "DEGRADED" | "FAILOVER_ACTIVE" | "DOWN";
   qualityScore: number;
+  // Credential governance (server-sanitized — never returns raw secrets).
+  providerKey?: string | null;
+  credentialRef?: string | null;            // pointer to a secret; raw values never leave server
+  credentialUpdatedAt?: string | null;      // ISO timestamp of last credential rotation
+  runtimeConfig?: Record<string, unknown> | null;
+  capabilityFlags?: Record<string, unknown> | null;
+  enabled?: boolean;
+  lastConnectionTestAt?: string | null;
+  lastConnectionTestStatus?: string | null;
+  lastConnectionTestDetail?: string | null;
+};
+
+export type FeedConnectionTestResult = {
+  providerId: string;
+  providerKey: string | null;
+  ok: boolean;
+  status: "ok" | "misconfigured" | "unsupported" | "failed";
+  detail: string;
+  testedAt: string;
 };
 
 export type LiquidityProvider = {
@@ -40,6 +59,25 @@ export type LiquidityProvider = {
   bridge: "FIX_4_4" | "FIX_5_0" | "PROPRIETARY" | "REST";
   state: "RUNNING" | "DEGRADED" | "FAILOVER_ACTIVE" | "DOWN";
   avgSpread: number; rejectRate: number; slippageBps: number; routePolicies: number;
+  // Credential governance — mirrors FeedProvider model (server-sanitized).
+  enabled?: boolean;
+  providerKey?: string | null;
+  credentialRef?: string | null;
+  credentialUpdatedAt?: string | null;
+  runtimeConfig?: Record<string, unknown> | null;
+  capabilityFlags?: Record<string, unknown> | null;
+  lastConnectionTestAt?: string | null;
+  lastConnectionTestStatus?: string | null;
+  lastConnectionTestDetail?: string | null;
+};
+
+export type LpConnectionTestResult = {
+  lpId: string;
+  providerKey: string | null;
+  ok: boolean;
+  status: "ok" | "misconfigured" | "unsupported" | "failed";
+  detail: string;
+  testedAt: string;
 };
 
 export type Account = {

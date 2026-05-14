@@ -9,12 +9,17 @@ import { useShell } from "@/components/shell/shell-context";
 import type { FeedProvider } from "@/types";
 import { Radio, Zap, Settings2, Plug, Cable } from "lucide-react";
 import { useApi } from "@/lib/use-api";
-import { apiPatch, ApiError } from "@/lib/api-client";
+import { apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { toFeedProvider } from "@/lib/adapters";
-import type { FeedProvider as ApiFP } from "@/lib/api-types";
+import type { FeedProvider as ApiFP, FeedConnectionTestResult } from "@/lib/api-types";
+import { CredentialPanel } from "@/components/credentials/credential-panel";
 import Link from "next/link";
+
+// Curated set of provider keys offered in the dropdown. Free-text fallback is
+// supported by the panel — but for ops sanity we list the registered adapters.
+const FEED_PROVIDER_KEY_OPTIONS = ["twelve-data", "mt5-connector", "internal-simulated"];
 
 export default function Page() {
   const { openEntity } = useShell();
@@ -52,6 +57,15 @@ export default function Page() {
     { key: "symbols",   header: "Symbols", align: "right", render: (f) => <span className="mono-tab">{f.symbols}</span> },
     { key: "tenants",   header: "Tenants", align: "right", render: (f) => <span className="mono-tab">{f.connectedTenants}</span> },
     { key: "quality",   header: "Quality", align: "right", render: (f) => <Badge tone={f.qualityScore >= 90 ? "good" : f.qualityScore >= 75 ? "warn" : "bad"}>{f.qualityScore}</Badge> },
+    {
+      key: "credential",
+      header: "Credential",
+      align: "right",
+      render: (f) =>
+        f.credentialRef
+          ? <Badge tone={f.enabled === false ? "warn" : "good"}>{f.enabled === false ? "SET · OFF" : "SET"}</Badge>
+          : <Badge tone="bad">NOT SET</Badge>,
+    },
     { key: "actions", header: "", align: "right", render: (f) => (
       <button onClick={(e) => { e.stopPropagation(); setEditFP(f); }}
         className="rounded p-1 text-fgdim hover:bg-brand-500/10 hover:text-brand-300 transition-colors" title="Provider Settings">
@@ -98,42 +112,77 @@ export default function Page() {
         </CardBody>
       </Card>
 
-      <Modal open={!!editFP} onClose={() => setEditFP(null)} title={`Provider Settings — ${editFP?.name ?? ""}`} width={480}>
-        <form onSubmit={async (e) => {
-          e.preventDefault();
-          if (!editFP) return;
-          try {
-            await apiPatch(`/api/feed-providers/${editFP.id}`, { mode: fpForm.mode });
-            setFlash(`Settings saved for ${editFP.name}`); setEditFP(null); refresh();
-          } catch (err) { setFlash(err instanceof ApiError ? err.message : "Failed to save provider settings"); }
-        }} className="space-y-3">
-          <label className="block text-xs text-fgdim"><div className="mb-1">Provider ID</div><Input value={editFP?.id ?? ""} disabled className="opacity-60" /></label>
-          <label className="block text-xs text-fgdim"><div className="mb-1">Provider Name</div><Input value={editFP?.name ?? ""} disabled className="opacity-60" /></label>
-          <label className="block text-xs text-fgdim"><div className="mb-1">Mode</div>
-            <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg" value={fpForm.mode} onChange={(e) => setFPForm(f => ({ ...f, mode: e.target.value }))}>
-              {["PRIMARY", "HOT_STANDBY", "COLD_STANDBY", "AGGREGATED"].map(m => <option key={m}>{m}</option>)}
-            </select>
-          </label>
-          <div className="border-t border-line pt-3 text-xs font-medium text-fgdim">Failover Thresholds</div>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="block text-xs text-fgdim"><div className="mb-1">Tick Delay Trigger (ms)</div>
-              <input type="number" value={fpForm.tickDelayThreshold} onChange={(e) => setFPForm(f => ({ ...f, tickDelayThreshold: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+      <Modal open={!!editFP} onClose={() => setEditFP(null)} title={`Provider Settings — ${editFP?.name ?? ""}`} width={640}>
+        <div className="space-y-4">
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            if (!editFP) return;
+            try {
+              await apiPatch(`/api/feed-providers/${editFP.id}`, { mode: fpForm.mode });
+              setFlash(`Settings saved for ${editFP.name}`); refresh();
+            } catch (err) { setFlash(err instanceof ApiError ? err.message : "Failed to save provider settings"); }
+          }} className="space-y-3">
+            <label className="block text-xs text-fgdim"><div className="mb-1">Provider ID</div><Input value={editFP?.id ?? ""} disabled className="opacity-60" /></label>
+            <label className="block text-xs text-fgdim"><div className="mb-1">Provider Name</div><Input value={editFP?.name ?? ""} disabled className="opacity-60" /></label>
+            <label className="block text-xs text-fgdim"><div className="mb-1">Mode</div>
+              <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg" value={fpForm.mode} onChange={(e) => setFPForm(f => ({ ...f, mode: e.target.value }))}>
+                {["PRIMARY", "HOT_STANDBY", "COLD_STANDBY", "AGGREGATED"].map(m => <option key={m}>{m}</option>)}
+              </select>
             </label>
-            <label className="block text-xs text-fgdim"><div className="mb-1">Error Rate Trigger (%)</div>
-              <input type="number" step="0.5" value={fpForm.errorRateThreshold} onChange={(e) => setFPForm(f => ({ ...f, errorRateThreshold: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
-            </label>
-            <label className="block text-xs text-fgdim"><div className="mb-1">Heartbeat Missed (intervals)</div>
-              <input type="number" value={fpForm.heartbeatMissed} onChange={(e) => setFPForm(f => ({ ...f, heartbeatMissed: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
-            </label>
-            <label className="block text-xs text-fgdim"><div className="mb-1">Cooldown (seconds)</div>
-              <input type="number" value={fpForm.cooldownSec} onChange={(e) => setFPForm(f => ({ ...f, cooldownSec: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
-            </label>
-          </div>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" size="sm" variant="outline" onClick={() => setEditFP(null)}>Cancel</Button>
-            <Button type="submit" size="sm" variant="brand">Save Settings</Button>
-          </div>
-        </form>
+            <div className="border-t border-line pt-3 text-xs font-medium text-fgdim">Failover Thresholds</div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs text-fgdim"><div className="mb-1">Tick Delay Trigger (ms)</div>
+                <input type="number" value={fpForm.tickDelayThreshold} onChange={(e) => setFPForm(f => ({ ...f, tickDelayThreshold: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+              </label>
+              <label className="block text-xs text-fgdim"><div className="mb-1">Error Rate Trigger (%)</div>
+                <input type="number" step="0.5" value={fpForm.errorRateThreshold} onChange={(e) => setFPForm(f => ({ ...f, errorRateThreshold: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+              </label>
+              <label className="block text-xs text-fgdim"><div className="mb-1">Heartbeat Missed (intervals)</div>
+                <input type="number" value={fpForm.heartbeatMissed} onChange={(e) => setFPForm(f => ({ ...f, heartbeatMissed: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+              </label>
+              <label className="block text-xs text-fgdim"><div className="mb-1">Cooldown (seconds)</div>
+                <input type="number" value={fpForm.cooldownSec} onChange={(e) => setFPForm(f => ({ ...f, cooldownSec: e.target.value }))} className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg focus:outline-none" />
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" size="sm" variant="outline" onClick={() => setEditFP(null)}>Close</Button>
+              <Button type="submit" size="sm" variant="brand">Save Settings</Button>
+            </div>
+          </form>
+
+          {editFP && (
+            <div className="border-t border-line pt-4">
+              <CredentialPanel
+                resourceLabel={editFP.name}
+                providerKey={editFP.providerKey ?? null}
+                providerKeyOptions={FEED_PROVIDER_KEY_OPTIONS}
+                credentialRef={editFP.credentialRef ?? null}
+                credentialUpdatedAt={editFP.credentialUpdatedAt ?? null}
+                enabled={editFP.enabled}
+                lastTest={{
+                  at: editFP.lastConnectionTestAt ?? null,
+                  status: editFP.lastConnectionTestStatus ?? null,
+                  detail: editFP.lastConnectionTestDetail ?? null,
+                }}
+                canEdit
+                onSave={async ({ providerKey, credentialRef }) => {
+                  await apiPatch(`/api/feed-providers/${editFP.id}`, {
+                    providerKey: providerKey ?? undefined,
+                    credentialRef: credentialRef ?? null,
+                  });
+                  setFlash(`Credential reference updated for ${editFP.name}`);
+                  refresh();
+                }}
+                onTest={async () => {
+                  const r = await apiPost<FeedConnectionTestResult>(`/api/feed-providers/${editFP.id}/connection-test`, {});
+                  setFlash(r.ok ? `Connection OK: ${editFP.name}` : `Connection ${r.status}: ${r.detail}`);
+                  refresh();
+                  return r;
+                }}
+              />
+            </div>
+          )}
+        </div>
       </Modal>
 
       <div className="grid gap-3 lg:grid-cols-2">

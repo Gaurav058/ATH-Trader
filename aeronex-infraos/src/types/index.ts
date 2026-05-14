@@ -56,6 +56,16 @@ export interface FeedProvider {
   connectedTenants: number;
   state: ServiceState;
   qualityScore: number;
+  // Credential governance (server-sanitized — raw secrets never reach the client).
+  providerKey?: string | null;
+  credentialRef?: string | null;
+  credentialUpdatedAt?: string | null;
+  runtimeConfig?: Record<string, unknown> | null;
+  capabilityFlags?: Record<string, unknown> | null;
+  enabled?: boolean;
+  lastConnectionTestAt?: string | null;
+  lastConnectionTestStatus?: string | null;
+  lastConnectionTestDetail?: string | null;
 }
 
 export interface LiquidityProvider {
@@ -70,6 +80,16 @@ export interface LiquidityProvider {
   slippageBps: number;
   routePolicies: number;
   boundTenants: number;
+  // Credential governance — server-sanitized; raw secrets never reach the client.
+  enabled?: boolean;
+  providerKey?: string | null;
+  credentialRef?: string | null;
+  credentialUpdatedAt?: string | null;
+  runtimeConfig?: Record<string, unknown> | null;
+  capabilityFlags?: Record<string, unknown> | null;
+  lastConnectionTestAt?: string | null;
+  lastConnectionTestStatus?: string | null;
+  lastConnectionTestDetail?: string | null;
 }
 
 export interface SymbolMaster {

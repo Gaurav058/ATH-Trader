@@ -2,6 +2,7 @@ import { authorize, json, json400, json404, INFRAOS_READ, INFRAOS_WRITE, isCtx }
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
+import { auditSafeLpPayload } from "@/lib/lp/governance";
 
 /** GET /api/lps/:id — single LP detail. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -19,12 +20,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
 /** PATCH /api/lps/:id — update LP settings. */
 const PatchLP = z.object({
+  // Existing operational fields.
   name:        z.string().min(1).optional(),
   region:      z.string().min(1).optional(),
   bridge:      z.enum(["FIX_4_4", "FIX_5_0", "PROPRIETARY", "REST"]).optional(),
   environment: z.enum(["PROD", "STAGE", "DEV"]).optional(),
   state:       z.enum(["RUNNING", "DEGRADED", "DOWN", "FAILOVER_ACTIVE", "UNKNOWN"]).optional(),
-  enabled:     z.boolean().optional(), // governance toggle: maps to state RUNNING/DOWN since no dedicated column yet
+  enabled:     z.boolean().optional(),
+
+  // Credential governance — Phase 2 (migration 20260514000000_lp_credentials_governance).
+  providerKey:     z.string().min(1).nullable().optional(),
+  credentialRef:   z.string().min(1).nullable().optional(),
+  runtimeConfig:   z.record(z.any()).nullable().optional(),
+  capabilityFlags: z.record(z.any()).nullable().optional(),
 });
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -38,11 +46,25 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const existing = await prisma.liquidityProvider.findUnique({ where: { id } });
   if (!existing) return json404("Liquidity provider not found");
 
-  // Map governance `enabled` toggle onto state until a dedicated column exists.
-  const { enabled, ...rest } = parsed.data;
+  const {
+    enabled, providerKey, credentialRef, runtimeConfig, capabilityFlags,
+    ...rest
+  } = parsed.data;
+
   const data: Record<string, unknown> = { ...rest };
+
+  // Now that the LP schema has a dedicated `enabled` column (migration
+  // 20260513000000), wire the governance toggle directly. Keep `state` writes
+  // separate — callers who genuinely want to flip state pass `state` explicitly.
   if (enabled !== undefined) {
-    data.state = enabled ? "RUNNING" : "DOWN";
+    data.enabled = enabled;
+  }
+  if (providerKey !== undefined) data.providerKey = providerKey;
+  if (runtimeConfig !== undefined) data.runtimeConfig = runtimeConfig;
+  if (capabilityFlags !== undefined) data.capabilityFlags = capabilityFlags;
+  if (credentialRef !== undefined) {
+    data.credentialRef = credentialRef;
+    data.credentialUpdatedAt = credentialRef ? new Date() : null;
   }
 
   const updated = await prisma.liquidityProvider.update({
@@ -50,16 +72,36 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     data,
   });
 
+  const credentialRotated = credentialRef !== undefined && credentialRef !== existing.credentialRef;
+  const action =
+    enabled === false ? `LP disabled: ${id}` :
+    enabled === true  ? `LP enabled: ${id}`  :
+    credentialRotated ? `LP credential rotated: ${id}` :
+    `LP updated: ${id} — ${Object.keys(rest).join(", ") || "governance fields"}`;
+
   await audit({
     actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
-    action: enabled === false
-      ? `LP disabled: ${id}`
-      : enabled === true
-        ? `LP enabled: ${id}`
-        : `LP updated: ${id} — ${Object.keys(rest).join(", ")}`,
+    action,
     targetType: "LP", targetId: id,
     severity: enabled === false || data.state === "DOWN" ? "WARN" : "INFO",
-    payload: { prev: existing, next: updated, enabledToggle: enabled ?? null },
+    payload: {
+      before: auditSafeLpPayload({
+        providerKey: existing.providerKey,
+        credentialRef: existing.credentialRef,
+        runtimeConfig: existing.runtimeConfig,
+        enabled: existing.enabled,
+        capabilityFlags: existing.capabilityFlags,
+      }),
+      after: auditSafeLpPayload({
+        providerKey: providerKey === undefined ? existing.providerKey : providerKey,
+        credentialRef: credentialRef === undefined ? existing.credentialRef : credentialRef,
+        runtimeConfig: runtimeConfig === undefined ? existing.runtimeConfig : runtimeConfig,
+        enabled: enabled === undefined ? existing.enabled : enabled,
+        capabilityFlags: capabilityFlags === undefined ? existing.capabilityFlags : capabilityFlags,
+      }),
+      enabledToggle: enabled ?? null,
+      credentialRotated,
+    },
   });
 
   return json(updated);
