@@ -16,6 +16,7 @@ import {
 import { buildDefaultFixAdapters, FIX_GENERIC_PROVIDER_KEY } from "@/lib/lp/providers/fix-generic";
 import { RestGenericLpAdapter, REST_GENERIC_PROVIDER_KEY } from "@/lib/lp/providers/rest-generic";
 import { ProprietaryStubLpAdapter, PROPRIETARY_STUB_PROVIDER_KEY } from "@/lib/lp/providers/proprietary-stub";
+import { FastForexLpAdapter, FASTFOREX_PROVIDER_KEY } from "@/lib/lp/providers/fastforex";
 import type { LpAdapter, LpProviderRuntimeContext } from "@/lib/lp/adapter";
 import type { LpBridgeKind, LpRuntimeEnvironment } from "@/lib/lp/types";
 
@@ -31,6 +32,9 @@ export function ensureLpRegistry() {
   }
   if (!hasLpAdapter(PROPRIETARY_STUB_PROVIDER_KEY)) {
     registerLpAdapter(new ProprietaryStubLpAdapter());
+  }
+  if (!hasLpAdapter(FASTFOREX_PROVIDER_KEY)) {
+    registerLpAdapter(new FastForexLpAdapter());
   }
   registryInitialized = true;
 }

@@ -16,7 +16,7 @@ import { CapabilityFlagsEditor } from "@/components/governance/capability-flags-
 import { LpConnectionTestHistory } from "@/components/lp/connection-test-history";
 import type { LpConnectionTestResult } from "@/lib/api-types";
 
-const LP_PROVIDER_KEY_OPTIONS = ["fix-onezero", "fix-citadel", "fix-truefx", "fix-lmax", "rest-generic"];
+const LP_PROVIDER_KEY_OPTIONS = ["fastforex", "fix-onezero", "fix-citadel", "fix-truefx", "fix-lmax", "rest-generic"];
 
 type LpBinding = {
   id: string;

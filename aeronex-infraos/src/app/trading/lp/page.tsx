@@ -22,7 +22,7 @@ import { CapabilityFlagsEditor } from "@/components/governance/capability-flags-
 // Known LP adapter keys (forward-looking — no registry yet, so this is a hint
 // list only; the CredentialPanel falls back to free-text input when the field
 // is unrecognised).
-const LP_PROVIDER_KEY_OPTIONS = ["fix-onezero", "fix-citadel", "fix-truefx", "fix-lmax", "rest-generic"];
+const LP_PROVIDER_KEY_OPTIONS = ["fastforex", "fix-onezero", "fix-citadel", "fix-truefx", "fix-lmax", "rest-generic"];
 
 export default function Page() {
   const { openEntity } = useShell();

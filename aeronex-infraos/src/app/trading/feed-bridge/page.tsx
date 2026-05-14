@@ -31,8 +31,11 @@ export default function Page() {
   const lps: LiquidityProvider[] = lpData ? lpData.map(toLP) : [];
   const [flash, setFlash] = React.useState<string | null>(null);
   const [failing, setFailing] = React.useState(false);
-  const [hideDisabled, setHideDisabled] = React.useState(true);
-  const [hideDisabledLP, setHideDisabledLP] = React.useState(true);
+  // Show disabled by default — operators need to be able to find an LP/FP they
+  // just toggled off in order to flip it back on. The "Hide disabled" chip lets
+  // them declutter once the catalog is large.
+  const [hideDisabled, setHideDisabled] = React.useState(false);
+  const [hideDisabledLP, setHideDisabledLP] = React.useState(false);
   const [editFP, setEditFP] = React.useState<FeedProvider | null>(null);
   // "Non-usable" = explicitly disabled. By default the operator only sees usable providers.
   const visibleFPs = hideDisabled ? feedProviders.filter(f => f.enabled !== false) : feedProviders;
@@ -238,11 +241,11 @@ export default function Page() {
               <label className="flex cursor-pointer items-center gap-1.5 text-2xs text-fgdim hover:text-fg">
                 <input
                   type="checkbox"
-                  checked={!hideDisabled}
-                  onChange={(e) => setHideDisabled(!e.target.checked)}
+                  checked={hideDisabled}
+                  onChange={(e) => setHideDisabled(e.target.checked)}
                   className="h-3 w-3 accent-brand-500"
                 />
-                Show disabled ({feedProviders.filter(f => f.enabled === false).length})
+                Hide disabled ({feedProviders.filter(f => f.enabled === false).length})
               </label>
               <Badge tone="info">Normalized feed catalog</Badge>
             </div>
@@ -250,9 +253,15 @@ export default function Page() {
         />
         <CardBody>
           <DataGrid rows={visibleFPs} columns={columns} onRowClick={(f) => openEntity({ kind: "feed", id: f.id })} />
-          {visibleFPs.length === 0 && feedProviders.length > 0 && (
-            <div className="border-t border-line px-3 py-3 text-center text-2xs text-fgdim">
-              All providers are disabled. Toggle <span className="font-medium text-fg">Show disabled</span> above to manage them.
+          {visibleFPs.length === 0 && feedProviders.length > 0 && hideDisabled && (
+            <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-3 text-2xs text-fgdim">
+              <span>{feedProviders.filter(f => f.enabled === false).length} provider(s) are hidden by the disabled filter.</span>
+              <button
+                onClick={() => setHideDisabled(false)}
+                className="rounded border border-brand-500/40 bg-brand-500/10 px-2 py-1 text-xs font-medium text-brand-300 hover:bg-brand-500/20"
+              >
+                Show disabled
+              </button>
             </div>
           )}
         </CardBody>
@@ -267,11 +276,11 @@ export default function Page() {
               <label className="flex cursor-pointer items-center gap-1.5 text-2xs text-fgdim hover:text-fg">
                 <input
                   type="checkbox"
-                  checked={!hideDisabledLP}
-                  onChange={(e) => setHideDisabledLP(!e.target.checked)}
+                  checked={hideDisabledLP}
+                  onChange={(e) => setHideDisabledLP(e.target.checked)}
                   className="h-3 w-3 accent-brand-500"
                 />
-                Show disabled ({lps.filter(l => l.enabled === false).length})
+                Hide disabled ({lps.filter(l => l.enabled === false).length})
               </label>
               <Link href="/trading/lp" className="rounded border border-line bg-ink-700 px-2 py-1 text-2xs text-fgdim hover:text-fg" onClick={(e) => e.stopPropagation()}>
                 Manage LPs →
@@ -281,9 +290,15 @@ export default function Page() {
         />
         <CardBody>
           <DataGrid rows={visibleLPs} columns={lpColumns} onRowClick={(l) => openEntity({ kind: "lp", id: l.id })} />
-          {visibleLPs.length === 0 && lps.length > 0 && (
-            <div className="border-t border-line px-3 py-3 text-center text-2xs text-fgdim">
-              All LPs are disabled. Toggle <span className="font-medium text-fg">Show disabled</span> above to manage them.
+          {visibleLPs.length === 0 && lps.length > 0 && hideDisabledLP && (
+            <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-3 text-2xs text-fgdim">
+              <span>{lps.filter(l => l.enabled === false).length} LP(s) are hidden by the disabled filter.</span>
+              <button
+                onClick={() => setHideDisabledLP(false)}
+                className="rounded border border-brand-500/40 bg-brand-500/10 px-2 py-1 text-xs font-medium text-brand-300 hover:bg-brand-500/20"
+              >
+                Show disabled
+              </button>
             </div>
           )}
           {lps.length === 0 && (
