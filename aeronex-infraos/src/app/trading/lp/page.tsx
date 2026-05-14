@@ -9,7 +9,7 @@ import { useShell } from "@/components/shell/shell-context";
 import type { LiquidityProvider } from "@/types";
 import { Waves, Route, Settings2 } from "lucide-react";
 import { useApi } from "@/lib/use-api";
-import { apiPost, apiPatch, ApiError } from "@/lib/api-client";
+import { apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { toLP } from "@/lib/adapters";
@@ -44,7 +44,60 @@ export default function Page() {
   const [creating, setCreating] = React.useState(false);
   const [editLP, setEditLP] = React.useState<LiquidityProvider | null>(null);
   const [editForm, setEditForm] = React.useState({ name: "", region: "Global", bridge: "FIX_4_4", spreadThreshold: "2.5", rejectThreshold: "5", slippageLimit: "10", failoverPriority: "1" });
+  // Optimistic enable/disable overrides keyed by LP id. Cleared after refresh.
+  const [optimisticLP, setOptimisticLP] = React.useState<Record<string, boolean>>({});
+  const [deletingLP, setDeletingLP] = React.useState<string | null>(null);
+  const [hideDisabledLP, setHideDisabledLP] = React.useState(false);
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); } }, [flash]);
+
+  // Apply optimistic overrides on top of server data so toggles flip instantly.
+  const lpsWithOptimistic = lps.map((l) =>
+    l.id in optimisticLP ? { ...l, enabled: optimisticLP[l.id] } : l,
+  );
+  const disabledCount = lpsWithOptimistic.filter((l) => l.enabled === false).length;
+  const visibleLPs = hideDisabledLP
+    ? lpsWithOptimistic.filter((l) => l.enabled !== false)
+    : lpsWithOptimistic;
+
+  async function toggleLPEnabled(l: LiquidityProvider) {
+    const next = l.enabled === false; // if currently disabled, enable
+    setOptimisticLP((prev) => ({ ...prev, [l.id]: next }));
+    try {
+      await apiPatch(`/api/lps/${l.id}`, { enabled: next });
+      setFlash(`${l.name} ${next ? "enabled" : "disabled"}`);
+      refresh();
+      setOptimisticLP((prev) => {
+        const n = { ...prev };
+        delete n[l.id];
+        return n;
+      });
+    } catch (err) {
+      setOptimisticLP((prev) => {
+        const n = { ...prev };
+        delete n[l.id];
+        return n;
+      });
+      setFlash(err instanceof ApiError ? err.message : `Failed to ${next ? "enable" : "disable"} ${l.name}`);
+    }
+  }
+
+  async function deleteLP(l: LiquidityProvider) {
+    const confirmed = typeof window !== "undefined"
+      ? window.confirm(`Delete LP "${l.name}" (${l.id})?\n\nThis is permanent. It will fail if there are active tenant bindings — remove those first.`)
+      : false;
+    if (!confirmed) return;
+    setDeletingLP(l.id);
+    try {
+      await apiDelete(`/api/lps/${l.id}`);
+      setFlash(`Deleted LP ${l.name}`);
+      if (editLP?.id === l.id) setEditLP(null);
+      refresh();
+    } catch (err) {
+      setFlash(err instanceof ApiError ? err.message : `Failed to delete ${l.name}`);
+    } finally {
+      setDeletingLP(null);
+    }
+  }
 
   React.useEffect(() => {
     if (editLP) {
@@ -77,6 +130,20 @@ export default function Page() {
     { key: "slip",    header: "Slippage",   align: "right", render: (l) => <span className="mono-tab">{l.slippageBps} bps</span> },
     { key: "pol",     header: "Policies",   align: "right", render: (l) => <span className="mono-tab">{l.routePolicies}</span> },
     { key: "bound",   header: "Tenants",    align: "right", render: (l) => <span className="mono-tab">{l.boundTenants}</span> },
+    { key: "enabled", header: "On", align: "right", render: (l) => {
+      const on = l.enabled !== false;
+      return (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); toggleLPEnabled(l); }}
+          title={on ? "Disable LP" : "Enable LP"}
+          aria-pressed={on}
+          className={`inline-flex h-4 w-8 items-center rounded-full border transition-colors ${on ? "border-good/50 bg-good/30" : "border-line bg-ink-700"}`}
+        >
+          <span className={`inline-block h-3 w-3 transform rounded-full bg-fg shadow transition-transform ${on ? "translate-x-4" : "translate-x-0.5"}`} />
+        </button>
+      );
+    } },
     { key: "actions", header: "", align: "right", render: (l) => (
       <button onClick={(e) => { e.stopPropagation(); setEditLP(l); }}
         className="rounded p-1 text-fgdim hover:bg-brand-500/10 hover:text-brand-300 transition-colors" title="LP Settings">
@@ -106,7 +173,24 @@ export default function Page() {
       />
 
       <Card>
-        <CardHeader title="Provider Catalog" right={<Badge tone={SYNTHETIC_PANELS_HIDDEN ? "warn" : "info"}>{SYNTHETIC_PANELS_HIDDEN ? "Bridge metrics disabled" : "Bridge / Execution"}</Badge>} />
+        <CardHeader
+          title="Provider Catalog"
+          right={
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setHideDisabledLP((v) => !v)}
+                className={`rounded border px-2 py-0.5 text-2xs uppercase tracking-wider transition-colors ${hideDisabledLP ? "border-brand-500/60 bg-brand-500/10 text-brand-300" : "border-line text-fgdim hover:text-fg"}`}
+                title={hideDisabledLP ? "Show all LPs" : "Hide disabled LPs"}
+              >
+                Hide disabled ({disabledCount})
+              </button>
+              <Badge tone={SYNTHETIC_PANELS_HIDDEN ? "warn" : "info"}>
+                {SYNTHETIC_PANELS_HIDDEN ? "Bridge metrics disabled" : "Bridge / Execution"}
+              </Badge>
+            </div>
+          }
+        />
         <CardBody>
           {SYNTHETIC_PANELS_HIDDEN && (
             <div className="mb-3 rounded border border-line bg-ink-800 p-2 text-xs text-fgdim">
@@ -114,7 +198,7 @@ export default function Page() {
               {" "}Admin CRUD remains enabled; metric columns show the last stored value which may not reflect a real LP session.
             </div>
           )}
-          <DataGrid rows={lps} columns={columns} onRowClick={(l) => openEntity({ kind: "lp", id: l.id })} />
+          <DataGrid rows={visibleLPs} columns={columns} onRowClick={(l) => openEntity({ kind: "lp", id: l.id })} />
         </CardBody>
       </Card>
 
@@ -390,6 +474,49 @@ export default function Page() {
                 refresh();
               }}
             />
+          </div>
+        )}
+
+        {editLP && (
+          <div className="mt-4 border-t border-line pt-4">
+            <div className="text-xs font-medium text-fgdim">Lifecycle</div>
+            <div className="mt-2 flex items-center justify-between rounded border border-line bg-ink-900/40 p-3">
+              <div>
+                <div className="text-xs font-semibold">{editLP.enabled === false ? "Disabled" : "Enabled"}</div>
+                <div className="mt-0.5 text-2xs text-fgdim">
+                  Soft-disable hides the LP from routing and quoting without dropping its configuration.
+                </div>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => editLP && toggleLPEnabled(editLP)}
+              >
+                {editLP.enabled === false ? "Enable LP" : "Disable LP"}
+              </Button>
+            </div>
+
+            <div className="mt-2 rounded border border-bad/40 bg-bad/5 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-bad">Delete LP</div>
+                  <div className="mt-0.5 text-2xs text-fgdim">
+                    Permanent. Only allowed when no tenant bindings exist on this LP.
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={deletingLP === editLP.id}
+                  onClick={() => editLP && deleteLP(editLP)}
+                  className="border-bad/60 text-bad hover:bg-bad/10"
+                >
+                  {deletingLP === editLP.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
+            </div>
           </div>
         )}
       </Modal>

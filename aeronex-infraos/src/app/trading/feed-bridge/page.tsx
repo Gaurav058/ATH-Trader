@@ -9,7 +9,7 @@ import { useShell } from "@/components/shell/shell-context";
 import type { FeedProvider, LiquidityProvider } from "@/types";
 import { Radio, Zap, Settings2, Plug, Cable, Waves } from "lucide-react";
 import { useApi } from "@/lib/use-api";
-import { apiPatch, apiPost, ApiError } from "@/lib/api-client";
+import { apiPatch, apiPost, apiDelete, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { toFeedProvider, toLP } from "@/lib/adapters";
@@ -37,29 +37,66 @@ export default function Page() {
   const [hideDisabled, setHideDisabled] = React.useState(false);
   const [hideDisabledLP, setHideDisabledLP] = React.useState(false);
   const [editFP, setEditFP] = React.useState<FeedProvider | null>(null);
+  const [deletingFP, setDeletingFP] = React.useState<string | null>(null);
+  // Optimistic enabled-state map: keeps the UI in sync immediately on toggle
+  // click so the user does not perceive staleness while the PATCH + refresh
+  // round-trip completes. Cleared per-id once the refresh returns.
+  const [optimisticFP, setOptimisticFP] = React.useState<Record<string, boolean>>({});
+  const [optimisticLP, setOptimisticLP] = React.useState<Record<string, boolean>>({});
+
+  const fpWithOptimistic = feedProviders.map(f =>
+    f.id in optimisticFP ? { ...f, enabled: optimisticFP[f.id] } : f,
+  );
+  const lpsWithOptimistic = lps.map(l =>
+    l.id in optimisticLP ? { ...l, enabled: optimisticLP[l.id] } : l,
+  );
   // "Non-usable" = explicitly disabled. By default the operator only sees usable providers.
-  const visibleFPs = hideDisabled ? feedProviders.filter(f => f.enabled !== false) : feedProviders;
-  const visibleLPs = hideDisabledLP ? lps.filter(l => l.enabled !== false) : lps;
+  const visibleFPs = hideDisabled ? fpWithOptimistic.filter(f => f.enabled !== false) : fpWithOptimistic;
+  const visibleLPs = hideDisabledLP ? lpsWithOptimistic.filter(l => l.enabled !== false) : lpsWithOptimistic;
 
   async function toggleEnabled(f: FeedProvider) {
     const next = f.enabled === false;
+    setOptimisticFP(prev => ({ ...prev, [f.id]: next }));
     try {
       await apiPatch(`/api/feed-providers/${f.id}`, { enabled: next });
       setFlash(`${f.name} ${next ? "enabled" : "disabled"}`);
       refresh();
+      setOptimisticFP(prev => { const n = { ...prev }; delete n[f.id]; return n; });
     } catch (err) {
+      setOptimisticFP(prev => { const n = { ...prev }; delete n[f.id]; return n; });
       setFlash(err instanceof ApiError ? err.message : `Failed to ${next ? "enable" : "disable"} ${f.name}`);
     }
   }
 
   async function toggleLPEnabled(l: LiquidityProvider) {
     const next = l.enabled === false;
+    setOptimisticLP(prev => ({ ...prev, [l.id]: next }));
     try {
       await apiPatch(`/api/lps/${l.id}`, { enabled: next });
       setFlash(`${l.name} ${next ? "enabled" : "disabled"}`);
       refreshLPs();
+      setOptimisticLP(prev => { const n = { ...prev }; delete n[l.id]; return n; });
     } catch (err) {
+      setOptimisticLP(prev => { const n = { ...prev }; delete n[l.id]; return n; });
       setFlash(err instanceof ApiError ? err.message : `Failed to ${next ? "enable" : "disable"} ${l.name}`);
+    }
+  }
+
+  async function deleteFP(f: FeedProvider) {
+    const ok = typeof window !== "undefined"
+      ? window.confirm(`Delete feed provider "${f.name}" (${f.id})?\n\nThis cannot be undone. The provider must have zero tenant bindings; soft-disable with the toggle if you only want to take it offline.`)
+      : true;
+    if (!ok) return;
+    setDeletingFP(f.id);
+    try {
+      await apiDelete(`/api/feed-providers/${f.id}`);
+      setFlash(`Deleted ${f.name}`);
+      setEditFP(null);
+      refresh();
+    } catch (err) {
+      setFlash(err instanceof ApiError ? err.message : `Failed to delete ${f.name}`);
+    } finally {
+      setDeletingFP(null);
     }
   }
   const [fpForm, setFPForm] = React.useState({ tickDelayThreshold: "25", errorRateThreshold: "2", heartbeatMissed: "3", cooldownSec: "180", mode: "PRIMARY" });
@@ -363,6 +400,30 @@ export default function Page() {
               <Button type="submit" size="sm" variant="brand">Save Settings</Button>
             </div>
           </form>
+
+          {/* Destructive zone — kept visually separate so it cannot be hit by reflex. */}
+          {editFP && (
+            <div className="mt-2 rounded border border-bad/40 bg-bad/5 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-bad">Delete provider</div>
+                  <div className="mt-0.5 text-2xs text-fgdim">
+                    Permanent. Only allowed when no tenant bindings exist. To take a provider offline temporarily, use the toggle above instead.
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={deletingFP === editFP.id}
+                  onClick={() => editFP && deleteFP(editFP)}
+                  className="border-bad/60 text-bad hover:bg-bad/10"
+                >
+                  {deletingFP === editFP.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
+            </div>
+          )}
 
           {editFP && (
             <div className="border-t border-line pt-4">

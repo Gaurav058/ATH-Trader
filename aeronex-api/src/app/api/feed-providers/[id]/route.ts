@@ -150,3 +150,53 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   return json({ ok: true });
 }
+
+/**
+ * DELETE /api/feed-providers/:id — remove an FP.
+ *
+ * Refuses when the FP has tenant bindings (the operator must unbind first).
+ * This mirrors the LP DELETE pattern and avoids silently dropping tenant-
+ * specific feed overrides. Cascade in the Prisma schema would do it, but we
+ * prefer the explicit guard so the audit trail records the bind count.
+ *
+ * In strict production mode we additionally refuse to delete a provider that
+ * is currently the only permitted Twelve Data row — this protects against an
+ * accidental wipe of the production market-data lifeline.
+ */
+export async function DELETE(req: Request, { params }: Ctx) {
+  const ctx = await authorize(req, { realms: ["INFRAOS"], roles: INFRAOS_WRITE });
+  if (!isCtx(ctx)) return ctx;
+  const { id } = await params;
+
+  const provider = await prisma.feedProvider.findUnique({
+    where: { id },
+    include: { bindings: { select: { id: true } } },
+  });
+  if (!provider) return json404("Feed provider not found");
+
+  if (provider.bindings.length > 0) {
+    return json400(
+      `Cannot delete feed provider with ${provider.bindings.length} active tenant binding(s). Remove bindings first.`,
+    );
+  }
+
+  if (isProdStrict() && provider.providerKey === TWELVE_ONLY_PROVIDER_KEY) {
+    return json400(
+      "Production lock: refusing to delete the Twelve Data provider while strict-prod is active.",
+    );
+  }
+
+  await prisma.feedProvider.delete({ where: { id } });
+
+  await audit({
+    actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
+    action: `Feed provider deleted: ${provider.name} (${id})`,
+    targetType: "FEED", targetId: id,
+    severity: "WARN",
+    payload: {
+      removed: auditSafeProviderPayload(provider),
+    },
+  });
+
+  return json({ ok: true, deleted: id });
+}
