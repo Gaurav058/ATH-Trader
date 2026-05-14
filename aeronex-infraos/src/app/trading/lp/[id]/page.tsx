@@ -11,6 +11,7 @@ import { Settings2 } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { CredentialPanel } from "@/components/credentials/credential-panel";
+import { LpRuntimeConfigEditor } from "@/components/lp/runtime-config-editor";
 import type { LpConnectionTestResult } from "@/lib/api-types";
 
 const LP_PROVIDER_KEY_OPTIONS = ["fix-onezero", "fix-citadel", "fix-truefx", "fix-lmax", "rest-generic"];
@@ -42,6 +43,7 @@ type LpRecord = {
   providerKey?: string | null;
   credentialRef?: string | null;
   credentialUpdatedAt?: string | null;
+  runtimeConfig?: Record<string, unknown> | null;
   lastConnectionTestAt?: string | null;
   lastConnectionTestStatus?: string | null;
   lastConnectionTestDetail?: string | null;
@@ -169,6 +171,26 @@ export default function Page() {
               setLp(fresh);
               setFlash(r.ok ? `Connection OK: ${lp.name}` : `Connection ${r.status}: ${r.detail}`);
               return r;
+            }}
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Runtime Configuration"
+          subtitle="Bridge-specific probe settings (host/port/compIDs for FIX, pingUrl/auth for REST)"
+        />
+        <CardBody>
+          <LpRuntimeConfigEditor
+            bridge={lp.bridge as "FIX_4_4" | "FIX_5_0" | "PROPRIETARY" | "REST"}
+            value={lp.runtimeConfig ?? null}
+            canEdit
+            onSave={async (next) => {
+              await apiPatch(`/api/lps/${lp.id}`, { runtimeConfig: next });
+              const fresh = await apiGet<LpRecord>(`/api/lps/${lp.id}`);
+              setLp(fresh);
+              setFlash(`Runtime configuration saved for ${lp.name}`);
             }}
           />
         </CardBody>

@@ -16,6 +16,7 @@ import { toLP } from "@/lib/adapters";
 import type { LiquidityProvider as ApiLP, LpConnectionTestResult } from "@/lib/api-types";
 import { SYNTHETIC_PANELS_HIDDEN, syntheticPanelNotice } from "@/lib/public-prod";
 import { CredentialPanel } from "@/components/credentials/credential-panel";
+import { LpRuntimeConfigEditor } from "@/components/lp/runtime-config-editor";
 
 // Known LP adapter keys (forward-looking — no registry yet, so this is a hint
 // list only; the CredentialPanel falls back to free-text input when the field
@@ -210,6 +211,22 @@ export default function Page() {
                   detail: result.detail,
                   testedAt: result.testedAt,
                 };
+              }}
+            />
+          </div>
+        )}
+
+        {editLP && (
+          <div className="mt-4 border-t border-line pt-4">
+            <LpRuntimeConfigEditor
+              bridge={editLP.bridge as "FIX_4_4" | "FIX_5_0" | "PROPRIETARY" | "REST"}
+              value={editLP.runtimeConfig ?? null}
+              canEdit
+              onSave={async (next) => {
+                if (!editLP) return;
+                await apiPatch(`/api/lps/${editLP.id}`, { runtimeConfig: next });
+                setFlash(`Runtime configuration saved for ${editLP.name}`);
+                refresh();
               }}
             />
           </div>
