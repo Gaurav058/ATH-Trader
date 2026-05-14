@@ -695,8 +695,35 @@ model LiquidityProvider {
   capabilityFlags     Json?
 
   bindings TenantLPBinding[]
+  connectionTestRuns LpConnectionTestRun[]
 
   @@index([enabled, state])
+}
+
+/// LpConnectionTestRun — append-only history of LP connection-test probes.
+///
+/// Each call to `runLpConnectionTest` writes a row here in addition to stamping
+/// the latest result on the LiquidityProvider row. Lets InfraOS operators see a
+/// timeline of probes (who triggered them, what the adapter returned) and
+/// correlate connection flaps with credential rotations or runtime-config edits.
+///
+/// `protocolDetail` is the adapter's freeform diagnostics blob (FIX MsgType,
+/// REST status code + latency, etc.) — exactly the same shape as the live probe
+/// response. Kept as Json for forward-compat with adapters added post-launch.
+model LpConnectionTestRun {
+  id             String            @id @default(cuid())
+  lpId           String
+  lp             LiquidityProvider @relation(fields: [lpId], references: [id], onDelete: Cascade)
+  testedAt       DateTime          @default(now())
+  status         String            // "OK" | "MISCONFIGURED" | "UNSUPPORTED" | "FAILED"
+  ok             Boolean
+  detail         String
+  providerKey    String?
+  protocolDetail Json?
+  actorUserId    String?
+  actorLabel     String?
+
+  @@index([lpId, testedAt(sort: Desc)])
 }
 
 model TenantLPBinding {

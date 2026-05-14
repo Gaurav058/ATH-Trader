@@ -15,7 +15,8 @@
  *      - `degraded` → status="failed" ok=false (visible to operator)
  *      - `down`     → status="failed" ok=false
  *      - `unknown`  → status="unsupported" ok=false  (proprietary stub etc.)
- *   6. Stamp `lastConnectionTestAt / Status / Detail` on the LP row.
+ *   6. Stamp `lastConnectionTestAt / Status / Detail` on the LP row, AND
+ *      append a row to LpConnectionTestRun for the history timeline.
  */
 import { prisma } from "@/lib/prisma";
 import { resolveCredentialReferenceValue } from "@/lib/market-data/runtime";
@@ -32,7 +33,48 @@ export type LpConnectionTestResult = {
   protocolDetail?: Record<string, unknown> | null;
 };
 
-export async function runLpConnectionTest(lpId: string): Promise<LpConnectionTestResult> {
+/**
+ * Optional metadata attached to a probe run when the caller knows who/why.
+ * Routes that have an `authorize()` context pass the actor; background jobs
+ * (none today, but reserved for future scheduled health-checks) leave them off.
+ */
+export type RunLpConnectionTestOpts = {
+  actorUserId?: string | null;
+  actorLabel?: string | null;
+};
+
+/**
+ * Localized Prisma delegate shim for the new LpConnectionTestRun model.
+ *
+ * The model lives in `prisma/schema.prisma` and is created by the migration
+ * `20260516000000_lp_connection_test_history`. Once `prisma generate` is run
+ * the delegate becomes a real property on PrismaClient and this cast is a
+ * no-op; we keep the shim so this file compiles in environments that haven't
+ * yet regenerated the client.
+ */
+type LpConnectionTestRunCreate = {
+  data: {
+    lpId: string;
+    testedAt: Date;
+    status: string;
+    ok: boolean;
+    detail: string;
+    providerKey?: string | null;
+    protocolDetail?: Record<string, unknown> | null;
+    actorUserId?: string | null;
+    actorLabel?: string | null;
+  };
+};
+type PrismaWithLpCT = typeof prisma & {
+  lpConnectionTestRun: {
+    create: (args: LpConnectionTestRunCreate) => Promise<unknown>;
+  };
+};
+
+export async function runLpConnectionTest(
+  lpId: string,
+  opts: RunLpConnectionTestOpts = {},
+): Promise<LpConnectionTestResult> {
   const lp = await prisma.liquidityProvider.findUnique({
     where: { id: lpId },
     include: { _count: { select: { bindings: true } } },
@@ -118,14 +160,44 @@ export async function runLpConnectionTest(lpId: string): Promise<LpConnectionTes
     }
   }
 
+  const testedAt = new Date(result.testedAt);
+  const statusUpper = result.status.toUpperCase();
+
+  // Stamp the latest result on the LP row (existing "current state" UI) AND
+  // append to the history table. Both writes are best-effort sequential — if
+  // the history insert fails we still want the LP row to reflect the probe so
+  // operator UX is not blocked on the timeline table.
   await prisma.liquidityProvider.update({
     where: { id: lpId },
     data: {
-      lastConnectionTestAt: new Date(result.testedAt),
-      lastConnectionTestStatus: result.status.toUpperCase(),
+      lastConnectionTestAt: testedAt,
+      lastConnectionTestStatus: statusUpper,
       lastConnectionTestDetail: result.detail,
     },
   });
+
+  try {
+    await (prisma as PrismaWithLpCT).lpConnectionTestRun.create({
+      data: {
+        lpId,
+        testedAt,
+        status: statusUpper,
+        ok: result.ok,
+        detail: result.detail,
+        providerKey: result.providerKey ?? null,
+        protocolDetail: result.protocolDetail ?? null,
+        actorUserId: opts.actorUserId ?? null,
+        actorLabel: opts.actorLabel ?? null,
+      },
+    });
+  } catch (err) {
+    // Swallow history-write failures — the live result is what callers care
+    // about, and a missing history row is recoverable (re-run the test).
+    // Logged via console so it shows up in platform logs without crashing
+    // the probe response path.
+    // eslint-disable-next-line no-console
+    console.warn(`[lp-connection-test] history insert failed for ${lpId}:`, err);
+  }
 
   return result;
 }

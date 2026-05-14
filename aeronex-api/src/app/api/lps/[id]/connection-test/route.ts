@@ -28,7 +28,10 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
   });
   if (!lp) return json404("Liquidity provider not found");
 
-  const result = await runLpConnectionTest(id);
+  const result = await runLpConnectionTest(id, {
+    actorUserId: ctx.userId,
+    actorLabel: "InfraOS",
+  });
 
   await audit({
     actorUserId: ctx.userId,

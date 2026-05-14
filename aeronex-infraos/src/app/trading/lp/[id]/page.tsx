@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { CredentialPanel } from "@/components/credentials/credential-panel";
 import { LpRuntimeConfigEditor } from "@/components/lp/runtime-config-editor";
 import { CapabilityFlagsEditor } from "@/components/governance/capability-flags-editor";
+import { LpConnectionTestHistory } from "@/components/lp/connection-test-history";
 import type { LpConnectionTestResult } from "@/lib/api-types";
 
 const LP_PROVIDER_KEY_OPTIONS = ["fix-onezero", "fix-citadel", "fix-truefx", "fix-lmax", "rest-generic"];
@@ -61,6 +62,10 @@ export default function Page() {
   const [editForm, setEditForm] = React.useState({
     name: "", region: "Global", bridge: "FIX_4_4",
   });
+  // Bumps every time we want the history panel to refetch — after running a
+  // probe, after saving credentials (which can change the next probe outcome).
+  const [historyTick, setHistoryTick] = React.useState(0);
+
   React.useEffect(() => {
     apiGet<LpRecord>(`/api/lps/${id}`)
       .then(setLp)
@@ -170,6 +175,7 @@ export default function Page() {
               const r = await apiPost<LpConnectionTestResult>(`/api/lps/${lp.id}/connection-test`, {});
               const fresh = await apiGet<LpRecord>(`/api/lps/${lp.id}`);
               setLp(fresh);
+              setHistoryTick((t) => t + 1);
               setFlash(r.ok ? `Connection OK: ${lp.name}` : `Connection ${r.status}: ${r.detail}`);
               return r;
             }}
@@ -215,6 +221,16 @@ export default function Page() {
               setFlash(`Capability flags saved for ${lp.name}`);
             }}
           />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Connection Test History"
+          subtitle="Append-only timeline of LP probe outcomes — latest 20, newest first"
+        />
+        <CardBody>
+          <LpConnectionTestHistory lpId={lp.id} refreshSignal={historyTick} />
         </CardBody>
       </Card>
 
