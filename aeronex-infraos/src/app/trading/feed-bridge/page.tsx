@@ -29,7 +29,21 @@ export default function Page() {
   const feedProviders: FeedProvider[] = data ? data.map(toFeedProvider) : [];
   const [flash, setFlash] = React.useState<string | null>(null);
   const [failing, setFailing] = React.useState(false);
+  const [hideDisabled, setHideDisabled] = React.useState(true);
   const [editFP, setEditFP] = React.useState<FeedProvider | null>(null);
+  // "Non-usable" = explicitly disabled. By default the operator only sees usable providers.
+  const visibleFPs = hideDisabled ? feedProviders.filter(f => f.enabled !== false) : feedProviders;
+
+  async function toggleEnabled(f: FeedProvider) {
+    const next = f.enabled === false;
+    try {
+      await apiPatch(`/api/feed-providers/${f.id}`, { enabled: next });
+      setFlash(`${f.name} ${next ? "enabled" : "disabled"}`);
+      refresh();
+    } catch (err) {
+      setFlash(err instanceof ApiError ? err.message : `Failed to ${next ? "enable" : "disable"} ${f.name}`);
+    }
+  }
   const [fpForm, setFPForm] = React.useState({ tickDelayThreshold: "25", errorRateThreshold: "2", heartbeatMissed: "3", cooldownSec: "180", mode: "PRIMARY" });
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3000); return () => clearTimeout(t); } }, [flash]);
   React.useEffect(() => {
@@ -53,6 +67,11 @@ export default function Page() {
       )},
     { key: "type",      header: "Mode",    render: (f) => <Badge tone="info">{f.type}</Badge> },
     { key: "state",     header: "State",   render: (f) => <Badge tone={f.state === "RUNNING" ? "good" : f.state === "DEGRADED" || f.state === "FAILOVER_ACTIVE" ? "warn" : "bad"}>{f.state.replace("_"," ")}</Badge> },
+    { key: "adapter",   header: "Adapter", render: (f) => (
+      f.providerKey
+        ? <span className="mono-tab text-2xs text-fg">{f.providerKey}</span>
+        : <span className="text-2xs text-fgdim">—</span>
+    ) },
     { key: "latency",   header: "Latency", align: "right", render: (f) => <span className="mono-tab">{f.latencyMs} ms</span> },
     { key: "tick",      header: "Tick Δ",  align: "right", render: (f) => <span className="mono-tab">{f.tickDelayMs} ms</span> },
     { key: "uptime",    header: "Uptime 30d", align: "right", render: (f) => <span className="mono-tab">{f.uptimePct}%</span> },
@@ -65,8 +84,35 @@ export default function Page() {
       align: "right",
       render: (f) =>
         f.credentialRef
-          ? <Badge tone={f.enabled === false ? "warn" : "good"}>{f.enabled === false ? "SET · OFF" : "SET"}</Badge>
+          ? (
+            <div className="flex flex-col items-end gap-0.5">
+              <Badge tone={f.enabled === false ? "warn" : "good"}>{f.enabled === false ? "SET · OFF" : "SET"}</Badge>
+              {f.credentialUpdatedAt && (
+                <span className="text-[10px] text-fgdim" title={f.credentialUpdatedAt}>
+                  updated {new Date(f.credentialUpdatedAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+          )
           : <Badge tone="bad">NOT SET</Badge>,
+    },
+    {
+      key: "enabled",
+      header: "Enabled",
+      align: "right",
+      render: (f) => {
+        const on = f.enabled !== false;
+        return (
+          <button
+            onClick={(e) => { e.stopPropagation(); void toggleEnabled(f); }}
+            title={on ? "Disable provider" : "Enable provider"}
+            className={`inline-flex h-5 w-9 items-center rounded-full transition-colors ${on ? "bg-brand-500/80" : "bg-line"}`}
+            aria-pressed={on}
+          >
+            <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? "translate-x-4" : "translate-x-0.5"}`} />
+          </button>
+        );
+      },
     },
     { key: "actions", header: "", align: "right", render: (f) => (
       <button onClick={(e) => { e.stopPropagation(); setEditFP(f); }}
@@ -108,9 +154,30 @@ export default function Page() {
       <Mt5ConnectorStatusCard />
 
       <Card>
-        <CardHeader title="Providers" right={<Badge tone="info">Normalized feed catalog</Badge>} />
+        <CardHeader
+          title="Providers"
+          right={
+            <div className="flex items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-1.5 text-2xs text-fgdim hover:text-fg">
+                <input
+                  type="checkbox"
+                  checked={!hideDisabled}
+                  onChange={(e) => setHideDisabled(!e.target.checked)}
+                  className="h-3 w-3 accent-brand-500"
+                />
+                Show disabled ({feedProviders.filter(f => f.enabled === false).length})
+              </label>
+              <Badge tone="info">Normalized feed catalog</Badge>
+            </div>
+          }
+        />
         <CardBody>
-          <DataGrid rows={feedProviders} columns={columns} onRowClick={(f) => openEntity({ kind: "feed", id: f.id })} />
+          <DataGrid rows={visibleFPs} columns={columns} onRowClick={(f) => openEntity({ kind: "feed", id: f.id })} />
+          {visibleFPs.length === 0 && feedProviders.length > 0 && (
+            <div className="border-t border-line px-3 py-3 text-center text-2xs text-fgdim">
+              All providers are disabled. Toggle <span className="font-medium text-fg">Show disabled</span> above to manage them.
+            </div>
+          )}
         </CardBody>
       </Card>
 
@@ -131,6 +198,23 @@ export default function Page() {
                 {["PRIMARY", "HOT_STANDBY", "COLD_STANDBY", "AGGREGATED"].map(m => <option key={m}>{m}</option>)}
               </select>
             </label>
+            {editFP && (
+              <div className="flex items-center justify-between rounded border border-line bg-ink-900/60 px-3 py-2">
+                <div>
+                  <div className="text-xs font-medium text-fg">Provider availability</div>
+                  <div className="text-2xs text-fgdim">Disabled providers are hidden from the catalog and skipped during failover.</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => editFP && toggleEnabled(editFP)}
+                  className={`inline-flex h-5 w-9 items-center rounded-full transition-colors ${editFP.enabled !== false ? "bg-brand-500/80" : "bg-line"}`}
+                  aria-pressed={editFP.enabled !== false}
+                  title={editFP.enabled !== false ? "Disable provider" : "Enable provider"}
+                >
+                  <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${editFP.enabled !== false ? "translate-x-4" : "translate-x-0.5"}`} />
+                </button>
+              </div>
+            )}
             <div className="border-t border-line pt-3 text-xs font-medium text-fgdim">Failover Thresholds</div>
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-xs text-fgdim"><div className="mb-1">Tick Delay Trigger (ms)</div>
