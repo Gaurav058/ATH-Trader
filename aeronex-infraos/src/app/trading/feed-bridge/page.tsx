@@ -6,14 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid, type Column } from "@/components/data/data-grid";
 import { useShell } from "@/components/shell/shell-context";
-import type { FeedProvider } from "@/types";
-import { Radio, Zap, Settings2, Plug, Cable } from "lucide-react";
+import type { FeedProvider, LiquidityProvider } from "@/types";
+import { Radio, Zap, Settings2, Plug, Cable, Waves } from "lucide-react";
 import { useApi } from "@/lib/use-api";
 import { apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
-import { toFeedProvider } from "@/lib/adapters";
-import type { FeedProvider as ApiFP, FeedConnectionTestResult } from "@/lib/api-types";
+import { toFeedProvider, toLP } from "@/lib/adapters";
+import type { FeedProvider as ApiFP, LiquidityProvider as ApiLP, FeedConnectionTestResult } from "@/lib/api-types";
 import { CredentialPanel } from "@/components/credentials/credential-panel";
 import { FeedProviderRuntimeConfigEditor } from "@/components/feed-provider/runtime-config-editor";
 import { CapabilityFlagsEditor } from "@/components/governance/capability-flags-editor";
@@ -27,12 +27,16 @@ export default function Page() {
   const { openEntity } = useShell();
   const { data, refresh } = useApi<ApiFP[]>("/api/feed-providers");
   const feedProviders: FeedProvider[] = data ? data.map(toFeedProvider) : [];
+  const { data: lpData, refresh: refreshLPs } = useApi<ApiLP[]>("/api/lps");
+  const lps: LiquidityProvider[] = lpData ? lpData.map(toLP) : [];
   const [flash, setFlash] = React.useState<string | null>(null);
   const [failing, setFailing] = React.useState(false);
   const [hideDisabled, setHideDisabled] = React.useState(true);
+  const [hideDisabledLP, setHideDisabledLP] = React.useState(true);
   const [editFP, setEditFP] = React.useState<FeedProvider | null>(null);
   // "Non-usable" = explicitly disabled. By default the operator only sees usable providers.
   const visibleFPs = hideDisabled ? feedProviders.filter(f => f.enabled !== false) : feedProviders;
+  const visibleLPs = hideDisabledLP ? lps.filter(l => l.enabled !== false) : lps;
 
   async function toggleEnabled(f: FeedProvider) {
     const next = f.enabled === false;
@@ -42,6 +46,17 @@ export default function Page() {
       refresh();
     } catch (err) {
       setFlash(err instanceof ApiError ? err.message : `Failed to ${next ? "enable" : "disable"} ${f.name}`);
+    }
+  }
+
+  async function toggleLPEnabled(l: LiquidityProvider) {
+    const next = l.enabled === false;
+    try {
+      await apiPatch(`/api/lps/${l.id}`, { enabled: next });
+      setFlash(`${l.name} ${next ? "enabled" : "disabled"}`);
+      refreshLPs();
+    } catch (err) {
+      setFlash(err instanceof ApiError ? err.message : `Failed to ${next ? "enable" : "disable"} ${l.name}`);
     }
   }
   const [fpForm, setFPForm] = React.useState({ tickDelayThreshold: "25", errorRateThreshold: "2", heartbeatMissed: "3", cooldownSec: "180", mode: "PRIMARY" });
@@ -122,6 +137,68 @@ export default function Page() {
     ) },
   ];
 
+  const lpColumns: Column<LiquidityProvider>[] = [
+    { key: "name", header: "Liquidity Provider", render: (l) => (
+      <Link href={`/trading/lp/${l.id}`} onClick={(e) => e.stopPropagation()} className="block hover:underline">
+        <div className="font-medium text-brand-400">{l.name}</div>
+        <div className="text-2xs text-fgdim">{l.id}</div>
+      </Link>
+    ) },
+    { key: "bridge", header: "Bridge",      render: (l) => <Badge tone="info">{l.bridge}</Badge> },
+    { key: "env",    header: "Env",         render: (l) => <Badge tone={l.environment === "PROD" ? "good" : "warn"}>{l.environment}</Badge> },
+    { key: "state",  header: "State",       render: (l) => <Badge tone={l.state === "RUNNING" ? "good" : l.state === "DEGRADED" || l.state === "FAILOVER_ACTIVE" ? "warn" : "bad"}>{l.state.replace("_"," ")}</Badge> },
+    { key: "adapter", header: "Adapter",    render: (l) => (
+      l.providerKey
+        ? <span className="mono-tab text-2xs text-fg">{l.providerKey}</span>
+        : <span className="text-2xs text-fgdim">—</span>
+    ) },
+    { key: "spread", header: "Avg Spread",  align: "right", render: (l) => <span className="mono-tab">{l.avgSpread}</span> },
+    { key: "reject", header: "Reject %",    align: "right", render: (l) => <span className="mono-tab">{l.rejectRate}%</span> },
+    { key: "slip",   header: "Slip (bps)",  align: "right", render: (l) => <span className="mono-tab">{l.slippageBps}</span> },
+    {
+      key: "credential",
+      header: "Credential",
+      align: "right",
+      render: (l) =>
+        l.credentialRef
+          ? (
+            <div className="flex flex-col items-end gap-0.5">
+              <Badge tone={l.enabled === false ? "warn" : "good"}>{l.enabled === false ? "SET · OFF" : "SET"}</Badge>
+              {l.credentialUpdatedAt && (
+                <span className="text-[10px] text-fgdim" title={l.credentialUpdatedAt}>
+                  updated {new Date(l.credentialUpdatedAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+          )
+          : <Badge tone="bad">NOT SET</Badge>,
+    },
+    {
+      key: "enabled",
+      header: "Enabled",
+      align: "right",
+      render: (l) => {
+        const on = l.enabled !== false;
+        return (
+          <button
+            onClick={(e) => { e.stopPropagation(); void toggleLPEnabled(l); }}
+            title={on ? "Disable LP" : "Enable LP"}
+            className={`inline-flex h-5 w-9 items-center rounded-full transition-colors ${on ? "bg-brand-500/80" : "bg-line"}`}
+            aria-pressed={on}
+          >
+            <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? "translate-x-4" : "translate-x-0.5"}`} />
+          </button>
+        );
+      },
+    },
+    { key: "actions", header: "", align: "right", render: (l) => (
+      <Link href={`/trading/lp/${l.id}`} onClick={(e) => e.stopPropagation()}
+        className="rounded p-1 text-fgdim hover:bg-brand-500/10 hover:text-brand-300 transition-colors" title="Open LP Settings">
+        <Settings2 className="h-3.5 w-3.5" />
+      </Link>
+    ) },
+  ];
+
   return (
     <div className="space-y-3 p-4">
       {flash && <div className="fixed bottom-4 right-4 z-[200] rounded border border-line bg-ink-700 px-4 py-2 text-xs text-fg shadow-xl">{flash}</div>}
@@ -176,6 +253,42 @@ export default function Page() {
           {visibleFPs.length === 0 && feedProviders.length > 0 && (
             <div className="border-t border-line px-3 py-3 text-center text-2xs text-fgdim">
               All providers are disabled. Toggle <span className="font-medium text-fg">Show disabled</span> above to manage them.
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title={<span className="flex items-center gap-2"><Waves className="h-4 w-4 text-brand-400" /> LP Bridges</span>}
+          subtitle="Liquidity provider bridges paired with the feed catalog above. Full LP editing lives on the dedicated LP page."
+          right={
+            <div className="flex items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-1.5 text-2xs text-fgdim hover:text-fg">
+                <input
+                  type="checkbox"
+                  checked={!hideDisabledLP}
+                  onChange={(e) => setHideDisabledLP(!e.target.checked)}
+                  className="h-3 w-3 accent-brand-500"
+                />
+                Show disabled ({lps.filter(l => l.enabled === false).length})
+              </label>
+              <Link href="/trading/lp" className="rounded border border-line bg-ink-700 px-2 py-1 text-2xs text-fgdim hover:text-fg" onClick={(e) => e.stopPropagation()}>
+                Manage LPs →
+              </Link>
+            </div>
+          }
+        />
+        <CardBody>
+          <DataGrid rows={visibleLPs} columns={lpColumns} onRowClick={(l) => openEntity({ kind: "lp", id: l.id })} />
+          {visibleLPs.length === 0 && lps.length > 0 && (
+            <div className="border-t border-line px-3 py-3 text-center text-2xs text-fgdim">
+              All LPs are disabled. Toggle <span className="font-medium text-fg">Show disabled</span> above to manage them.
+            </div>
+          )}
+          {lps.length === 0 && (
+            <div className="border-t border-line px-3 py-6 text-center text-2xs text-fgdim">
+              No liquidity providers configured yet. Use <Link href="/trading/lp" className="text-brand-400 hover:underline">Manage LPs →</Link> to add one.
             </div>
           )}
         </CardBody>
