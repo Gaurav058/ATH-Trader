@@ -7,7 +7,7 @@
  * context the adapter can use to probe the bridge.
  */
 import { prisma } from "@/lib/prisma";
-import { resolveCredentialReferenceValue } from "@/lib/market-data/runtime";
+import { resolveCredentialValue } from "@/lib/market-data/runtime";
 import {
   getLpAdapter,
   hasLpAdapter,
@@ -81,25 +81,34 @@ export async function resolveConfiguredLpRuntime(args: {
 }): Promise<LpRuntimeResolution> {
   ensureLpRegistry();
 
+  // We fetch the full row (no `select`) so credentialSecret is available even
+  // in environments where `prisma generate` hasn't been re-run after the
+  // 20260516120000 migration. The credentialSecret column is read via a
+  // tolerant cast below — matches the pattern in lp/connection-test.ts.
   const lp = await prisma.liquidityProvider.findUnique({
     where: { id: args.lpId },
-    select: {
-      id: true,
-      name: true,
-      bridge: true,
-      enabled: true,
-      providerKey: true,
-      credentialRef: true,
-      runtimeConfig: true,
-      environment: true,
-    },
   });
   if (!lp) throw new Error(`LP not found: ${args.lpId}`);
   if (!lp.enabled) throw new Error(`LP ${lp.id} is disabled`);
 
-  const credentialValue = resolveCredentialReferenceValue(lp.credentialRef);
-  if (lp.credentialRef && !credentialValue) {
-    throw new Error(`Credential reference '${lp.credentialRef}' did not resolve to a value`);
+  const credentialSecretValue = ("credentialSecret" in lp
+    ? ((lp as unknown as { credentialSecret?: string | null }).credentialSecret ?? null)
+    : null);
+
+  // Read order: credentialSecret (encrypted, set via InfraOS form) →
+  // credentialRef (pointer to env/file/secret). The form-pasted secret takes
+  // precedence so an operator can override a stale pointer without editing .env.
+  const credentialValue = resolveCredentialValue({
+    credentialSecret: credentialSecretValue,
+    credentialRef: lp.credentialRef,
+  });
+  const hasCredentialInput = Boolean(credentialSecretValue || lp.credentialRef);
+  if (hasCredentialInput && !credentialValue) {
+    throw new Error(
+      credentialSecretValue
+        ? "Stored credential could not be decrypted (rotate AERONEX_CREDENTIAL_KEY or re-save the API key)."
+        : `Credential reference '${lp.credentialRef}' did not resolve to a value`,
+    );
   }
 
   const bridge = (lp.bridge ?? "FIX_4_4") as LpBridgeKind;

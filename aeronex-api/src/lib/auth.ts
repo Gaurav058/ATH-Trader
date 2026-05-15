@@ -95,81 +95,103 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         totpCode: { label: "2FA Code", type: "text" },
       },
       async authorize(c, req) {
+        // ─── Defense-in-depth: wrap the entire body so unexpected exceptions
+        // (Prisma timeouts, totp/argon2 failures, audit DB outage, etc.) become
+        // a clean 401 (return null) instead of bubbling up as a 500 from
+        // NextAuth's /api/auth/callback/credentials route. The full stack is
+        // logged so we can diagnose without breaking the user-facing flow.
         const { ip, ua } = clientInfo(req);
         const geoHint = coarseGeoHint(ip);
         const emailRaw = c?.email ? String(c.email) : "";
         const identifier = emailRaw.toLowerCase().trim();
-        if (!identifier || !c?.password) {
-          await recordLoginEvent({ email: identifier || "(empty)", outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
-          return null;
-        }
-
-        // Support login by Client ID (CL-XXXX format) or email
-        let user;
-        let email = identifier;
-        const isClientId = /^cl-\d+$/i.test(identifier);
-
-        if (isClientId) {
-          // Look up Client by code → resolve to User by email
-          const client = await prisma.client.findFirst({
-            where: { code: identifier.toUpperCase() },
-            select: { email: true },
-          });
-          if (!client) {
-            await recordLoginEvent({ email: identifier, outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
+        try {
+          if (!identifier || !c?.password) {
+            await recordLoginEvent({ email: identifier || "(empty)", outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
             return null;
           }
-          email = client.email;
-          user = await prisma.user.findUnique({ where: { email } });
-        } else {
-          user = await prisma.user.findUnique({ where: { email } });
-        }
 
-        if (!user) {
-          await recordLoginEvent({ email, outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
-          return null;
-        }
-        if (c.realm && String(c.realm) !== user.realm) {
-          await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "REALM_MISMATCH", ip, userAgent: ua, geoHint });
-          return null;
-        }
-        const verify = await verifyAndMaybeRehash(String(c.password), user.passwordHash);
-        if (!verify.ok) {
-          await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "BAD_PASSWORD", ip, userAgent: ua, geoHint });
-          return null;
-        }
-        if (verify.rehashedHash) {
-          // Best-effort upgrade from bcrypt → argon2id; do not fail login on persist error.
+          // Support login by Client ID (CL-XXXX format) or email
+          let user;
+          let email = identifier;
+          const isClientId = /^cl-\d+$/i.test(identifier);
+
+          if (isClientId) {
+            // Look up Client by code → resolve to User by email
+            const client = await prisma.client.findFirst({
+              where: { code: identifier.toUpperCase() },
+              select: { email: true },
+            });
+            if (!client) {
+              await recordLoginEvent({ email: identifier, outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
+              return null;
+            }
+            email = client.email;
+            user = await prisma.user.findUnique({ where: { email } });
+          } else {
+            user = await prisma.user.findUnique({ where: { email } });
+          }
+
+          if (!user) {
+            await recordLoginEvent({ email, outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
+            return null;
+          }
+          if (c.realm && String(c.realm) !== user.realm) {
+            await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "REALM_MISMATCH", ip, userAgent: ua, geoHint });
+            return null;
+          }
+          const verify = await verifyAndMaybeRehash(String(c.password), user.passwordHash);
+          if (!verify.ok) {
+            await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "BAD_PASSWORD", ip, userAgent: ua, geoHint });
+            return null;
+          }
+          if (verify.rehashedHash) {
+            // Best-effort upgrade from bcrypt → argon2id; do not fail login on persist error.
+            try {
+              await prisma.user.update({ where: { id: user.id }, data: { passwordHash: verify.rehashedHash } });
+            } catch {
+              /* swallow — next login will retry */
+            }
+          }
+
+          // 2FA enforcement — disabled only when ALL bypass gates pass (local testing).
+          if (!shouldSkipTotp(req) && user.twoFactorEnabled && user.twoFactorSecret) {
+            const code = c?.totpCode ? String(c.totpCode) : "";
+            if (!code) {
+              await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "TOTP_REQUIRED", ip, userAgent: ua, geoHint });
+              return null;
+            }
+            if (!verifyTotp(user.twoFactorSecret, code)) {
+              await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "TOTP_FAILED", ip, userAgent: ua, geoHint });
+              return null;
+            }
+          }
+
+          await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "SUCCESS", ip, userAgent: ua, geoHint });
+          return {
+            id: user.id,
+            email: user.email,
+            name: user.name,
+            realm: user.realm,
+            role: user.role,
+            tenantId: user.tenantId,
+            mustChangePassword: user.mustChangePassword,
+          } as never;
+        } catch (error) {
+          // Top-level safety net. Log full stack for diagnostics, then surface
+          // as null so the user sees "Invalid credentials" rather than 500.
+          // Most likely causes if this fires: DB unreachable, prisma client
+          // out of sync with schema, argon2/totp native module failure.
+          const msg = error instanceof Error ? error.message : String(error);
+          const stack = error instanceof Error ? error.stack : undefined;
+          console.error(`[auth.authorize] unhandled error for email="${identifier}": ${msg}`);
+          if (stack) console.error(stack);
           try {
-            await prisma.user.update({ where: { id: user.id }, data: { passwordHash: verify.rehashedHash } });
+            await recordLoginEvent({ email: identifier || "(empty)", outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
           } catch {
-            /* swallow — next login will retry */
+            /* if audit itself is dead, just give up — already logged above */
           }
+          return null;
         }
-
-        // 2FA enforcement — disabled only when ALL bypass gates pass (local testing).
-        if (!shouldSkipTotp(req) && user.twoFactorEnabled && user.twoFactorSecret) {
-          const code = c?.totpCode ? String(c.totpCode) : "";
-          if (!code) {
-            await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "TOTP_REQUIRED", ip, userAgent: ua, geoHint });
-            return null;
-          }
-          if (!verifyTotp(user.twoFactorSecret, code)) {
-            await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "TOTP_FAILED", ip, userAgent: ua, geoHint });
-            return null;
-          }
-        }
-
-        await recordLoginEvent({ userId: user.id, email, realm: user.realm, outcome: "SUCCESS", ip, userAgent: ua, geoHint });
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          realm: user.realm,
-          role: user.role,
-          tenantId: user.tenantId,
-          mustChangePassword: user.mustChangePassword,
-        } as never;
       },
     }),
   ],

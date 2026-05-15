@@ -51,6 +51,12 @@ export async function GET(req: Request) {
     return json(symbols);
   } catch (error) {
     if (error instanceof ProviderNotAllowedInProdError) return marketDataDegradedResponse(error);
+    // v1.1.0 live-only: any other adapter failure (credential decrypt error,
+    // upstream HTTP failure, etc.) is downgraded to a 503 so the symbol picker
+    // renders an empty "no live feed" list instead of crashing the page.
+    if (providerLookup || ctx.realm === "CLIENT" || ctx.realm === "BROKER") {
+      return marketDataDegradedResponse(error, error instanceof Error ? error.message : "market data unavailable");
+    }
     throw error;
   }
 }

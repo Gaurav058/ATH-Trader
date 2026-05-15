@@ -4,8 +4,10 @@ import { getMarketDataProvider, hasMarketDataProvider, registerMarketDataProvide
 import { InternalSimulatedMarketDataAdapter } from "@/lib/market-data/providers/internal-simulated";
 import { TwelveDataMarketDataAdapter } from "@/lib/market-data/providers/twelve-data";
 import { Mt5ConnectorMarketDataAdapter, MT5_CONNECTOR_PROVIDER_KEY } from "@/lib/market-data/providers/mt5-connector";
+import { FastForexMarketDataAdapter, FASTFOREX_MD_PROVIDER_KEY } from "@/lib/market-data/providers/fastforex";
 import type { MarketDataProviderAdapter, MarketDataProviderRuntimeContext, RuntimeEnvironment } from "@/lib/market-data/adapter";
 import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY, isProviderAllowedInProd } from "@/lib/runtime-mode";
+import { decryptCredential } from "@/lib/crypto/credential-cipher";
 
 /**
  * Public runtime error thrown whenever production is asked to serve market
@@ -30,6 +32,7 @@ type FeedProviderRecord = {
   id: string;
   providerKey: string | null;
   credentialRef: string | null;
+  credentialSecret: string | null;
   runtimeConfig: unknown;
   enabled: boolean;
   state: string;
@@ -63,11 +66,45 @@ export function ensureMarketDataRegistry() {
   if (!hasMarketDataProvider(MT5_CONNECTOR_PROVIDER_KEY)) {
     registerMarketDataProvider(new Mt5ConnectorMarketDataAdapter());
   }
+  // FastForex MD adapter — quotes for client terminals via REST FX rates API.
+  // Counterpart to @/lib/lp/providers/fastforex (execution); independent
+  // registries because execution and quoting use different surfaces.
+  if (!hasMarketDataProvider(FASTFOREX_MD_PROVIDER_KEY)) {
+    registerMarketDataProvider(new FastForexMarketDataAdapter());
+  }
   registryInitialized = true;
 }
 
 export function resolveMarketDataProviderKey() {
   return DEFAULT_MARKET_DATA_PROVIDER_KEY;
+}
+
+/**
+ * Resolve a provider credential to a raw value.
+ *
+ * Read order:
+ *   1. credentialSecret — AES-256-GCM ciphertext written by the InfraOS form.
+ *      Decrypted via credential-cipher.ts. This is the "paste the API key into
+ *      the UI" path — preferred for self-serve SaaS onboarding.
+ *   2. credentialRef    — pointer (env:/secret://env/, file://, bare name)
+ *      resolved at runtime via {@link resolveCredentialReferenceValue}. This is
+ *      the "Docker secret / K8s projected volume" path — preferred for prod
+ *      ops where the key never touches the DB.
+ *
+ * Returns `null` if neither path resolves a value (callers should treat that
+ * as "credential not configured" and surface a misconfigured status).
+ */
+export function resolveCredentialValue(input: {
+  credentialSecret?: string | null;
+  credentialRef?: string | null;
+}): string | null {
+  if (input.credentialSecret) {
+    const decrypted = decryptCredential(input.credentialSecret);
+    if (decrypted) return decrypted;
+    // Decryption failed (bad key, tampered ciphertext) — fall through to ref.
+    // Adapters will see "credential not configured" if neither path yields.
+  }
+  return resolveCredentialReferenceValue(input.credentialRef);
 }
 
 export function resolveCredentialReferenceValue(credentialRef: string | null | undefined) {
@@ -145,11 +182,19 @@ export function getInternalSimulatedFallback(args: { tenantId?: string | null; e
 }
 
 function toRuntimeContext(provider: FeedProviderRecord, args: { tenantId?: string | null; environment?: RuntimeEnvironment }): MarketDataProviderRuntimeContext {
+  // credentialSecret read via tolerant accessor so this file compiles even when
+  // the Prisma client hasn't been regenerated after migration 20260516120000.
+  const credentialSecret = ("credentialSecret" in provider
+    ? ((provider as unknown as { credentialSecret?: string | null }).credentialSecret ?? null)
+    : null);
   return {
     providerId: provider.id,
     providerKey: provider.providerKey ?? DEFAULT_MARKET_DATA_PROVIDER_KEY,
     credentialRef: provider.credentialRef,
-    credentialValue: resolveCredentialReferenceValue(provider.credentialRef),
+    credentialValue: resolveCredentialValue({
+      credentialSecret,
+      credentialRef: provider.credentialRef,
+    }),
     runtimeConfig: normalizeRuntimeConfig(provider.runtimeConfig),
     tenantId: args.tenantId ?? null,
     environment: args.environment ?? "PROD",
@@ -162,45 +207,36 @@ async function loadConfiguredProvider(args: {
   providerId?: string | null;
 }): Promise<FeedProviderRecord | null> {
   if (args.providerId) {
-    return prisma.feedProvider.findUnique({
+    // Fetch full row — the credentialSecret column may not be present in the
+    // generated Prisma types yet (migration 20260516120000 may post-date the
+    // last `prisma generate`). Tolerant access happens in toRuntimeContext.
+    const row = await prisma.feedProvider.findUnique({
       where: { id: args.providerId },
-      select: {
-        id: true,
-        providerKey: true,
-        credentialRef: true,
-        runtimeConfig: true,
-        enabled: true,
-        state: true,
-        mode: true,
-      },
     });
+    return row as FeedProviderRecord | null;
   }
 
   if (args.tenantId) {
     const bound = await resolveTenantFeedBinding({ tenantId: args.tenantId, environment: args.environment ?? "PROD" });
     if (!bound) return null;
+    // Cast through `unknown` — `resolveTenantFeedBinding` returns a narrower
+    // shape from Prisma that may lack `credentialSecret` in the generated types
+    // until `prisma generate` is re-run after migration 20260516120000. The
+    // tolerant accessor in `toRuntimeContext` defends against the missing column.
     if ("provider" in bound) {
-      return bound.provider as FeedProviderRecord;
+      return bound.provider as unknown as FeedProviderRecord;
     }
-    return bound as FeedProviderRecord;
+    return bound as unknown as FeedProviderRecord;
   }
 
-  return prisma.feedProvider.findFirst({
+  const row = await prisma.feedProvider.findFirst({
     where: {
       enabled: true,
       state: { in: [...ACTIVE_PROVIDER_STATES] },
     },
     orderBy: [{ mode: "asc" }, { name: "asc" }],
-    select: {
-      id: true,
-      providerKey: true,
-      credentialRef: true,
-      runtimeConfig: true,
-      enabled: true,
-      state: true,
-      mode: true,
-    },
   });
+  return row as FeedProviderRecord | null;
 }
 
 export async function resolveConfiguredMarketDataRuntime(args: {
@@ -240,7 +276,9 @@ export async function resolveConfiguredMarketDataRuntime(args: {
       throw new ProviderNotAllowedInProdError("<none>", "no-binding", "No feed-provider binding configured; production requires a Twelve Data binding.");
     }
     if (args.allowFallback === false) {
-      throw new Error("No configured market data provider found");
+      // v1.1.0: throw the typed error so route handlers' single catch on
+      // ProviderNotAllowedInProdError still produces a 503 degraded response.
+      throw new ProviderNotAllowedInProdError("<none>", "no-binding", "No feed-provider binding configured. Bind a FeedProvider in InfraOS before requesting live quotes.");
     }
     return {
       adapter: getMarketDataProvider(DEFAULT_MARKET_DATA_PROVIDER_KEY),
@@ -270,13 +308,14 @@ export async function resolveConfiguredMarketDataRuntime(args: {
       throw new ProviderNotAllowedInProdError(providerKey, "simulated-fallback-blocked", `Provider ${providerKey} is not usable and simulated fallback is blocked in production.`);
     }
     if (args.allowFallback === false) {
+      // v1.1.0: typed errors so routes' degraded-response catch fires uniformly.
       if (externalProviderMissingCredential) {
-        throw new Error(`Credential reference is not configured for provider ${providerKey}`);
+        throw new ProviderNotAllowedInProdError(providerKey, "credential-missing", `Credential is not configured for provider ${providerKey}. Set the API key in InfraOS → Feed Bridge.`);
       }
       if (!hasMarketDataProvider(providerKey)) {
-        throw new Error(`Unsupported market data provider: ${providerKey}`);
+        throw new ProviderNotAllowedInProdError(providerKey, "no-binding", `Unsupported market-data provider: ${providerKey}`);
       }
-      throw new Error(`Provider ${providerKey} is not enabled for runtime use`);
+      throw new ProviderNotAllowedInProdError(providerKey, "no-binding", `Provider ${providerKey} is bound but not enabled for runtime use.`);
     }
     return {
       adapter: getMarketDataProvider(DEFAULT_MARKET_DATA_PROVIDER_KEY),

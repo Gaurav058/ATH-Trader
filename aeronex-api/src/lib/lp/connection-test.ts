@@ -19,7 +19,7 @@
  *      append a row to LpConnectionTestRun for the history timeline.
  */
 import { prisma } from "@/lib/prisma";
-import { resolveCredentialReferenceValue } from "@/lib/market-data/runtime";
+import { resolveCredentialValue } from "@/lib/market-data/runtime";
 import { resolveConfiguredLpRuntime } from "@/lib/lp/runtime";
 
 export type LpConnectionTestResult = {
@@ -79,6 +79,10 @@ export async function runLpConnectionTest(
     where: { id: lpId },
     include: { _count: { select: { bindings: true } } },
   });
+  // credentialSecret is also selected via the include above (full row). Pull
+  // it out explicitly here for readability — both inline secret and the
+  // pointer route through resolveCredentialValue().
+  const credentialSecretValue = (lp && "credentialSecret" in lp ? (lp.credentialSecret as string | null) : null);
 
   const now = () => new Date().toISOString();
 
@@ -96,6 +100,8 @@ export async function runLpConnectionTest(
   const providerKey = lp.providerKey ?? null;
   let result: LpConnectionTestResult;
 
+  const hasAnyCredentialInput = Boolean(credentialSecretValue || lp.credentialRef);
+
   if (!lp.enabled) {
     result = {
       lpId,
@@ -105,22 +111,28 @@ export async function runLpConnectionTest(
       detail: `LP ${lp.name} is disabled`,
       testedAt: now(),
     };
-  } else if (!lp.credentialRef) {
+  } else if (!hasAnyCredentialInput) {
     result = {
       lpId,
       providerKey,
       ok: false,
       status: "misconfigured",
-      detail: "Credential reference is not configured",
+      detail: "Credential is not configured — paste an API key or set a reference (env: / secret:// / file://)",
       testedAt: now(),
     };
-  } else if (!resolveCredentialReferenceValue(lp.credentialRef)) {
+  } else if (!resolveCredentialValue({ credentialSecret: credentialSecretValue, credentialRef: lp.credentialRef })) {
+    // Either the inline secret failed to decrypt (wrong key) or the pointer
+    // failed to resolve (missing env var / file). Disambiguate the detail so
+    // the operator knows which path is broken.
+    const detail = credentialSecretValue
+      ? "Stored API key could not be decrypted (AERONEX_CREDENTIAL_KEY may have rotated — re-save the API key)."
+      : `Credential reference '${lp.credentialRef}' did not resolve to a value (check env var / file mount)`;
     result = {
       lpId,
       providerKey,
       ok: false,
       status: "misconfigured",
-      detail: `Credential reference '${lp.credentialRef}' did not resolve to a value (check env var / file mount)`,
+      detail,
       testedAt: now(),
     };
   } else {

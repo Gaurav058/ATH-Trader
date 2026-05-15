@@ -31,6 +31,8 @@ type FeedProvider = {
   providerKey?: string | null;
   credentialRef?: string | null;
   credentialUpdatedAt?: string | null;
+  /** True when server has EITHER an inline-encrypted secret OR a credentialRef pointer. */
+  credentialSet?: boolean;
   runtimeConfig?: Record<string, unknown> | null;
   capabilityFlags?: Record<string, unknown> | null;
   enabled?: boolean;
@@ -105,7 +107,9 @@ export default function Page() {
             <Row
               k="Credential"
               v={
-                fp.credentialRef
+                // `credentialSet` covers inline-encrypted secrets too; fall
+                // back to `credentialRef` for older API builds.
+                (fp.credentialSet || fp.credentialRef)
                   ? <Badge tone={fp.enabled === false ? "warn" : "good"}>{fp.enabled === false ? "SET · DISABLED" : "SET"}</Badge>
                   : <Badge tone="bad">NOT SET</Badge>
               }

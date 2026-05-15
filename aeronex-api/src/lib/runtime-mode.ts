@@ -19,15 +19,18 @@ export function isProdStrict(): boolean {
 
 export const TWELVE_ONLY_PROVIDER_KEY = "twelve-data";
 export const MT5_CONNECTOR_PROVIDER_KEY = "mt5-connector";
+export const FASTFOREX_PROVIDER_KEY = "fastforex";
 
 /**
- * In strict production, the only permitted live market-data providerKey is
- * `twelve-data`. The MT5 connector is additionally gated behind the
- * `mt5_connector_prod_eligible` SystemConfig switch (default OFF). Any other
- * provider — including `internal-simulated` — is rejected.
+ * In strict production, the permitted live market-data providerKeys are:
+ *   - `twelve-data`: always allowed (primary feed).
+ *   - `mt5-connector`: gated behind `mt5_connector_prod_eligible` SystemConfig.
+ *   - `fastforex`: gated behind `fastforex_prod_eligible` SystemConfig.
  *
- * NOTE: this function is async because the MT5 gate is DB-backed. Callers
- * that previously consumed the sync version must `await` accordingly.
+ * Any other provider — including `internal-simulated` — is rejected.
+ *
+ * NOTE: this function is async because the MT5/FastForex gates are DB-backed.
+ * Callers must `await` accordingly.
  */
 export async function isProviderAllowedInProd(
   providerKey: string | null | undefined,
@@ -37,6 +40,10 @@ export async function isProviderAllowedInProd(
     // Lazy import to avoid circulars (system-config -> prisma -> ... -> runtime-mode).
     const { getSystemConfigBool } = await import("@/lib/system-config");
     return getSystemConfigBool("mt5_connector_prod_eligible", false);
+  }
+  if (providerKey === FASTFOREX_PROVIDER_KEY) {
+    const { getSystemConfigBool } = await import("@/lib/system-config");
+    return getSystemConfigBool("fastforex_prod_eligible", false);
   }
   return false;
 }

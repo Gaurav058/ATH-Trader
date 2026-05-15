@@ -35,6 +35,9 @@ export async function GET(req: Request) {
     return json({ symbol: envelope.series.symbol, tf, bars: envelope.series.bars });
   } catch (error) {
     if (error instanceof ProviderNotAllowedInProdError) return marketDataDegradedResponse(error);
-    return json400(error instanceof Error ? error.message : `unknown symbol ${symbol}`);
+    // v1.1.0 live-only: any adapter failure (no FP bound, bad credential,
+    // upstream HTTP error) is surfaced as 503 degraded so the chart UI can
+    // render an empty "no live feed" state instead of breaking the request.
+    return marketDataDegradedResponse(error, error instanceof Error ? error.message : `unknown symbol ${symbol}`);
   }
 }

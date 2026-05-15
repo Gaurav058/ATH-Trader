@@ -45,6 +45,8 @@ type LpRecord = {
   providerKey?: string | null;
   credentialRef?: string | null;
   credentialUpdatedAt?: string | null;
+  /** True when server has EITHER an inline-encrypted secret OR a credentialRef pointer. */
+  credentialSet?: boolean;
   runtimeConfig?: Record<string, unknown> | null;
   capabilityFlags?: Record<string, unknown> | null;
   lastConnectionTestAt?: string | null;
@@ -126,7 +128,7 @@ export default function Page() {
             <Row
               k="Credential"
               v={
-                lp.credentialRef
+                (lp.credentialSet || lp.credentialRef)
                   ? <Badge tone="good">SET</Badge>
                   : <Badge tone="bad">NOT SET</Badge>
               }

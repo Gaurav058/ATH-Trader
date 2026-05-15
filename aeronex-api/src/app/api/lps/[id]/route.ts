@@ -3,6 +3,18 @@ import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { z } from "zod";
 import { auditSafeLpPayload } from "@/lib/lp/governance";
+import { encryptCredential } from "@/lib/crypto/credential-cipher";
+
+/**
+ * Strip the encrypted ciphertext from the wire payload and surface a boolean
+ * `credentialSet` for the UI. Mirrors the helper in ../route.ts.
+ */
+function sanitizeLp<T extends { credentialRef?: string | null; credentialSecret?: string | null }>(lp: T) {
+  const credentialSet = Boolean(lp.credentialRef) || Boolean(lp.credentialSecret);
+  const { credentialSecret: _ciphertext, ...rest } = lp;
+  void _ciphertext;
+  return { ...rest, credentialSet };
+}
 
 /** GET /api/lps/:id — single LP detail. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -15,7 +27,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     include: { bindings: { include: { tenant: { select: { id: true, name: true } } } } },
   });
   if (!lp) return json404("Liquidity provider not found");
-  return json(lp);
+  // Strip ciphertext; nested `bindings` does not carry credentialSecret so it
+  // passes through unchanged.
+  return json({ ...sanitizeLp(lp), bindings: lp.bindings });
 }
 
 /** PATCH /api/lps/:id — update LP settings. */
@@ -29,10 +43,13 @@ const PatchLP = z.object({
   enabled:     z.boolean().optional(),
 
   // Credential governance — Phase 2 (migration 20260514000000_lp_credentials_governance).
-  providerKey:     z.string().min(1).nullable().optional(),
-  credentialRef:   z.string().min(1).nullable().optional(),
-  runtimeConfig:   z.record(z.any()).nullable().optional(),
-  capabilityFlags: z.record(z.any()).nullable().optional(),
+  // credentialSecret is the raw API key path (migration 20260516120000) —
+  // encrypted server-side before storage.
+  providerKey:      z.string().min(1).nullable().optional(),
+  credentialRef:    z.string().min(1).nullable().optional(),
+  credentialSecret: z.string().min(1).nullable().optional(),
+  runtimeConfig:    z.record(z.any()).nullable().optional(),
+  capabilityFlags:  z.record(z.any()).nullable().optional(),
 });
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -47,7 +64,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!existing) return json404("Liquidity provider not found");
 
   const {
-    enabled, providerKey, credentialRef, runtimeConfig, capabilityFlags,
+    enabled, providerKey, credentialRef, credentialSecret, runtimeConfig, capabilityFlags,
     ...rest
   } = parsed.data;
 
@@ -62,9 +79,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (providerKey !== undefined) data.providerKey = providerKey;
   if (runtimeConfig !== undefined) data.runtimeConfig = runtimeConfig;
   if (capabilityFlags !== undefined) data.capabilityFlags = capabilityFlags;
+  // Encrypt the raw key on the server before persistence. The encrypted
+  // ciphertext (v1:iv:tag:ct) goes to the DB; the plaintext never leaves
+  // this handler and is never logged.
+  if (credentialSecret !== undefined) {
+    data.credentialSecret = credentialSecret === null ? null : encryptCredential(credentialSecret);
+    data.credentialUpdatedAt = credentialSecret === null ? null : new Date();
+  }
   if (credentialRef !== undefined) {
     data.credentialRef = credentialRef;
-    data.credentialUpdatedAt = credentialRef ? new Date() : null;
+    if (data.credentialUpdatedAt === undefined) {
+      data.credentialUpdatedAt = credentialRef ? new Date() : null;
+    }
   }
 
   const updated = await prisma.liquidityProvider.update({
@@ -72,7 +98,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     data,
   });
 
-  const credentialRotated = credentialRef !== undefined && credentialRef !== existing.credentialRef;
+  const credentialRotated =
+    (credentialRef !== undefined && credentialRef !== existing.credentialRef) ||
+    (credentialSecret !== undefined);
   const action =
     enabled === false ? `LP disabled: ${id}` :
     enabled === true  ? `LP enabled: ${id}`  :
@@ -104,7 +132,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     },
   });
 
-  return json(updated);
+  return json(sanitizeLp(updated));
 }
 
 /** DELETE /api/lps/:id — remove an LP (only if no tenant bindings). */

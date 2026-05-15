@@ -60,6 +60,11 @@ export interface FeedProvider {
   providerKey?: string | null;
   credentialRef?: string | null;
   credentialUpdatedAt?: string | null;
+  /**
+   * True when EITHER an inline-encrypted secret OR a credentialRef pointer is
+   * set server-side. Authoritative signal for the "SET / NOT SET" badge.
+   */
+  credentialSet?: boolean;
   runtimeConfig?: Record<string, unknown> | null;
   capabilityFlags?: Record<string, unknown> | null;
   enabled?: boolean;
@@ -85,6 +90,8 @@ export interface LiquidityProvider {
   providerKey?: string | null;
   credentialRef?: string | null;
   credentialUpdatedAt?: string | null;
+  /** True when an inline-encrypted secret or a credentialRef pointer is set. */
+  credentialSet?: boolean;
   runtimeConfig?: Record<string, unknown> | null;
   capabilityFlags?: Record<string, unknown> | null;
   lastConnectionTestAt?: string | null;

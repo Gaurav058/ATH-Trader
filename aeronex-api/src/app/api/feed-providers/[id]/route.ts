@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { z } from "zod";
 import { auditSafeProviderPayload, sanitizeFeedProvider, sanitizeTenantFeedBinding } from "@/lib/market-data/provider-governance";
 import { ensureMarketDataRegistry, resolveMarketDataProviderKey } from "@/lib/market-data/service";
+import { encryptCredential } from "@/lib/crypto/credential-cipher";
 import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY, isProviderAllowedInProd } from "@/lib/runtime-mode";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -28,6 +29,9 @@ export async function GET(req: Request, { params }: Ctx) {
       qualityScore: true,
       providerKey: true,
       credentialRef: true,
+      // Needed so sanitizeFeedProvider can compute `credentialSet` for inline-
+      // encrypted credentials. The ciphertext is stripped in the sanitizer.
+      credentialSecret: true,
       credentialUpdatedAt: true,
       runtimeConfig: true,
       capabilityFlags: true,
@@ -54,8 +58,11 @@ export async function GET(req: Request, { params }: Ctx) {
 }
 
 const PatchFeed = z.object({
+  name: z.string().min(1).optional(),
+  mode: z.enum(["PRIMARY", "STANDBY", "BACKUP", "AGGREGATED"]).optional(),
   providerKey: z.string().min(1).optional(),
   credentialRef: z.string().min(1).nullable().optional(),
+  credentialSecret: z.string().min(1).nullable().optional(),
   runtimeConfig: z.record(z.any()).nullable().optional(),
   enabled: z.boolean().optional(),
   capabilityFlags: z.record(z.any()).nullable().optional(),
@@ -113,6 +120,8 @@ export async function PATCH(req: Request, { params }: Ctx) {
   }
 
   const patchData: Record<string, unknown> = {};
+  if (parsed.data.name !== undefined) patchData.name = parsed.data.name;
+  if (parsed.data.mode !== undefined) patchData.mode = parsed.data.mode;
   if (parsed.data.providerKey !== undefined) patchData.providerKey = parsed.data.providerKey;
   if (parsed.data.runtimeConfig !== undefined) patchData.runtimeConfig = parsed.data.runtimeConfig;
   if (parsed.data.enabled !== undefined) patchData.enabled = parsed.data.enabled;
@@ -120,6 +129,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (parsed.data.credentialRef !== undefined) {
     patchData.credentialRef = parsed.data.credentialRef;
     patchData.credentialUpdatedAt = parsed.data.credentialRef ? new Date() : null;
+  }
+  // Raw API key paste. AES-256-GCM encrypted before persistence. null clears it.
+  if (parsed.data.credentialSecret !== undefined) {
+    patchData.credentialSecret =
+      parsed.data.credentialSecret === null ? null : encryptCredential(parsed.data.credentialSecret);
+    patchData.credentialUpdatedAt = parsed.data.credentialSecret === null ? null : new Date();
   }
   if (parsed.data.state) {
     patchData.state = parsed.data.state;
@@ -144,6 +159,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
           enabled: parsed.data.enabled ?? provider.enabled,
           capabilityFlags: parsed.data.capabilityFlags === undefined ? provider.capabilityFlags : parsed.data.capabilityFlags,
         }),
+        // Never log the raw secret — only whether it was changed.
+        credentialSecretChanged: parsed.data.credentialSecret !== undefined,
+        credentialMode:
+          parsed.data.credentialSecret != null
+            ? "inline-encrypted"
+            : parsed.data.credentialRef != null
+              ? "pointer"
+              : undefined,
       },
     });
   }

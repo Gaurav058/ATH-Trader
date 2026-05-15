@@ -14,7 +14,10 @@
     "dev:infraos": "npm --prefix aeronex-infraos run dev",
     "dev:broker": "npm --prefix aeronex-broker-terminal run dev",
     "dev:client": "npm --prefix aeronex-client-terminal run dev",
-    "dev": "concurrently -k -n api,infraos,broker,client -c magenta,cyan,yellow,green \"npm:dev:api\" \"npm:dev:infraos\" \"npm:dev:broker\" \"npm:dev:client\"",
+    "dev:reset-ports": "for p in 4100 4101 4102 4103; do PID=$(lsof -tiTCP:$p -sTCP:LISTEN 2>/dev/null); if [ -n \"$PID\" ]; then echo \"freeing :$p (pid $PID)\"; kill -9 $PID 2>/dev/null || true; fi; done; sleep 1",
+    "dev:prisma-sync": "cd aeronex-api && npx prisma generate",
+    "dev": "concurrently --kill-others-on-fail false -n api,infraos,broker,client -c magenta,cyan,yellow,green \"npm:dev:api\" \"npm:dev:infraos\" \"npm:dev:broker\" \"npm:dev:client\"",
+    "dev:fresh": "npm run dev:reset-ports && npm run dev:prisma-sync && npm run dev 2>&1 | tee /tmp/aeronex-all.log",
     "build:all": "npm --prefix aeronex-api run build && npm --prefix aeronex-infraos run build && npm --prefix aeronex-broker-terminal run build && npm --prefix aeronex-client-terminal run build",
     "clean:all": "npm --prefix aeronex-api run clean && npm --prefix aeronex-infraos run clean && npm --prefix aeronex-broker-terminal run clean && npm --prefix aeronex-client-terminal run clean",
     "start": "concurrently -k -n api,infraos,broker,client -c magenta,cyan,yellow,green \"npm --prefix aeronex-api run start\" \"npm --prefix aeronex-infraos run start\" \"npm --prefix aeronex-broker-terminal run start\" \"npm --prefix aeronex-client-terminal run start\""

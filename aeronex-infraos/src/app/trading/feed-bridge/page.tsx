@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { DataGrid, type Column } from "@/components/data/data-grid";
 import { useShell } from "@/components/shell/shell-context";
 import type { FeedProvider, LiquidityProvider } from "@/types";
-import { Radio, Zap, Settings2, Plug, Cable, Waves } from "lucide-react";
+import { Radio, Zap, Settings2, Plug, Cable, Waves, Plus } from "lucide-react";
 import { useApi } from "@/lib/use-api";
 import { apiPatch, apiPost, apiDelete, ApiError } from "@/lib/api-client";
 import { Modal } from "@/components/ui/modal";
@@ -21,7 +21,31 @@ import Link from "next/link";
 
 // Curated set of provider keys offered in the dropdown. Free-text fallback is
 // supported by the panel — but for ops sanity we list the registered adapters.
-const FEED_PROVIDER_KEY_OPTIONS = ["twelve-data", "mt5-connector", "internal-simulated"];
+const FEED_PROVIDER_KEY_OPTIONS = ["twelve-data", "mt5-connector", "fastforex", "internal-simulated"];
+
+const FP_MODE_OPTIONS = ["PRIMARY", "STANDBY", "BACKUP", "AGGREGATED"] as const;
+
+type CreateProviderForm = {
+  id: string;
+  name: string;
+  providerKey: string;
+  mode: (typeof FP_MODE_OPTIONS)[number];
+  enabled: boolean;
+  credentialSecret: string;
+  credentialRef: string;
+  runtimeConfigRaw: string;
+};
+
+const EMPTY_CREATE_FORM: CreateProviderForm = {
+  id: "",
+  name: "",
+  providerKey: "fastforex",
+  mode: "PRIMARY",
+  enabled: true,
+  credentialSecret: "",
+  credentialRef: "",
+  runtimeConfigRaw: "",
+};
 
 export default function Page() {
   const { openEntity } = useShell();
@@ -38,6 +62,14 @@ export default function Page() {
   const [hideDisabledLP, setHideDisabledLP] = React.useState(false);
   const [editFP, setEditFP] = React.useState<FeedProvider | null>(null);
   const [deletingFP, setDeletingFP] = React.useState<string | null>(null);
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [createForm, setCreateForm] = React.useState<CreateProviderForm>(EMPTY_CREATE_FORM);
+  const [creating, setCreating] = React.useState(false);
+  const [createError, setCreateError] = React.useState<string | null>(null);
+  // Inline API-key paste field on the edit modal — used to rotate the secret
+  // without having to construct a credentialRef pointer.
+  const [editCredentialSecret, setEditCredentialSecret] = React.useState("");
+  const [savingEditSecret, setSavingEditSecret] = React.useState(false);
   // Optimistic enabled-state map: keeps the UI in sync immediately on toggle
   // click so the user does not perceive staleness while the PATCH + refresh
   // round-trip completes. Cleared per-id once the refresh returns.
@@ -99,6 +131,82 @@ export default function Page() {
       setDeletingFP(null);
     }
   }
+  function openCreateModal() {
+    setCreateForm(EMPTY_CREATE_FORM);
+    setCreateError(null);
+    setCreateOpen(true);
+  }
+
+  async function submitCreateProvider(e: React.FormEvent) {
+    e.preventDefault();
+    setCreateError(null);
+    const id = createForm.id.trim();
+    const name = createForm.name.trim();
+    if (!id) { setCreateError("Provider ID is required"); return; }
+    if (!name) { setCreateError("Provider name is required"); return; }
+
+    // Parse optional runtime config JSON.
+    let runtimeConfig: Record<string, unknown> | null = null;
+    const rcRaw = createForm.runtimeConfigRaw.trim();
+    if (rcRaw) {
+      try {
+        const parsed = JSON.parse(rcRaw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          runtimeConfig = parsed as Record<string, unknown>;
+        } else {
+          setCreateError("Runtime Config must be a JSON object");
+          return;
+        }
+      } catch {
+        setCreateError("Runtime Config is not valid JSON");
+        return;
+      }
+    }
+
+    const payload: Record<string, unknown> = {
+      id,
+      name,
+      providerKey: createForm.providerKey || null,
+      mode: createForm.mode,
+      enabled: createForm.enabled,
+    };
+    if (createForm.credentialSecret.trim()) payload.credentialSecret = createForm.credentialSecret.trim();
+    if (createForm.credentialRef.trim()) payload.credentialRef = createForm.credentialRef.trim();
+    if (runtimeConfig) payload.runtimeConfig = runtimeConfig;
+
+    setCreating(true);
+    try {
+      await apiPost("/api/feed-providers", payload);
+      setFlash(`Provider ${name} created`);
+      setCreateOpen(false);
+      refresh();
+    } catch (err) {
+      setCreateError(err instanceof ApiError ? err.message : "Failed to create provider");
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function rotateEditCredentialSecret() {
+    if (!editFP) return;
+    const raw = editCredentialSecret.trim();
+    if (!raw) {
+      setFlash("Paste an API key first");
+      return;
+    }
+    setSavingEditSecret(true);
+    try {
+      await apiPatch(`/api/feed-providers/${editFP.id}`, { credentialSecret: raw });
+      setFlash(`API key rotated for ${editFP.name}`);
+      setEditCredentialSecret("");
+      refresh();
+    } catch (err) {
+      setFlash(err instanceof ApiError ? err.message : "Failed to rotate API key");
+    } finally {
+      setSavingEditSecret(false);
+    }
+  }
+
   const [fpForm, setFPForm] = React.useState({ tickDelayThreshold: "25", errorRateThreshold: "2", heartbeatMissed: "3", cooldownSec: "180", mode: "PRIMARY" });
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3000); return () => clearTimeout(t); } }, [flash]);
   React.useEffect(() => {
@@ -110,6 +218,7 @@ export default function Page() {
         cooldownSec: "180",
         mode: editFP.type ?? "PRIMARY",
       });
+      setEditCredentialSecret("");
     }
   }, [editFP]);
 
@@ -138,7 +247,10 @@ export default function Page() {
       header: "Credential",
       align: "right",
       render: (f) =>
-        f.credentialRef
+        // `credentialSet` is authoritative — it's true for inline-encrypted
+        // secrets AND for credentialRef pointers. Fall back to `credentialRef`
+        // for rolling-deploy skew.
+        (f.credentialSet || f.credentialRef)
           ? (
             <div className="flex flex-col items-end gap-0.5">
               <Badge tone="good">SET</Badge>
@@ -206,7 +318,8 @@ export default function Page() {
       header: "Credential",
       align: "right",
       render: (l) =>
-        l.credentialRef
+        // See FP credential column above for rationale.
+        (l.credentialSet || l.credentialRef)
           ? (
             <div className="flex flex-col items-end gap-0.5">
               <Badge tone="good">SET</Badge>
@@ -259,6 +372,7 @@ export default function Page() {
         title="Feed & Bridge Layer"
         actions={
           <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={openCreateModal}><Plus className="mr-1 h-3 w-3" /> New Provider</Button>
             <Button size="sm" variant="outline" onClick={() => { openEntity({ kind: "feed", id: "health-timeline" }); }}><Radio className="mr-1 h-3 w-3" /> Health Timeline</Button>
             <Button size="sm" variant="brand" disabled={failing} onClick={async () => {
               setFailing(true); setFlash("Feed failover triggered…");
@@ -296,6 +410,7 @@ export default function Page() {
                 />
                 Hide disabled ({fpWithOptimistic.filter(f => f.enabled === false).length})
               </label>
+              <Button size="sm" variant="brand" onClick={openCreateModal}><Plus className="mr-1 h-3 w-3" /> New Provider</Button>
               <Badge tone="info">Normalized feed catalog</Badge>
             </div>
           }
@@ -357,6 +472,103 @@ export default function Page() {
           )}
         </CardBody>
       </Card>
+
+      <Modal open={createOpen} onClose={() => { if (!creating) setCreateOpen(false); }} title="New Feed Provider" width={640}>
+        <form onSubmit={submitCreateProvider} className="space-y-3">
+          <div className="rounded border border-line bg-ink-900/40 p-3 text-2xs text-fgdim">
+            Creates a new <span className="mono-tab text-fg">FeedProvider</span> row. In strict production, only allowlisted provider keys (<span className="mono-tab">twelve-data</span>, eligibility-gated <span className="mono-tab">mt5-connector</span> / <span className="mono-tab">fastforex</span>) may be enabled. Disabled rows are accepted for staging — flip the gate before enabling.
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-fgdim">
+              <div className="mb-1">Provider ID <span className="text-bad">*</span></div>
+              <Input
+                value={createForm.id}
+                onChange={(e) => setCreateForm(f => ({ ...f, id: e.target.value }))}
+                placeholder="FP-FASTFOREX"
+                autoFocus
+              />
+              <div className="mt-1 text-[10px] text-fgdim">Stable identifier. Used in URLs and audit logs.</div>
+            </label>
+            <label className="block text-xs text-fgdim">
+              <div className="mb-1">Display Name <span className="text-bad">*</span></div>
+              <Input
+                value={createForm.name}
+                onChange={(e) => setCreateForm(f => ({ ...f, name: e.target.value }))}
+                placeholder="FastForex"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs text-fgdim">
+              <div className="mb-1">Provider Key (adapter)</div>
+              <select
+                className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
+                value={createForm.providerKey}
+                onChange={(e) => setCreateForm(f => ({ ...f, providerKey: e.target.value }))}
+              >
+                {FEED_PROVIDER_KEY_OPTIONS.map(k => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </label>
+            <label className="block text-xs text-fgdim">
+              <div className="mb-1">Mode</div>
+              <select
+                className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
+                value={createForm.mode}
+                onChange={(e) => setCreateForm(f => ({ ...f, mode: e.target.value as CreateProviderForm["mode"] }))}
+              >
+                {FP_MODE_OPTIONS.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-fg">
+            <input
+              type="checkbox"
+              checked={createForm.enabled}
+              onChange={(e) => setCreateForm(f => ({ ...f, enabled: e.target.checked }))}
+              className="h-3 w-3 accent-brand-500"
+            />
+            Enabled at create time
+          </label>
+          <div className="border-t border-line pt-3 text-xs font-medium text-fgdim">Credentials</div>
+          <label className="block text-xs text-fgdim">
+            <div className="mb-1">API Key (paste raw secret)</div>
+            <Input
+              type="password"
+              autoComplete="off"
+              value={createForm.credentialSecret}
+              onChange={(e) => setCreateForm(f => ({ ...f, credentialSecret: e.target.value }))}
+              placeholder="your-fastforex-api-key"
+            />
+            <div className="mt-1 text-[10px] text-fgdim">AES-256-GCM encrypted before persistence. Plaintext never logged.</div>
+          </label>
+          <label className="block text-xs text-fgdim">
+            <div className="mb-1">Credential Reference (optional pointer)</div>
+            <Input
+              value={createForm.credentialRef}
+              onChange={(e) => setCreateForm(f => ({ ...f, credentialRef: e.target.value }))}
+              placeholder="env://FASTFOREX_API_KEY or file:///var/secrets/fastforex"
+            />
+            <div className="mt-1 text-[10px] text-fgdim">Use this for Docker secrets / K8s projected volumes instead of inline.</div>
+          </label>
+          <label className="block text-xs text-fgdim">
+            <div className="mb-1">Runtime Config (JSON, optional)</div>
+            <textarea
+              value={createForm.runtimeConfigRaw}
+              onChange={(e) => setCreateForm(f => ({ ...f, runtimeConfigRaw: e.target.value }))}
+              rows={5}
+              className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 font-mono text-xs text-fg focus:outline-none"
+              placeholder={'{\n  "defaultSymbols": ["EURUSD","GBPUSD","XAUUSD"],\n  "derivedSpreadBps": 2\n}'}
+            />
+          </label>
+          {createError && (
+            <div className="rounded border border-bad/40 bg-bad/10 px-2 py-1.5 text-2xs text-bad">{createError}</div>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" size="sm" variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</Button>
+            <Button type="submit" size="sm" variant="brand" disabled={creating}>{creating ? "Creating…" : "Create Provider"}</Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={!!editFP} onClose={() => setEditFP(null)} title={`Provider Settings — ${editFP?.name ?? ""}`} width={640}>
         <div className="space-y-4">
@@ -467,6 +679,31 @@ export default function Page() {
                   return r;
                 }}
               />
+              <div className="mt-3 rounded border border-line bg-ink-900/40 p-3">
+                <div className="text-xs font-medium text-fg">Rotate inline API key</div>
+                <div className="mt-0.5 text-2xs text-fgdim">
+                  Paste a fresh secret to replace the stored credential. AES-256-GCM encrypted on save — plaintext is never logged or echoed back. Leave the field blank to keep the existing key.
+                </div>
+                <div className="mt-2 flex items-center gap-2">
+                  <Input
+                    type="password"
+                    autoComplete="off"
+                    value={editCredentialSecret}
+                    onChange={(e) => setEditCredentialSecret(e.target.value)}
+                    placeholder="paste new API key"
+                    className="flex-1"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="brand"
+                    onClick={rotateEditCredentialSecret}
+                    disabled={savingEditSecret || !editCredentialSecret.trim()}
+                  >
+                    {savingEditSecret ? "Saving…" : "Rotate Key"}
+                  </Button>
+                </div>
+              </div>
             </div>
           )}
 

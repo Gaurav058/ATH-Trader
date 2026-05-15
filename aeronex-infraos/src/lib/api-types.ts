@@ -36,6 +36,12 @@ export type FeedProvider = {
   providerKey?: string | null;
   credentialRef?: string | null;            // pointer to a secret; raw values never leave server
   credentialUpdatedAt?: string | null;      // ISO timestamp of last credential rotation
+  /**
+   * True when EITHER an inline-encrypted secret (`credentialSecret` column
+   * server-side) OR a `credentialRef` pointer is present. Use this for the
+   * "SET / NOT SET" badge — `credentialRef` alone misses inline-encrypted keys.
+   */
+  credentialSet?: boolean;
   runtimeConfig?: Record<string, unknown> | null;
   capabilityFlags?: Record<string, unknown> | null;
   enabled?: boolean;
@@ -64,6 +70,11 @@ export type LiquidityProvider = {
   providerKey?: string | null;
   credentialRef?: string | null;
   credentialUpdatedAt?: string | null;
+  /**
+   * True when EITHER an inline-encrypted secret OR a credentialRef pointer is
+   * present server-side. See the FeedProvider type for rationale.
+   */
+  credentialSet?: boolean;
   runtimeConfig?: Record<string, unknown> | null;
   capabilityFlags?: Record<string, unknown> | null;
   lastConnectionTestAt?: string | null;

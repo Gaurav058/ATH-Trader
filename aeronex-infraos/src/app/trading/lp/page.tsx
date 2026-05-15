@@ -121,7 +121,9 @@ export default function Page() {
     { key: "env",     header: "Env",       render: (l) => <Badge tone={l.environment === "PROD" ? "bad" : "warn"}>{l.environment}</Badge> },
     { key: "state",   header: "State",     render: (l) => <Badge tone={l.state === "RUNNING" ? "good" : l.state === "DEGRADED" || l.state === "FAILOVER_ACTIVE" ? "warn" : "bad"}>{l.state.replace("_"," ")}</Badge> },
     { key: "cred",    header: "Credential", render: (l) => (
-      l.credentialRef
+      // `credentialSet` covers inline-encrypted secrets; `credentialRef`
+      // fallback keeps the badge correct during rolling deploys.
+      (l.credentialSet || l.credentialRef)
         ? <Badge tone="good">SET</Badge>
         : <Badge tone="bad">NOT SET</Badge>
     ) },

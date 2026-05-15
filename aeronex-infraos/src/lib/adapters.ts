@@ -51,6 +51,10 @@ export function toFeedProvider(p: FeedProvider): FPView {
     providerKey: p.providerKey ?? null,
     credentialRef: p.credentialRef ?? null,
     credentialUpdatedAt: p.credentialUpdatedAt ?? null,
+    // `credentialSet` is the source-of-truth for the "SET / NOT SET" badge.
+    // Fall back to `credentialRef` presence if an older API build hasn't been
+    // deployed yet (defense against brief wire-format skew during rolling deploys).
+    credentialSet: p.credentialSet ?? Boolean(p.credentialRef),
     runtimeConfig: p.runtimeConfig ?? null,
     capabilityFlags: p.capabilityFlags ?? null,
     enabled: p.enabled,
@@ -74,6 +78,7 @@ export function toLP(l: LiquidityProvider): LPView {
     providerKey: l.providerKey ?? null,
     credentialRef: l.credentialRef ?? null,
     credentialUpdatedAt: l.credentialUpdatedAt ?? null,
+    credentialSet: l.credentialSet ?? Boolean(l.credentialRef),
     runtimeConfig: l.runtimeConfig ?? null,
     capabilityFlags: l.capabilityFlags ?? null,
     lastConnectionTestAt: l.lastConnectionTestAt ?? null,

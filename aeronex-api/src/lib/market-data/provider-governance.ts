@@ -5,6 +5,12 @@ type FeedProviderRecord = {
   name: string;
   providerKey: string | null;
   credentialRef: string | null;
+  /**
+   * Optional encrypted credential ciphertext (v1:<iv>:<tag>:<ct>). We never
+   * surface the ciphertext to the client — only a boolean `credentialSet`
+   * derived from whether this field (or `credentialRef`) is non-null.
+   */
+  credentialSecret?: string | null;
   credentialUpdatedAt: Date | null;
   runtimeConfig: unknown;
   enabled: boolean;
@@ -58,6 +64,10 @@ export function maskCredentialRef(credentialRef: string | null | undefined) {
 }
 
 export function sanitizeFeedProvider(record: FeedProviderRecord) {
+  // A credential is considered "set" if EITHER a pointer (credentialRef) OR an
+  // inline-encrypted secret (credentialSecret) is present. We expose only the
+  // boolean — the ciphertext itself never leaves the server.
+  const hasCredential = Boolean(record.credentialRef) || Boolean(record.credentialSecret);
   return {
     id: record.id,
     name: record.name,
@@ -72,8 +82,18 @@ export function sanitizeFeedProvider(record: FeedProviderRecord) {
     symbols: record.symbols,
     state: record.state,
     qualityScore: record.qualityScore,
+    // Flat top-level fields — the InfraOS adapter (toFeedProvider) reads these.
+    credentialRef: record.credentialRef,
+    credentialUpdatedAt: record.credentialUpdatedAt?.toISOString() ?? null,
+    /**
+     * True when an inline-encrypted secret OR a pointer reference is set. The
+     * UI uses this for the "SET / NOT SET" badge; the inline-encrypted path is
+     * the only signal that a raw API key was pasted into the form.
+     */
+    credentialSet: hasCredential,
+    // Legacy nested shape retained for any consumer that already reads it.
     credential: {
-      configured: Boolean(record.credentialRef),
+      configured: hasCredential,
       referencePreview: maskCredentialRef(record.credentialRef),
       updatedAt: record.credentialUpdatedAt?.toISOString() ?? null,
     },

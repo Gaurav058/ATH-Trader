@@ -615,7 +615,11 @@ model FeedProvider {
   id                       String       @id // "FP-001"
   name                     String
   providerKey              String? // runtime adapter key, e.g. "twelve-data"
-  credentialRef            String? // secure secret reference only; never raw API credentials
+  credentialRef            String? // pointer to a secret: env:/secret://env/, file://, bare name
+  /// AES-256-GCM ciphertext of a raw credential pasted via the InfraOS form.
+  /// Format: "v1:<iv>:<tag>:<ct>" (all base64). Decrypted at runtime by
+  /// credential-cipher.ts. Runtime read order: credentialSecret → credentialRef.
+  credentialSecret         String?
   credentialUpdatedAt      DateTime?
   runtimeConfig            Json? // non-secret runtime/provider configuration
   enabled                  Boolean      @default(true)
@@ -685,11 +689,14 @@ model LiquidityProvider {
   lastConnectionTestDetail String?
 
   // credentials (migration 20260514000000_lp_credentials_governance)
-  // Pointer to a secret (e.g. "env:ONEZERO_FIX_PASSWORD", "file:///run/secrets/foo").
-  // Raw secret values are NEVER stored — only the reference. The runtime resolves
-  // the reference via resolveCredentialReferenceValue() identically to FeedProvider.
+  // credentialRef is a POINTER to a secret (e.g. "env:ONEZERO_FIX_PASSWORD",
+  // "file:///run/secrets/foo") — resolved via resolveCredentialReferenceValue().
+  // credentialSecret holds an AES-256-GCM ciphertext of a raw credential
+  // pasted via the InfraOS form (migration 20260516120000) — decrypted at
+  // runtime via credential-cipher.ts. Read order: credentialSecret → credentialRef.
   providerKey         String?
   credentialRef       String?
+  credentialSecret    String?
   credentialUpdatedAt DateTime?
   runtimeConfig       Json?
   capabilityFlags     Json?

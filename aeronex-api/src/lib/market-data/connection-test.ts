@@ -26,6 +26,12 @@ export async function runProviderConnectionTest(providerId: string): Promise<Pro
   const providerKey = provider.providerKey ?? resolveMarketDataProviderKey();
   let result: ProviderConnectionTestResult;
 
+  // credentialSecret was added in migration 20260516120000; cast tolerantly so
+  // this file still compiles in environments that haven't regenerated the
+  // Prisma client yet.
+  const credentialSecretValue = (provider as unknown as { credentialSecret?: string | null }).credentialSecret ?? null;
+  const hasAnyCredentialInput = Boolean(credentialSecretValue || provider.credentialRef);
+
   if (!provider.enabled) {
     result = {
       providerId,
@@ -35,13 +41,13 @@ export async function runProviderConnectionTest(providerId: string): Promise<Pro
       detail: "Provider is disabled",
       testedAt: new Date().toISOString(),
     };
-  } else if (!provider.credentialRef && providerKey !== "internal-simulated") {
+  } else if (!hasAnyCredentialInput && providerKey !== "internal-simulated") {
     result = {
       providerId,
       providerKey,
       ok: false,
       status: "misconfigured",
-      detail: "Credential reference is not configured",
+      detail: "Credential is not configured — paste an API key or set a reference (env: / secret:// / file://)",
       testedAt: new Date().toISOString(),
     };
   } else {
