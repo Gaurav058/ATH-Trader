@@ -113,7 +113,15 @@ export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: str
     // argon2id (matches POST /api/users and the rest of the codebase).
     // Legacy bcrypt hashes still verify via verifyAndMaybeRehash on login.
     data.passwordHash = await hashPassword(parsed.data.newPassword);
-    data.mustChangePassword = true; // force password change on next login
+    // Default to forcing a change-on-next-login (this is the safe behavior
+    // for help-desk style password RESETS where an operator chose the value).
+    // BUT respect an explicit `mustChangePassword: false` when the admin is
+    // setting a known password for themselves (e.g. provisioning their own
+    // InfraOS account inline) — otherwise they'd be bounced to /change-password
+    // on first login despite having just typed the password themselves.
+    if (parsed.data.mustChangePassword === undefined) {
+      data.mustChangePassword = true;
+    }
   }
 
   if (Object.keys(data).length === 0) return json400("No fields to update");

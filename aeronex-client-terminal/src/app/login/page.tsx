@@ -188,6 +188,10 @@ function LoginForm() {
             {busy ? "Signing in…" : "Sign in"}
           </button>
 
+          <div className="text-center text-2xs text-fgdim">
+            <Link href="/forgot-password" className="text-brand-400 hover:text-brand-300">Forgot your password?</Link>
+          </div>
+
           {EXPECTED_REALM === "CLIENT" && (
             <div className="border-t border-line pt-3 text-center text-xs text-muted">
               Don&apos;t have an account?{" "}

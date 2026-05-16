@@ -106,7 +106,9 @@ const RATE_LIMITS: { pattern: RegExp; windowMs: number; max: number; keyPrefix: 
   // Registration: 5 per hour per IP
   { pattern: /^\/api\/auth\/register/, windowMs: 60 * 60 * 1000, max: 5, keyPrefix: "register" },
   // Password reset: 5 per hour per IP (per-client limit is also enforced in the handler)
-  { pattern: /\/reset-password$/, windowMs: 60 * 60 * 1000, max: 5, keyPrefix: "pwreset" },
+  // Matches BOTH the legacy /reset-password endpoint AND the new
+  // /api/auth/password-reset/{request,confirm} email-flow routes.
+  { pattern: /(\/reset-password$|^\/api\/auth\/password-reset\/)/, windowMs: 60 * 60 * 1000, max: 5, keyPrefix: "pwreset" },
   // Admin cleanup: 3 per hour per IP
   { pattern: /^\/api\/admin\/cleanup/, windowMs: 60 * 60 * 1000, max: 3, keyPrefix: "cleanup" },
   // Global: 200 requests per minute per IP (loose catch-all)
@@ -148,7 +150,9 @@ const BUCKET_RULES = {
 
 function pickBucketRule(pathname: string, method: string): BucketRule | null {
   if (/^\/api\/auth\/(callback|login)/.test(pathname)) return BUCKET_RULES.login;
-  if (/reset-password$/.test(pathname)) return BUCKET_RULES.pwReset;
+  // Hit the strict pwReset bucket for both the legacy /reset-password route
+  // and the new email-flow request/confirm endpoints.
+  if (/reset-password$/.test(pathname) || /^\/api\/auth\/password-reset\//.test(pathname)) return BUCKET_RULES.pwReset;
   if (/^\/api\//.test(pathname) && (method === "POST" || method === "PUT" || method === "PATCH" || method === "DELETE")) {
     return BUCKET_RULES.writeApi;
   }

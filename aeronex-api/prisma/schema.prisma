@@ -66,6 +66,7 @@ model User {
   sessions             Session[]
   tenantFeatureUpdates TenantFeature[]
   loginEvents          LoginEvent[]
+  passwordResetTokens  PasswordResetToken[]
 
   @@index([tenantId])
   @@index([realm, role])
@@ -1094,4 +1095,37 @@ model LoginEvent {
   @@index([userId, createdAt])
   @@index([email, createdAt])
   @@index([outcome, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// PASSWORD RESET TOKENS
+// ─────────────────────────────────────────────────────────────
+// Single-use, time-limited tokens for the email-based forgot-password flow.
+// We never store the raw token — only a SHA-256 hash (`tokenHash`) — so a DB
+// dump cannot be used to impersonate users mid-flow. The plaintext token is
+// only ever known to the email recipient.
+//
+// Lifecycle:
+//   1. POST /api/auth/password-reset/request emits a row + emails the user
+//      a link containing the raw token.
+//   2. The user opens the link and POSTS the raw token + new password to
+//      /api/auth/password-reset/confirm. We re-hash the supplied token and
+//      look it up.
+//   3. On success we set `consumedAt` so the token cannot be replayed.
+//   4. Expired or consumed rows are tombstoned, not deleted, so audits can
+//      reconstruct what happened.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique // SHA-256(rawToken) — raw token NEVER persisted
+  realm     Realm     // captured at issue time for audit fidelity
+  ip        String?   // requesting IP, for audit
+  userAgent String?   // requesting UA, for audit
+  expiresAt DateTime  // typically now() + 1h
+  consumedAt DateTime? // set when the token is used; non-null = spent
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
 }

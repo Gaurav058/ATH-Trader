@@ -55,14 +55,30 @@ export default function Page() {
   const coveragePct = infraosUsers.length ? Math.round((mfaCount / infraosUsers.length) * 100) : 0;
 
   const [editUser, setEditUser] = React.useState<User | null>(null);
-  const [userForm, setUserForm] = React.useState({ email: "", name: "", role: "PROVIDER_ADMIN", twoFactorEnabled: true });
+  // `inlinePassword` is an OPTIONAL field — when empty we don't touch the
+  // password. When the admin types a known value (e.g. provisioning their
+  // own InfraOS account), we send it as `newPassword` and set
+  // `mustChangePassword` from the checkbox (default off, since they just
+  // typed it themselves and don't want to bounce through /change-password).
+  const [userForm, setUserForm] = React.useState({
+    email: "", name: "", role: "PROVIDER_ADMIN", twoFactorEnabled: true,
+    inlinePassword: "", inlineMustChange: false,
+  });
+  const [showInlinePw, setShowInlinePw] = React.useState(false);
   const [editRole, setEditRole] = React.useState<typeof ROLES[0] | null>(null);
   const [newUserOpen, setNewUserOpen] = React.useState(false);
   const [resetForUser, setResetForUser] = React.useState<{ id: string; email: string; tempPassword: string } | null>(null);
   const [flash, setFlash] = React.useState<string | null>(null);
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); } }, [flash]);
   React.useEffect(() => {
-    if (editUser) setUserForm({ email: editUser.email, name: editUser.name ?? "", role: editUser.role, twoFactorEnabled: editUser.twoFactorEnabled });
+    if (editUser) {
+      setUserForm({
+        email: editUser.email, name: editUser.name ?? "",
+        role: editUser.role, twoFactorEnabled: editUser.twoFactorEnabled,
+        inlinePassword: "", inlineMustChange: false,
+      });
+      setShowInlinePw(false);
+    }
   }, [editUser]);
 
   /** Refresh user list after a mutation. */
@@ -197,10 +213,21 @@ export default function Page() {
             if (userForm.name.trim() && userForm.name.trim() !== (editUser.name ?? "")) patch.name = userForm.name.trim();
             if (userForm.role !== editUser.role) patch.role = userForm.role;
             if (userForm.twoFactorEnabled !== editUser.twoFactorEnabled) patch.twoFactorEnabled = userForm.twoFactorEnabled;
+            // Inline password set: only included when the admin actually typed
+            // something. We send `mustChangePassword` explicitly so the API
+            // doesn't unilaterally force a change (default is OFF — admin
+            // typed the password themselves; they don't want to be bounced
+            // through /change-password on their next login).
+            const newPw = userForm.inlinePassword;
+            if (newPw && newPw.length > 0) {
+              if (newPw.length < 8) { setFlash("Password must be at least 8 characters"); return; }
+              patch.newPassword = newPw;
+              patch.mustChangePassword = userForm.inlineMustChange;
+            }
             if (Object.keys(patch).length === 0) { setFlash("No changes to save"); return; }
 
             await apiPatch(`/api/users/${editUser.id}`, patch);
-            setFlash(`Settings saved for ${editUser.email}${patch.email ? ` → ${patch.email}` : ""}`);
+            setFlash(`Settings saved for ${editUser.email}${patch.email ? ` → ${patch.email}` : ""}${patch.newPassword ? " · password updated" : ""}`);
             setEditUser(null);
             reload();
           } catch (err) { setFlash(err instanceof ApiError ? err.message : "Failed to save user settings"); }
@@ -227,6 +254,40 @@ export default function Page() {
               <option value="false">Optional (OFF — clears existing enrollment)</option>
             </select>
           </label>
+
+          <div className="rounded border border-line bg-ink-900/40 px-3 py-2 space-y-2">
+            <div className="text-2xs uppercase tracking-wider text-fgdim">Set Password (optional)</div>
+            <div className="text-2xs text-fgdim">
+              Leave blank to keep the current password. Type a known value here only
+              if you&apos;re setting your own account or onboarding an admin who is
+              physically present. For help-desk style resets, use the Danger Zone
+              below — it generates a one-time random temp password.
+            </div>
+            <div className="flex items-center gap-2">
+              <Input
+                type={showInlinePw ? "text" : "password"}
+                value={userForm.inlinePassword}
+                onChange={(e) => setUserForm(f => ({ ...f, inlinePassword: e.target.value }))}
+                placeholder="New password (min 8 chars)"
+                autoComplete="new-password"
+                className="font-mono"
+              />
+              <button
+                type="button"
+                onClick={() => setShowInlinePw(s => !s)}
+                className="shrink-0 rounded border border-line px-2 py-1 text-2xs text-fgdim hover:text-fg"
+              >{showInlinePw ? "Hide" : "Show"}</button>
+            </div>
+            <label className="flex items-center gap-2 text-2xs text-fgdim cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={userForm.inlineMustChange}
+                onChange={(e) => setUserForm(f => ({ ...f, inlineMustChange: e.target.checked }))}
+                className="h-3 w-3"
+              />
+              Force user to change this password on next login
+            </label>
+          </div>
 
           <div className="border-t border-line pt-3">
             <div className="mb-2 text-2xs uppercase tracking-wider text-fgdim">Danger Zone</div>

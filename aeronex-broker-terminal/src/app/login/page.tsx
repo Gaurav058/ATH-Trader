@@ -2,6 +2,7 @@
 
 import { useState, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { useSession, EXPECTED_REALM } from "@/lib/session";
 
 const PORTAL_LABEL: Record<string, string> = {
@@ -139,6 +140,10 @@ function LoginForm() {
           >
             {busy ? "Signing in…" : "Sign in"}
           </button>
+
+          <div className="text-center text-2xs text-fgdim">
+            <Link href="/forgot-password" className="text-brand-400 hover:text-brand-300">Forgot your password?</Link>
+          </div>
 
           {process.env.NEXT_PUBLIC_DEMO_MODE === "1" && (
             <div className="border-t border-line pt-3 text-xs text-muted">

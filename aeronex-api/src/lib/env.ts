@@ -34,6 +34,27 @@ const Schema = z.object({
   // Optional integrations — empty string treated as unset.
   REDIS_URL: z.string().optional().default(""),
   OTEL_EXPORTER_OTLP_ENDPOINT: z.string().optional().default(""),
+
+  // ── Mailer fallback (used for INFRAOS users with no tenant SmtpConfig) ──
+  // BROKER and CLIENT users resolve SMTP via prisma.smtpConfig per-tenant.
+  // For provider-realm users (INFRAOS) we have no tenant, so we fall back
+  // to these env vars. SMTP_FALLBACK_PASSWORD is plaintext here because the
+  // SmtpConfig encryption story is per-tenant — for the fallback we trust
+  // the platform secrets store (Vercel envs).
+  SMTP_FALLBACK_HOST:       z.string().optional().default(""),
+  SMTP_FALLBACK_PORT:       z.string().optional().default("587"),
+  SMTP_FALLBACK_USER:       z.string().optional().default(""),
+  SMTP_FALLBACK_PASSWORD:   z.string().optional().default(""),
+  SMTP_FALLBACK_FROM_EMAIL: z.string().optional().default(""),
+  SMTP_FALLBACK_FROM_NAME:  z.string().optional().default("AeroNex"),
+  SMTP_FALLBACK_ENCRYPTION: z.enum(["TLS", "SSL", "NONE", ""]).optional().default("TLS"),
+
+  // ── Portal URLs — used to build reset-password links by realm ──
+  // INFRAOS is single-tenant (just us). BROKER/CLIENT default URLs are
+  // used when a tenant has no `primaryDomain` set yet.
+  INFRAOS_PORTAL_URL:        z.string().optional().default(""),
+  BROKER_PORTAL_URL_DEFAULT: z.string().optional().default(""),
+  CLIENT_PORTAL_URL_DEFAULT: z.string().optional().default(""),
 });
 
 export type Env = z.infer<typeof Schema>;
