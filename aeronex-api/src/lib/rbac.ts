@@ -87,6 +87,7 @@ export const json400 = (msg: string) => NextResponse.json({ error: msg }, { stat
 export const json401 = (msg: string) => NextResponse.json({ error: msg }, { status: 401 });
 export const json403 = (msg: string) => NextResponse.json({ error: msg }, { status: 403 });
 export const json404 = (msg: string) => NextResponse.json({ error: msg }, { status: 404 });
+export const json409 = (msg: string) => NextResponse.json({ error: msg }, { status: 409 });
 
 export function isCtx(x: AuthCtx | NextResponse): x is AuthCtx {
   return (x as AuthCtx).userId !== undefined;

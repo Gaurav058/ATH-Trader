@@ -29,3 +29,5 @@ Thumbs.db
 
 # ─── Sentry ───────────────────────────────────────────────────────
 .sentryclirc
+.vercel
+.env*.local

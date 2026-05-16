@@ -13,6 +13,8 @@ import * as React from "react";
 import Link from "next/link";
 import { FreezeClientDialog } from "@/components/dialogs/freeze-client-dialog";
 import { BulkStatusDialog } from "@/components/dialogs/bulk-status-dialog";
+import { NewClientDialog } from "@/components/dialogs/new-client-dialog";
+import { Plus } from "lucide-react";
 
 type RawStatus = "ACTIVE" | "FROZEN" | "CLOSED";
 
@@ -22,6 +24,7 @@ export default function ClientsPage() {
   const [editing, setEditing] = React.useState<{ id: string; status: RawStatus } | null>(null);
   const [selected, setSelected] = React.useState<Record<string, boolean>>({});
   const [bulkOpen, setBulkOpen] = React.useState(false);
+  const [newOpen, setNewOpen] = React.useState(false);
   const [filterName, setFilterName] = React.useState("");
   const [filterCountry, setFilterCountry] = React.useState("");
   const [activeFilters, setActiveFilters] = React.useState<{ name: string; country: string }>({ name: "", country: "" });
@@ -86,6 +89,9 @@ export default function ClientsPage() {
               </Button>
             )}
             <Button variant="outline" onClick={exportCSV}>Export CSV</Button>
+            <Button variant="brand" onClick={() => setNewOpen(true)}>
+              <Plus className="mr-1 h-3 w-3" /> New Client
+            </Button>
           </>
         }
       />
@@ -188,6 +194,11 @@ export default function ClientsPage() {
         ids={selectedIds}
         onClose={() => setBulkOpen(false)}
         onDone={() => { setSelected({}); setBump(b => b + 1); }}
+      />
+      <NewClientDialog
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        onCreated={() => { setBump(b => b + 1); setToast("Client onboarded"); }}
       />
       {editing && (
         <FreezeClientDialog
