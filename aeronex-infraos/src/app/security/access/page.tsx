@@ -7,9 +7,10 @@ import { apiGet, apiPatch, ApiError } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
-import { Settings2 } from "lucide-react";
+import { Settings2, Plus } from "lucide-react";
+import { NewInfraUserDialog } from "@/components/dialogs/new-infra-user-dialog";
 
-type User = { id: string; email: string; role: string; realm: string; twoFactorEnabled: boolean; lastLoginAt: string | null; tenantId: string | null };
+type User = { id: string; email: string; name?: string | null; role: string; realm: string; twoFactorEnabled: boolean; lastLoginAt: string | null; tenantId: string | null };
 
 const ROLES = [
   { key: "PROVIDER_ADMIN",  realm: "INFRAOS", scope: "Cross-tenant", perms: ["Tenant CRUD","Feed/LP/Symbol writes","Billing","Incidents","Feature flags"] },
@@ -54,18 +55,34 @@ export default function Page() {
   const coveragePct = infraosUsers.length ? Math.round((mfaCount / infraosUsers.length) * 100) : 0;
 
   const [editUser, setEditUser] = React.useState<User | null>(null);
-  const [userForm, setUserForm] = React.useState({ role: "PROVIDER_ADMIN", twoFactorEnabled: true });
+  const [userForm, setUserForm] = React.useState({ email: "", name: "", role: "PROVIDER_ADMIN", twoFactorEnabled: true });
   const [editRole, setEditRole] = React.useState<typeof ROLES[0] | null>(null);
+  const [newUserOpen, setNewUserOpen] = React.useState(false);
+  const [resetForUser, setResetForUser] = React.useState<{ id: string; email: string; tempPassword: string } | null>(null);
   const [flash, setFlash] = React.useState<string | null>(null);
   React.useEffect(() => { if (flash) { const t = setTimeout(() => setFlash(null), 3500); return () => clearTimeout(t); } }, [flash]);
   React.useEffect(() => {
-    if (editUser) setUserForm({ role: editUser.role, twoFactorEnabled: editUser.twoFactorEnabled });
+    if (editUser) setUserForm({ email: editUser.email, name: editUser.name ?? "", role: editUser.role, twoFactorEnabled: editUser.twoFactorEnabled });
   }, [editUser]);
+
+  /** Refresh user list after a mutation. */
+  function reload() { apiGet<User[]>("/api/users").then(setUsers).catch(() => {}); }
 
   return (
     <div className="space-y-3 p-4">
       {flash && <div className="fixed bottom-4 right-4 z-[200] rounded border border-line bg-ink-700 px-4 py-2 text-xs text-fg shadow-xl">{flash}</div>}
-      <PageHeader crumbs={["Security & Governance", "Access Control"]} title="Access Control" actions={<Badge tone="neutral">{ROLES.length} roles</Badge>} />
+      <PageHeader
+        crumbs={["Security & Governance", "Access Control"]}
+        title="Access Control"
+        actions={
+          <>
+            <Badge tone="neutral">{ROLES.length} roles</Badge>
+            <Button variant="brand" size="sm" onClick={() => setNewUserOpen(true)}>
+              <Plus className="mr-1 h-3 w-3" /> Add InfraOS Admin
+            </Button>
+          </>
+        }
+      />
       {err && <div className="rounded border border-bad/40 bg-bad/10 p-2 text-bad">{err}</div>}
 
       <div className="grid grid-cols-4 gap-3">
@@ -167,35 +184,117 @@ export default function Page() {
         </CardBody>
       </Card>
 
-      <Modal open={!!editUser} onClose={() => setEditUser(null)} title={`User Settings — ${editUser?.email ?? ""}`} width={420}>
+      <Modal open={!!editUser} onClose={() => setEditUser(null)} title={`User Settings — ${editUser?.email ?? ""}`} width={460}>
         <form onSubmit={async (e) => {
           e.preventDefault();
           if (!editUser) return;
           try {
-            await apiPatch(`/api/users/${editUser.id}`, userForm);
-            setFlash(`Settings saved for ${editUser.email}`);
+            // Build patch payload: only send fields that actually changed.
+            // This avoids no-op WARN audit entries when the form is submitted unchanged.
+            const patch: Record<string, unknown> = {};
+            const nextEmail = userForm.email.trim().toLowerCase();
+            if (nextEmail && nextEmail !== editUser.email.toLowerCase()) patch.email = nextEmail;
+            if (userForm.name.trim() && userForm.name.trim() !== (editUser.name ?? "")) patch.name = userForm.name.trim();
+            if (userForm.role !== editUser.role) patch.role = userForm.role;
+            if (userForm.twoFactorEnabled !== editUser.twoFactorEnabled) patch.twoFactorEnabled = userForm.twoFactorEnabled;
+            if (Object.keys(patch).length === 0) { setFlash("No changes to save"); return; }
+
+            await apiPatch(`/api/users/${editUser.id}`, patch);
+            setFlash(`Settings saved for ${editUser.email}${patch.email ? ` → ${patch.email}` : ""}`);
             setEditUser(null);
-            apiGet<User[]>("/api/users").then(setUsers).catch(() => {});
+            reload();
           } catch (err) { setFlash(err instanceof ApiError ? err.message : "Failed to save user settings"); }
         }} className="space-y-3">
-          <label className="block text-xs text-fgdim"><div className="mb-1">Email</div><Input value={editUser?.email ?? ""} disabled className="opacity-60" /></label>
+          <div className="rounded border border-line bg-ink-900/60 px-3 py-2 text-2xs text-fgdim">
+            Edit the user&apos;s identity, role, or MFA enforcement. Email
+            changes take effect immediately and are audited as privileged.
+          </div>
+
+          <label className="block text-xs text-fgdim"><div className="mb-1">Name</div>
+            <Input value={userForm.name} onChange={(e) => setUserForm(f => ({ ...f, name: e.target.value }))} placeholder="Display name" />
+          </label>
+          <label className="block text-xs text-fgdim"><div className="mb-1">Login Email</div>
+            <Input type="email" value={userForm.email} onChange={(e) => setUserForm(f => ({ ...f, email: e.target.value }))} placeholder="admin@aeronexsoftsolutions.com" />
+          </label>
           <label className="block text-xs text-fgdim"><div className="mb-1">Role</div>
-            <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg" value={userForm.role} onChange={(e) => setUserForm(f => ({ ...f, role: e.target.value }))}>
+            <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg font-mono" value={userForm.role} onChange={(e) => setUserForm(f => ({ ...f, role: e.target.value }))}>
               {ROLES.filter(r => r.realm === "INFRAOS").map(r => <option key={r.key} value={r.key}>{r.key}</option>)}
             </select>
           </label>
           <label className="block text-xs text-fgdim"><div className="mb-1">MFA Enforcement</div>
             <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg" value={String(userForm.twoFactorEnabled)} onChange={(e) => setUserForm(f => ({ ...f, twoFactorEnabled: e.target.value === "true" }))}>
               <option value="true">Enforced (ON)</option>
-              <option value="false">Optional (OFF)</option>
+              <option value="false">Optional (OFF — clears existing enrollment)</option>
             </select>
           </label>
+
+          <div className="border-t border-line pt-3">
+            <div className="mb-2 text-2xs uppercase tracking-wider text-fgdim">Danger Zone</div>
+            <div className="flex items-center justify-between rounded border border-bad/30 bg-bad/5 px-3 py-2">
+              <div className="text-xs text-fgdim">Reset password → server mints a new temp password (one-time reveal). User will be forced to change it on next login.</div>
+              <Button
+                type="button" size="sm" variant="outline"
+                onClick={async () => {
+                  if (!editUser) return;
+                  const ok = window.confirm(`Reset password for ${editUser.email}? They will be locked out until you share the new temp password with them.`);
+                  if (!ok) return;
+                  try {
+                    // Generate a fresh 144-bit token client-side and POST it as newPassword.
+                    // The API does NOT echo it back (PATCH path), so we keep it locally
+                    // for the one-time reveal here.
+                    const buf = new Uint8Array(18);
+                    window.crypto.getRandomValues(buf);
+                    const tempPassword = btoa(String.fromCharCode(...buf))
+                      .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+                    await apiPatch(`/api/users/${editUser.id}`, { newPassword: tempPassword, mustChangePassword: true });
+                    setResetForUser({ id: editUser.id, email: editUser.email, tempPassword });
+                    setEditUser(null);
+                    reload();
+                  } catch (err) {
+                    setFlash(err instanceof ApiError ? err.message : "Password reset failed");
+                  }
+                }}
+              >Reset Password</Button>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2 pt-1">
             <Button type="button" size="sm" variant="outline" onClick={() => setEditUser(null)}>Cancel</Button>
             <Button type="submit" size="sm" variant="brand">Save Settings</Button>
           </div>
         </form>
       </Modal>
+
+      {/* Reveal modal for password reset — same one-time-display contract */}
+      <Modal open={!!resetForUser} onClose={() => setResetForUser(null)} title={`Password reset — ${resetForUser?.email ?? ""}`} width={520}>
+        {resetForUser && (
+          <div className="space-y-3">
+            <div className="rounded border border-warn/40 bg-warn/10 px-3 py-2 text-xs text-warn">
+              <div className="font-semibold mb-1">Save this password now.</div>
+              The new temporary password is shown only here. Share it with the user over a
+              secure channel; they will be forced to change it on next login.
+            </div>
+            <div className="flex items-start gap-2">
+              <div className="w-32 shrink-0 pt-1 text-2xs uppercase tracking-wider text-fgdim">Login Email</div>
+              <div className="flex-1 rounded border border-line bg-ink-900 px-2 py-1 text-xs break-all">{resetForUser.email}</div>
+            </div>
+            <div className="flex items-start gap-2">
+              <div className="w-32 shrink-0 pt-1 text-2xs uppercase tracking-wider text-fgdim">Temp Password</div>
+              <div className="flex-1 rounded border border-line bg-ink-900 px-2 py-1 text-xs font-mono break-all">{resetForUser.tempPassword}</div>
+              <button type="button" onClick={() => navigator.clipboard?.writeText(resetForUser.tempPassword).catch(() => {})} className="shrink-0 rounded border border-line px-2 py-1 text-2xs text-fgdim hover:text-fg">Copy</button>
+            </div>
+            <div className="flex justify-end pt-1">
+              <Button size="sm" variant="brand" onClick={() => setResetForUser(null)}>I&apos;ve saved it</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <NewInfraUserDialog
+        open={newUserOpen}
+        onClose={() => setNewUserOpen(false)}
+        onCreated={() => { setNewUserOpen(false); reload(); setFlash("InfraOS admin provisioned"); }}
+      />
 
       <Modal open={!!editRole} onClose={() => setEditRole(null)} title={`Role — ${editRole?.key ?? ""}`} width={460}>
         <div className="space-y-3">

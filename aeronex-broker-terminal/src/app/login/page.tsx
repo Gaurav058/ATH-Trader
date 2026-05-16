@@ -37,7 +37,6 @@ function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [totpCode, setTotpCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +109,26 @@ function LoginForm() {
               className="mt-1 block w-full rounded border border-line bg-ink-900 px-3 py-2 text-sm text-fg outline-none input-premium"
             />
           </label>
+
+          {/* 2FA / TOTP — always rendered when 2FA is not locally disabled.
+              If your account hasn't enrolled 2FA yet, leave this blank and sign in normally.
+              If it has, enter the 6-digit code from your authenticator app. */}
+          {!LOCAL_2FA_DISABLED && (
+            <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
+              2FA Code <span className="ml-1 lowercase tracking-normal text-fgdim/70">(if enrolled)</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="123456"
+                className="mt-1 block w-full rounded border border-line bg-ink-900 px-3 py-2 text-sm text-fg outline-none input-premium tracking-[0.3em] font-mono"
+              />
+            </label>
+          )}
 
           {error && <div className="rounded border border-bad/40 bg-bad/10 px-3 py-2 text-xs text-bad">{error}</div>}
 

@@ -1,8 +1,8 @@
-import { authorize, json, json400, json403, json404, BROKER_READ, BROKER_ADMIN, INFRAOS_READ, INFRAOS_WRITE, isCtx } from "@/lib/rbac";
+import { authorize, json, json400, json403, json404, json409, BROKER_READ, BROKER_ADMIN, INFRAOS_READ, INFRAOS_WRITE, isCtx } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
+import { hashPassword } from "@/lib/password-hash";
 import { z } from "zod";
-import bcrypt from "bcryptjs";
 
 export async function GET(req: Request, ctxParams: { params: Promise<{ id: string }> }) {
   const { id } = await ctxParams.params;
@@ -24,8 +24,13 @@ export async function GET(req: Request, ctxParams: { params: Promise<{ id: strin
   return json(user);
 }
 
-// ── PATCH /api/users/:id — update user role, name, or reset password ────
+// ── PATCH /api/users/:id — update user role, name, email, or reset password ──
+// Email change is a privileged operation: it changes the login identifier
+// itself. Allowed for: BROKER_ADMIN within their own tenant, INFRAOS write
+// roles globally. Email uniqueness is enforced before commit, and the change
+// is audited with WARN severity so it surfaces in the audit log.
 const PatchUser = z.object({
+  email:              z.string().email().max(200).optional(),
   name:               z.string().min(1).max(200).optional(),
   role:               z.string().optional(),
   mustChangePassword: z.boolean().optional(),
@@ -69,8 +74,32 @@ export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: str
     }
   }
 
+  // ── Email-change pre-flight ─────────────────────────────────
+  // We normalize to lowercase to match how NextAuth resolves logins, and
+  // refuse if any other User row already owns that address. This is the
+  // SAME guard that POST /api/users uses; keep them in sync.
+  let nextEmail: string | undefined;
+  if (parsed.data.email !== undefined) {
+    nextEmail = parsed.data.email.trim().toLowerCase();
+    if (nextEmail !== user.email.toLowerCase()) {
+      // Broker admins cannot rename InfraOS users (privilege escalation guard).
+      if (ctx.realm === "BROKER" && user.realm === "INFRAOS") {
+        return json403("Broker admins cannot modify InfraOS users");
+      }
+      const collision = await prisma.user.findUnique({
+        where: { email: nextEmail }, select: { id: true },
+      });
+      if (collision && collision.id !== user.id) {
+        return json409("Another user already owns that email");
+      }
+    } else {
+      nextEmail = undefined; // no-op
+    }
+  }
+
   // ── Build update payload ────────────────────────────────────
   const data: Record<string, unknown> = {};
+  if (nextEmail !== undefined) data.email = nextEmail;
   if (parsed.data.name !== undefined) data.name = parsed.data.name;
   if (parsed.data.role !== undefined) data.role = parsed.data.role;
   if (parsed.data.mustChangePassword !== undefined) data.mustChangePassword = parsed.data.mustChangePassword;
@@ -81,7 +110,9 @@ export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: str
     data.twoFactorEnrolledAt = null;
   }
   if (parsed.data.newPassword) {
-    data.passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
+    // argon2id (matches POST /api/users and the rest of the codebase).
+    // Legacy bcrypt hashes still verify via verifyAndMaybeRehash on login.
+    data.passwordHash = await hashPassword(parsed.data.newPassword);
     data.mustChangePassword = true; // force password change on next login
   }
 
@@ -97,16 +128,21 @@ export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: str
   });
 
   const changes = Object.keys(data).filter(k => k !== "passwordHash");
+  // Email or role changes are privileged → WARN. Pure name/MFA edits → INFO.
+  const isPrivileged = !!(parsed.data.role || nextEmail);
   await audit({
     actorUserId: ctx.userId,
     actorLabel: ctx.realm,
     role: ctx.role,
-    action: `User updated: ${user.email} — ${changes.join(", ")}${parsed.data.newPassword ? " + password reset" : ""}`,
+    action: `User updated: ${user.email} → ${updated.email} — ${changes.join(", ")}${parsed.data.newPassword ? " + password reset" : ""}`,
     targetType: "USER",
     targetId: id,
     tenantId: user.tenantId ?? undefined,
-    severity: parsed.data.role ? "WARN" : "INFO",
-    payload: { prev: { role: user.role, name: user.name }, next: { role: updated.role, name: updated.name } },
+    severity: isPrivileged ? "WARN" : "INFO",
+    payload: {
+      prev: { email: user.email, role: user.role, name: user.name },
+      next: { email: updated.email, role: updated.role, name: updated.name },
+    },
   });
 
   return json(updated);
