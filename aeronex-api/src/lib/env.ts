@@ -55,6 +55,12 @@ const Schema = z.object({
   INFRAOS_PORTAL_URL:        z.string().optional().default(""),
   BROKER_PORTAL_URL_DEFAULT: z.string().optional().default(""),
   CLIENT_PORTAL_URL_DEFAULT: z.string().optional().default(""),
+
+  // ── Platform super-admin notification address ──────────────────────────
+  // Recipient for tenant lifecycle notifications (onboarding completed,
+  // delete-confirmation request, etc). Defaults to the AeroNex CTO. Override
+  // per-environment via Vercel env if needed (e.g. ops alias in prod).
+  PLATFORM_SUPERADMIN_EMAIL: z.string().email().optional().default("cto@aeronextechhub.com"),
 });
 
 export type Env = z.infer<typeof Schema>;

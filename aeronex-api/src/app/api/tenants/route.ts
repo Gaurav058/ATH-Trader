@@ -2,6 +2,7 @@ import { authorize, json, json400, INFRAOS_READ, INFRAOS_WRITE, isCtx } from "@/
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { hashPassword } from "@/lib/password-hash";
+import { sendOnboardingNotification } from "@/lib/emails/tenant-onboarding-notification";
 import { z } from "zod";
 import crypto from "node:crypto";
 
@@ -125,6 +126,55 @@ export async function POST(req: Request) {
     tenantId: created.tenant.id, severity: "WARN",
     payload: { email: created.admin.email, role: created.admin.role, mustChangePassword: true },
   });
+
+  // Best-effort super-admin notification. Never blocks the response — a mail
+  // outage must not roll back a tenant that's already committed to the DB.
+  // Both branches are audited so the super-admin can see (in the audit log)
+  // when a notification was suppressed and why.
+  try {
+    const result = await sendOnboardingNotification({
+      tenant: {
+        id: created.tenant.id,
+        name: created.tenant.name,
+        legalEntity: created.tenant.legalEntity,
+        region: created.tenant.region,
+        primaryDomain: created.tenant.primaryDomain,
+        contactPhone: created.tenant.contactPhone,
+        contactAddress: created.tenant.contactAddress,
+        plan: created.tenant.plan,
+        environment: created.tenant.environment,
+        billingCycle: created.tenant.billingCycle,
+        lifecycle: created.tenant.lifecycle,
+        // Tenant model has no createdAt; we just created it synchronously
+        // above, so the wall clock is the createdAt for notification purposes.
+        createdAt: new Date(),
+      },
+      initialAdmin: { email: created.admin.email, name: created.admin.name },
+      createdBy: { userId: ctx.userId, label: "InfraOS Operator" },
+    });
+    await audit({
+      actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
+      action: result.sent
+        ? `Onboarding notification sent to ${result.to}`
+        : `Onboarding notification SUPPRESSED: ${result.reason}`,
+      targetType: "TENANT", targetId: created.tenant.id,
+      tenantId: created.tenant.id,
+      severity: result.sent ? "INFO" : "WARN",
+      payload: result,
+    }).catch(() => {});
+  } catch (err) {
+    // sendOnboardingNotification already swallows internally and returns a
+    // result, but guard against any unexpected throw so a mail bug never
+    // taints a successful create.
+    await audit({
+      actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
+      action: `Onboarding notification THREW: ${(err as Error).message?.slice(0, 200) || "unknown"}`,
+      targetType: "TENANT", targetId: created.tenant.id,
+      tenantId: created.tenant.id,
+      severity: "WARN",
+      payload: { error: (err as Error).message },
+    }).catch(() => {});
+  }
 
   return json(
     {
