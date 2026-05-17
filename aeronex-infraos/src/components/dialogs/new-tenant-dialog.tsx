@@ -22,10 +22,13 @@ type CreateTenantResponse = {
 export function NewTenantDialog({
   open, onClose, onCreated,
 }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+  // NOTE: Broker ID is no longer in the form — server auto-generates BRK-####
+  // starting at BRK-1001. See aeronex-api /api/tenants POST handler.
   const [form, setForm] = React.useState({
-    id: "BRK-", name: "", legalEntity: "", region: "MEA",
+    name: "", legalEntity: "", region: "MEA",
     primaryDomain: "", contactPhone: "", contactAddress: "",
-    plan: "STANDARD", environment: "STAGE",
+    plan: "STANDARD", billingCycle: "MONTHLY",
+    environment: "STAGE", lifecycle: "ONBOARDING",
     adminEmail: "", adminName: "",
   });
   const [busy, setBusy] = React.useState(false);
@@ -39,9 +42,10 @@ export function NewTenantDialog({
   function resetAndClose() {
     setCreated(null);
     setForm({
-      id: "BRK-", name: "", legalEntity: "", region: "MEA",
+      name: "", legalEntity: "", region: "MEA",
       primaryDomain: "", contactPhone: "", contactAddress: "",
-      plan: "STANDARD", environment: "STAGE",
+      plan: "STANDARD", billingCycle: "MONTHLY",
+      environment: "STAGE", lifecycle: "ONBOARDING",
       adminEmail: "", adminName: "",
     });
     setError(null);
@@ -50,9 +54,9 @@ export function NewTenantDialog({
 
   // Client-side validation — runs on every render so the submit button can
   // light up only when the form is actually valid. Mirrors server-side
-  // Zod constraints in /api/tenants POST schema (regex + min lengths).
+  // Zod constraints in /api/tenants POST schema (min lengths + email shape).
+  // Broker ID is no longer validated here because it's server-generated.
   const validationErrors: Partial<Record<keyof typeof form, string>> = {};
-  if (form.id && !/^BRK-\d{4,}$/.test(form.id)) validationErrors.id = "Format: BRK-#### (4+ digits)";
   if (form.name && form.name.length < 2)             validationErrors.name = "At least 2 characters";
   if (form.legalEntity && form.legalEntity.length < 2) validationErrors.legalEntity = "At least 2 characters";
   if (form.contactPhone && form.contactPhone.length < 5) validationErrors.contactPhone = "At least 5 characters";
@@ -61,7 +65,6 @@ export function NewTenantDialog({
   if (form.adminName && form.adminName.length < 2)   validationErrors.adminName = "At least 2 characters";
 
   const requiredFilled =
-    /^BRK-\d{4,}$/.test(form.id) &&
     form.name.length >= 2 &&
     form.legalEntity.length >= 2 &&
     form.contactPhone.length >= 5 &&
@@ -125,12 +128,12 @@ export function NewTenantDialog({
         <div className="rounded border border-line bg-ink-900/60 px-3 py-2 text-2xs text-fgdim">
           Creates the tenant and its initial <span className="text-fg">BROKER_ADMIN</span> user
           atomically. A one-time temporary password will be displayed on success.
-          <div className="mt-1 text-2xs text-fgdim/70">Fields marked <span className="text-bad">*</span> are required.</div>
+          <div className="mt-1 text-2xs text-fgdim/70">
+            <span className="text-fg">Broker ID</span> is auto-assigned in sequence (BRK-1001, BRK-1002, …).
+            Fields marked <span className="text-bad">*</span> are required.
+          </div>
         </div>
 
-        <Row label="Broker ID" required error={validationErrors.id}>
-          <Input value={form.id} onChange={(e) => set("id", e.target.value)} placeholder="BRK-1010" />
-        </Row>
         <Row label="Name" required error={validationErrors.name}>
           <Input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Halcyon Markets" />
         </Row>
@@ -165,10 +168,26 @@ export function NewTenantDialog({
               {["STANDARD", "PRO", "ENTERPRISE"].map((r) => <option key={r}>{r}</option>)}
             </select>
           </Row>
+          <Row label="Billing Cycle" required>
+            <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
+              value={form.billingCycle} onChange={(e) => set("billingCycle", e.target.value)}>
+              {["MONTHLY", "QUARTERLY", "ANNUAL"].map((r) => <option key={r}>{r}</option>)}
+            </select>
+          </Row>
           <Row label="Environment" required>
             <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
               value={form.environment} onChange={(e) => set("environment", e.target.value)}>
               {["STAGE", "PROD", "DEV"].map((r) => <option key={r}>{r}</option>)}
+            </select>
+          </Row>
+          {/* Lifecycle: only "creation-appropriate" states are offered here.
+              RESTRICTED / SUSPENDED / EXPIRED / ARCHIVED are reachable later
+              via the tenant Settings dialog → Lifecycle tab. Keeping the
+              create form free of those states prevents accidental DOA tenants. */}
+          <Row label="Lifecycle" required>
+            <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
+              value={form.lifecycle} onChange={(e) => set("lifecycle", e.target.value)}>
+              {["ONBOARDING", "DRAFT", "PROVISIONING", "CONFIG_PENDING", "QA_REVIEW", "READY", "LIVE"].map((r) => <option key={r}>{r}</option>)}
             </select>
           </Row>
         </div>

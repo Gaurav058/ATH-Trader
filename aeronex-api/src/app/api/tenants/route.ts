@@ -33,8 +33,15 @@ export async function GET(req: Request) {
 // The InfraOS operator creates a tenant AND its initial BROKER_ADMIN user
 // in one atomic transaction. The temp password is returned to the caller
 // ONCE in the response body for one-time display. It is never logged.
+//
+// As of Phase 6, the Broker ID is ALWAYS server-generated — operators no
+// longer pick BRK-####. Generation strategy: MAX(numeric part) + 1, starting
+// baseline at BRK-1001 if no broker tenants exist yet. Race condition (two
+// concurrent creates picking the same next id) is handled by a retry loop
+// that catches Prisma's P2002 unique-violation on the tenant.id column and
+// recomputes a fresh id. Up to 5 attempts before giving up — in practice
+// even one collision is extremely rare given the low operator concurrency.
 const CreateTenant = z.object({
-  id: z.string().regex(/^BRK-\d{4,}$/),
   name: z.string().min(2),
   legalEntity: z.string().min(2),
   region: z.string(),
@@ -47,6 +54,13 @@ const CreateTenant = z.object({
   plan: z.enum(["STANDARD","PRO","ENTERPRISE","CUSTOM"]).default("STANDARD"),
   billingCycle: z.enum(["MONTHLY","QUARTERLY","ANNUAL"]).default("MONTHLY"),
   environment: z.enum(["PROD","STAGE","DEV"]).default("STAGE"),
+  // Initial lifecycle. ONBOARDING is the sensible default for a freshly
+  // created broker; the operator can override (e.g. straight to LIVE for a
+  // pre-vetted migration) but most flows leave the default in place and
+  // flip to LIVE later via the tenant Settings dialog.
+  lifecycle: z.enum([
+    "DRAFT","ONBOARDING","PROVISIONING","CONFIG_PENDING","QA_REVIEW","READY","LIVE",
+  ]).default("ONBOARDING"),
   // Initial admin — required so the new broker tenant is loggable from the start.
   adminEmail: z.string().email().max(200),
   adminName:  z.string().min(2).max(200),
@@ -55,6 +69,39 @@ const CreateTenant = z.object({
 /** 24-char URL-safe random password (~144 bits entropy). */
 function generateTempPassword(): string {
   return crypto.randomBytes(18).toString("base64url");
+}
+
+/**
+ * Compute the next BRK-#### id. Baseline 1001 so the first real broker is
+ * BRK-1001 — the 0001..0999 range is reserved for any future test/internal
+ * tenants. We fetch all BRK-* ids and parse-max client-side because Postgres
+ * lex ordering breaks at the 9999→10000 boundary (`'BRK-9999' > 'BRK-10000'`
+ * lexicographically). Parsing the numeric tail is the correct comparison.
+ */
+async function nextBrokerId(): Promise<string> {
+  const rows = await prisma.tenant.findMany({
+    where: { id: { startsWith: "BRK-" } },
+    select: { id: true },
+  });
+  let maxNum = 1000; // so the first generated id is BRK-1001
+  for (const r of rows) {
+    const m = /^BRK-(\d+)$/.exec(r.id);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxNum) maxNum = n;
+    }
+  }
+  return `BRK-${String(maxNum + 1).padStart(4, "0")}`;
+}
+
+/** True when `err` is Prisma's P2002 unique-violation on a specific column. */
+function isUniqueViolationOn(err: unknown, column: string): boolean {
+  const e = err as { code?: string; meta?: { target?: string[] | string } };
+  if (e.code !== "P2002") return false;
+  const t = e.meta?.target;
+  if (Array.isArray(t)) return t.includes(column);
+  if (typeof t === "string") return t.includes(column);
+  return false;
 }
 
 export async function POST(req: Request) {
@@ -66,50 +113,74 @@ export async function POST(req: Request) {
 
   const data = parsed.data;
 
-  // Pre-flight: tenant id + admin email uniqueness — fail fast before doing
-  // crypto work or opening a transaction.
-  const [existingTenant, existingUser] = await Promise.all([
-    prisma.tenant.findUnique({ where: { id: data.id }, select: { id: true } }),
-    prisma.user.findUnique({ where: { email: data.adminEmail }, select: { id: true } }),
-  ]);
-  if (existingTenant) return json400(`Tenant ${data.id} already exists`);
-  if (existingUser)   return json400(`A user with email ${data.adminEmail} already exists`);
+  // Pre-flight: admin email uniqueness — fail fast before doing crypto work
+  // or opening a transaction. (Tenant id is server-generated below, so it
+  // can't pre-collide with operator intent.)
+  const existingUser = await prisma.user.findUnique({
+    where: { email: data.adminEmail },
+    select: { id: true },
+  });
+  if (existingUser) return json400(`A user with email ${data.adminEmail} already exists`);
 
   const tempPassword = generateTempPassword();
   const passwordHash = await hashPassword(tempPassword);
 
-  // Atomic: tenant + initial admin must exist together, or not at all.
-  const created = await prisma.$transaction(async (tx) => {
-    const tenant = await tx.tenant.create({
-      data: {
-        id: data.id,
-        name: data.name,
-        legalEntity: data.legalEntity,
-        region: data.region,
-        primaryDomain: data.primaryDomain,
-        contactPhone:   data.contactPhone,
-        contactAddress: data.contactAddress,
-        plan: data.plan,
-        billingCycle: data.billingCycle,
-        environment: data.environment,
-        lifecycle: "ONBOARDING",
-        launch: "PLANNED",
-      },
-    });
-    const admin = await tx.user.create({
-      data: {
-        email: data.adminEmail,
-        name: data.adminName,
-        passwordHash,
-        realm: "BROKER",
-        role: "BROKER_ADMIN",
-        tenantId: tenant.id,
-        mustChangePassword: true,
-      },
-      select: { id: true, email: true, name: true, role: true },
-    });
-    return { tenant, admin };
-  });
+  // Race-safe create: generate a candidate BRK-#### id, attempt the atomic
+  // tenant+admin create, and on a P2002 collision on tenant.id (another
+  // concurrent create allocated the same number) retry with a freshly
+  // computed id. 5 attempts is far more than needed in practice.
+  let created: { tenant: Awaited<ReturnType<typeof prisma.tenant.create>>; admin: { id: string; email: string; name: string; role: string } } | null = null;
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidateId = await nextBrokerId();
+    try {
+      created = await prisma.$transaction(async (tx) => {
+        const tenant = await tx.tenant.create({
+          data: {
+            id: candidateId,
+            name: data.name,
+            legalEntity: data.legalEntity,
+            region: data.region,
+            primaryDomain: data.primaryDomain,
+            contactPhone:   data.contactPhone,
+            contactAddress: data.contactAddress,
+            plan: data.plan,
+            billingCycle: data.billingCycle,
+            environment: data.environment,
+            lifecycle: data.lifecycle,
+            launch: "PLANNED",
+          },
+        });
+        const admin = await tx.user.create({
+          data: {
+            email: data.adminEmail,
+            name: data.adminName,
+            passwordHash,
+            realm: "BROKER",
+            role: "BROKER_ADMIN",
+            tenantId: tenant.id,
+            mustChangePassword: true,
+          },
+          select: { id: true, email: true, name: true, role: true },
+        });
+        return { tenant, admin };
+      });
+      break; // success
+    } catch (err) {
+      lastErr = err;
+      // Two operators raced and allocated the same BRK-#### — recompute and retry.
+      if (isUniqueViolationOn(err, "id")) continue;
+      // Email race (vanishingly rare given the pre-check above): surface as 400.
+      if (isUniqueViolationOn(err, "email")) {
+        return json400(`A user with email ${data.adminEmail} already exists`);
+      }
+      // Anything else: bail.
+      throw err;
+    }
+  }
+  if (!created) {
+    return json400(`Could not allocate a Broker ID after 5 attempts: ${(lastErr as Error)?.message ?? "unknown"}`);
+  }
 
   // Audit — best-effort outside transaction so an audit hiccup never
   // rolls back a successful tenant creation. Two entries: tenant + admin.
