@@ -28,7 +28,11 @@ export default function LoginPage() {
   );
 }
 
-const LOCAL_2FA_DISABLED = process.env.NEXT_PUBLIC_DISABLE_2FA_FOR_LOCAL_TESTING !== "0";
+// Default to "2FA enforced" — mirrors server-side `bypassFlag === "1"` in
+// auth.ts. The banner + hidden 2FA field only appear when an operator
+// explicitly opts in by setting NEXT_PUBLIC_DISABLE_2FA_FOR_LOCAL_TESTING=1.
+// On production this env var is unset so the banner never shows.
+const LOCAL_2FA_DISABLED = process.env.NEXT_PUBLIC_DISABLE_2FA_FOR_LOCAL_TESTING === "1";
 
 function LoginForm() {
   const { status, signIn, signOut } = useSession();
