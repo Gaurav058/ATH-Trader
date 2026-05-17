@@ -19,6 +19,10 @@ export interface BrokerTenant {
   legalEntity: string;
   region: string;
   primaryDomain: string;
+  // Operational contact captured during onboarding. Optional at the type
+  // level because legacy tenants created before Phase 1 won't have these.
+  contactPhone: string | null;
+  contactAddress: string | null;
   lifecycle: TenantLifecycle;
   launch: LaunchStatus;
   environment: Environment;

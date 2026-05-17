@@ -16,6 +16,8 @@ export type Tenant = {
   legalEntity: string | null;
   region: string;
   primaryDomain: string | null;
+  contactPhone: string | null;
+  contactAddress: string | null;
   environment: "PROD" | "STAGE" | "DEV";
   lifecycle: TenantLifecycle;
   plan: "ENTERPRISE" | "PRO" | "STANDARD";

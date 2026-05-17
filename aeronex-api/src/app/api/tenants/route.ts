@@ -38,6 +38,11 @@ const CreateTenant = z.object({
   legalEntity: z.string().min(2),
   region: z.string(),
   primaryDomain: z.string().optional(),
+  // New: operational contact captured during onboarding. Both optional at
+  // the API layer for tooling / scripted creation; the UI form treats them
+  // as required so human-driven onboarding always collects them.
+  contactPhone:   z.string().min(5).max(40).optional(),
+  contactAddress: z.string().min(5).max(500).optional(),
   plan: z.enum(["STANDARD","PRO","ENTERPRISE","CUSTOM"]).default("STANDARD"),
   billingCycle: z.enum(["MONTHLY","QUARTERLY","ANNUAL"]).default("MONTHLY"),
   environment: z.enum(["PROD","STAGE","DEV"]).default("STAGE"),
@@ -81,6 +86,8 @@ export async function POST(req: Request) {
         legalEntity: data.legalEntity,
         region: data.region,
         primaryDomain: data.primaryDomain,
+        contactPhone:   data.contactPhone,
+        contactAddress: data.contactAddress,
         plan: data.plan,
         billingCycle: data.billingCycle,
         environment: data.environment,

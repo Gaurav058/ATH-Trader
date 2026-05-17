@@ -15,15 +15,32 @@ export async function GET(req: Request, ctxParams: { params: Promise<{ id: strin
   return json(t);
 }
 
+// PatchTenant accepts ALL fields exposed in the InfraOS registry/settings UI.
+// Every field is optional — only fields actually included in the PATCH body
+// are written. `reason` is the operator's free-text justification and is
+// captured in the audit log, never on the row itself.
 const PatchTenant = z.object({
-  lifecycle: z.enum(["DRAFT","ONBOARDING","PROVISIONING","CONFIG_PENDING","QA_REVIEW","READY","LIVE","RESTRICTED","SUSPENDED","EXPIRED","ARCHIVED"]).optional(),
-  payment: z.enum(["PAID","DUE_SOON","GRACE","OVERDUE","SUSPENSION_RISK","SUSPENDED_BILLING"]).optional(),
+  // Identity
+  name:           z.string().min(2).max(200).optional(),
+  legalEntity:    z.string().min(2).max(200).optional(),
+  region:         z.string().min(1).max(40).optional(),
+  primaryDomain:  z.string().max(200).optional(),
+  contactPhone:   z.string().min(5).max(40).optional(),
+  contactAddress: z.string().min(5).max(500).optional(),
+  // Commercial
+  plan:         z.enum(["STANDARD","PRO","ENTERPRISE","CUSTOM"]).optional(),
+  environment:  z.enum(["PROD","STAGE","DEV"]).optional(),
+  billingCycle: z.enum(["MONTHLY","QUARTERLY","ANNUAL"]).optional(),
+  // Operational state
+  lifecycle:  z.enum(["DRAFT","ONBOARDING","PROVISIONING","CONFIG_PENDING","QA_REVIEW","READY","LIVE","RESTRICTED","SUSPENDED","EXPIRED","ARCHIVED"]).optional(),
+  launch:     z.string().max(40).optional(),
+  payment:    z.enum(["PAID","DUE_SOON","GRACE","OVERDUE","SUSPENSION_RISK","SUSPENDED_BILLING"]).optional(),
   compliance: z.enum(["NOT_CONFIGURED","PARTIAL","CONFIGURED","AT_RISK","ESCALATED"]).optional(),
-  security: z.enum(["SAFE","GUARDED","ELEVATED","HIGH_RISK","CRITICAL"]).optional(),
+  security:   z.enum(["SAFE","GUARDED","ELEVATED","HIGH_RISK","CRITICAL"]).optional(),
   whiteLabel: z.enum(["DRAFT","PARTIAL","READY","LIVE"]).optional(),
-  primaryDomain: z.string().optional(),
-  supportEngineer: z.string().optional(),
-  reason: z.string().optional(),
+  // Assignment + audit
+  supportEngineer: z.string().max(200).optional(),
+  reason: z.string().max(500).optional(),
 });
 
 export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: string }> }) {

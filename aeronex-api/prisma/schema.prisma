@@ -167,6 +167,11 @@ model Tenant {
   legalEntity   String
   region        String
   primaryDomain String?
+  // Operational contact info — captured during onboarding for KYC and
+  // support escalation. Both nullable so existing tenants stay valid;
+  // the New Tenant dialog enforces them on create.
+  contactPhone   String?
+  contactAddress String?
   environment   Environment @default(PROD)
 
   lifecycle Lifecycle @default(DRAFT)

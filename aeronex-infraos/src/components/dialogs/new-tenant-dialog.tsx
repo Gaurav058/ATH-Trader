@@ -24,7 +24,8 @@ export function NewTenantDialog({
 }: { open: boolean; onClose: () => void; onCreated: () => void }) {
   const [form, setForm] = React.useState({
     id: "BRK-", name: "", legalEntity: "", region: "MEA",
-    primaryDomain: "", plan: "STANDARD", environment: "STAGE",
+    primaryDomain: "", contactPhone: "", contactAddress: "",
+    plan: "STANDARD", environment: "STAGE",
     adminEmail: "", adminName: "",
   });
   const [busy, setBusy] = React.useState(false);
@@ -39,12 +40,34 @@ export function NewTenantDialog({
     setCreated(null);
     setForm({
       id: "BRK-", name: "", legalEntity: "", region: "MEA",
-      primaryDomain: "", plan: "STANDARD", environment: "STAGE",
+      primaryDomain: "", contactPhone: "", contactAddress: "",
+      plan: "STANDARD", environment: "STAGE",
       adminEmail: "", adminName: "",
     });
     setError(null);
     onClose();
   }
+
+  // Client-side validation — runs on every render so the submit button can
+  // light up only when the form is actually valid. Mirrors server-side
+  // Zod constraints in /api/tenants POST schema (regex + min lengths).
+  const validationErrors: Partial<Record<keyof typeof form, string>> = {};
+  if (form.id && !/^BRK-\d{4,}$/.test(form.id)) validationErrors.id = "Format: BRK-#### (4+ digits)";
+  if (form.name && form.name.length < 2)             validationErrors.name = "At least 2 characters";
+  if (form.legalEntity && form.legalEntity.length < 2) validationErrors.legalEntity = "At least 2 characters";
+  if (form.contactPhone && form.contactPhone.length < 5) validationErrors.contactPhone = "At least 5 characters";
+  if (form.contactAddress && form.contactAddress.length < 5) validationErrors.contactAddress = "At least 5 characters";
+  if (form.adminEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail)) validationErrors.adminEmail = "Invalid email";
+  if (form.adminName && form.adminName.length < 2)   validationErrors.adminName = "At least 2 characters";
+
+  const requiredFilled =
+    /^BRK-\d{4,}$/.test(form.id) &&
+    form.name.length >= 2 &&
+    form.legalEntity.length >= 2 &&
+    form.contactPhone.length >= 5 &&
+    form.contactAddress.length >= 5 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.adminEmail) &&
+    form.adminName.length >= 2;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -102,26 +125,47 @@ export function NewTenantDialog({
         <div className="rounded border border-line bg-ink-900/60 px-3 py-2 text-2xs text-fgdim">
           Creates the tenant and its initial <span className="text-fg">BROKER_ADMIN</span> user
           atomically. A one-time temporary password will be displayed on success.
+          <div className="mt-1 text-2xs text-fgdim/70">Fields marked <span className="text-bad">*</span> are required.</div>
         </div>
 
-        <Row label="Broker ID"><Input value={form.id} onChange={(e) => set("id", e.target.value)} placeholder="BRK-1010" /></Row>
-        <Row label="Name"><Input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Halcyon Markets" /></Row>
-        <Row label="Legal Entity"><Input value={form.legalEntity} onChange={(e) => set("legalEntity", e.target.value)} placeholder="Halcyon Markets Ltd (SC)" /></Row>
-        <Row label="Region">
+        <Row label="Broker ID" required error={validationErrors.id}>
+          <Input value={form.id} onChange={(e) => set("id", e.target.value)} placeholder="BRK-1010" />
+        </Row>
+        <Row label="Name" required error={validationErrors.name}>
+          <Input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Halcyon Markets" />
+        </Row>
+        <Row label="Legal Entity" required error={validationErrors.legalEntity}>
+          <Input value={form.legalEntity} onChange={(e) => set("legalEntity", e.target.value)} placeholder="Halcyon Markets Ltd (SC)" />
+        </Row>
+        <Row label="Region" required>
           <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
             value={form.region} onChange={(e) => set("region", e.target.value)}>
             {["MEA", "APAC", "EU", "LATAM", "NA", "Global"].map((r) => <option key={r}>{r}</option>)}
           </select>
         </Row>
-        <Row label="Primary Domain"><Input value={form.primaryDomain} onChange={(e) => set("primaryDomain", e.target.value)} placeholder="trade.halcyonfx.com" /></Row>
+        <Row label="Primary Domain" hint="Optional — set later if not finalized">
+          <Input value={form.primaryDomain} onChange={(e) => set("primaryDomain", e.target.value)} placeholder="trade.halcyonfx.com" />
+        </Row>
+        <Row label="Contact Phone" required error={validationErrors.contactPhone}>
+          <Input value={form.contactPhone} onChange={(e) => set("contactPhone", e.target.value)} placeholder="+971-50-123-4567" />
+        </Row>
+        <Row label="Physical Address" required error={validationErrors.contactAddress}>
+          <textarea
+            value={form.contactAddress}
+            onChange={(e) => set("contactAddress", e.target.value)}
+            placeholder="Office address, city, country"
+            rows={2}
+            className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg outline-none focus:border-brand-500/40"
+          />
+        </Row>
         <div className="grid grid-cols-2 gap-3">
-          <Row label="Plan">
+          <Row label="Plan" required>
             <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
               value={form.plan} onChange={(e) => set("plan", e.target.value)}>
               {["STANDARD", "PRO", "ENTERPRISE"].map((r) => <option key={r}>{r}</option>)}
             </select>
           </Row>
-          <Row label="Environment">
+          <Row label="Environment" required>
             <select className="w-full rounded border border-line bg-ink-900 px-2 py-1.5 text-sm text-fg"
               value={form.environment} onChange={(e) => set("environment", e.target.value)}>
               {["STAGE", "PROD", "DEV"].map((r) => <option key={r}>{r}</option>)}
@@ -132,25 +176,36 @@ export function NewTenantDialog({
         <div className="mt-2 border-t border-line pt-3 text-2xs uppercase tracking-wider text-fgdim">
           Initial Broker Admin
         </div>
-        <Row label="Admin Full Name"><Input value={form.adminName} onChange={(e) => set("adminName", e.target.value)} placeholder="Sarah Chen" /></Row>
-        <Row label="Admin Email"><Input type="email" value={form.adminEmail} onChange={(e) => set("adminEmail", e.target.value)} placeholder="admin@halcyonfx.com" /></Row>
+        <Row label="Admin Full Name" required error={validationErrors.adminName}>
+          <Input value={form.adminName} onChange={(e) => set("adminName", e.target.value)} placeholder="Sarah Chen" />
+        </Row>
+        <Row label="Admin Email" required error={validationErrors.adminEmail}>
+          <Input type="email" value={form.adminEmail} onChange={(e) => set("adminEmail", e.target.value)} placeholder="admin@halcyonfx.com" />
+        </Row>
 
         {error && <div className="rounded border border-bad/40 bg-bad/10 px-2 py-1.5 text-xs text-bad">{error}</div>}
 
         <div className="flex justify-end gap-2 pt-1">
           <Button type="button" size="sm" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" size="sm" variant="brand" disabled={busy}>{busy ? "Creating…" : "Create Tenant + Admin"}</Button>
+          <Button type="submit" size="sm" variant="brand" disabled={busy || !requiredFilled}>{busy ? "Creating…" : "Create Tenant + Admin"}</Button>
         </div>
       </form>
     </Modal>
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({
+  label, children, required, error, hint,
+}: { label: string; children: React.ReactNode; required?: boolean; error?: string; hint?: string }) {
   return (
     <label className="block text-xs text-fgdim">
-      <div className="mb-1">{label}</div>
+      <div className="mb-1 flex items-center gap-1">
+        <span>{label}</span>
+        {required && <span className="text-bad">*</span>}
+        {hint && !error && <span className="ml-1 text-2xs text-fgdim/70">— {hint}</span>}
+      </div>
       {children}
+      {error && <div className="mt-1 text-2xs text-bad">{error}</div>}
     </label>
   );
 }

@@ -18,6 +18,8 @@ export function toBrokerTenant(t: Tenant): BrokerTenant {
     legalEntity: t.legalEntity ?? "—",
     region: t.region,
     primaryDomain: t.primaryDomain ?? "—",
+    contactPhone: t.contactPhone ?? null,
+    contactAddress: t.contactAddress ?? null,
     lifecycle: (t.lifecycle === "APPROVED" ? "READY" : t.lifecycle) as BrokerTenant["lifecycle"],
     launch: t.lifecycle === "LIVE" ? "LIVE" : "CONFIGURING",
     environment: t.environment,
