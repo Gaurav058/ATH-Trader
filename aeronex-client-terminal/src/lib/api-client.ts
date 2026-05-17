@@ -130,13 +130,40 @@ export async function apiLogin(email: string, password: string, realm?: string, 
   const csrfToken = await fetchCsrfTokenSafe(authBase);
   form.set("csrfToken", csrfToken);
 
+  // Issue the credentials POST. NextAuth v5 responds with a 302 redirect which,
+  // combined with `redirect: "manual"`, produces an opaque response (status=0,
+  // no readable headers) on cross-origin requests — so we cannot reliably parse
+  // success/failure from this response. The cookie is the source of truth, and
+  // we verify auth state via /api/me below.
   await fetch(`${authBase}/api/auth/callback/credentials`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form.toString(),
     redirect: "manual",
+  }).catch(() => {
+    // Network errors fall through to the /api/me check, which will throw
+    // a clean ApiError if the session cookie was never set.
   });
+
+  // Authoritative verification — /api/me returns 200 + user payload on
+  // success, 401/403 on failure. This makes failed logins surface a real
+  // error instead of silently appearing to succeed.
+  const verifyRes = await fetch(`${authBase}/api/me`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!verifyRes.ok) {
+    throw new ApiError(
+      verifyRes.status || 401,
+      null,
+      verifyRes.status === 401 || verifyRes.status === 403
+        ? "Login failed: invalid credentials"
+        : `Login verification failed (${verifyRes.status})`,
+    );
+  }
   return true;
 }
 

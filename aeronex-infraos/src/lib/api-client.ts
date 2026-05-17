@@ -122,24 +122,38 @@ export async function apiLogin(email: string, password: string, realm?: string, 
   const csrfToken = await fetchCsrfTokenSafe(API_URL);
   form.set("csrfToken", csrfToken);
 
-  const res = await fetch(`${API_URL}/api/auth/callback/credentials`, {
+  // Issue the credentials POST. NextAuth v5 responds with a 302 redirect which,
+  // combined with `redirect: "manual"`, produces an opaque response (status=0,
+  // no readable headers) on cross-origin requests — so we cannot reliably parse
+  // success/failure from this response. The cookie is the source of truth, and
+  // we verify auth state via /api/me below.
+  await fetch(`${API_URL}/api/auth/callback/credentials`, {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form.toString(),
     redirect: "manual",
+  }).catch(() => {
+    // Network errors fall through to the /api/me check, which will throw
+    // a clean ApiError if the session cookie was never set.
   });
-  const location = res.headers.get("location") ?? "";
-  const isRedirect = res.status >= 300 && res.status < 400;
-  const failed = isRedirect
-    ? location.includes("/api/auth/signin") || location.includes("error=CredentialsSignin")
-    : !res.ok;
 
-  if (failed) {
+  // Authoritative verification — /api/me returns 200 + user payload on
+  // success, 401/403 on failure. This eliminates the false-negative race where
+  // the credentials POST returned an opaque redirect but the cookie was set.
+  const verifyRes = await fetch(`${API_URL}/api/me`, {
+    method: "GET",
+    credentials: "include",
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  });
+  if (!verifyRes.ok) {
     throw new ApiError(
-      res.status || 401,
+      verifyRes.status || 401,
       null,
-      "Login failed: invalid credentials",
+      verifyRes.status === 401 || verifyRes.status === 403
+        ? "Login failed: invalid credentials"
+        : `Login verification failed (${verifyRes.status})`,
     );
   }
   return true;

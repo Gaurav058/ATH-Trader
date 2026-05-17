@@ -91,7 +91,7 @@ export function NewClientDialog({
                 navigator.clipboard?.writeText(text).catch(() => {});
               }}
             >Copy all</Button>
-            <Button type="button" size="sm" variant="brand" onClick={resetAndClose}>I've saved it</Button>
+            <Button type="button" size="sm" variant="brand" onClick={resetAndClose}>I&apos;ve saved it</Button>
           </div>
         </div>
       </Modal>
