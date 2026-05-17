@@ -83,7 +83,14 @@ function shouldSkipTotp(req: Request | undefined): boolean {
 }
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  session: { strategy: "jwt", maxAge: 60 * 60 * 8 }, // 8h
+  // Security posture (broker / financial controls):
+  //   • maxAge 1h — absolute session lifetime. After 1h, the JWT is invalid
+  //     regardless of activity, forcing a fresh credential entry.
+  //   • updateAge 5min — if the user is active, the JWT is re-signed every
+  //     5 minutes. This keeps an active session alive within the 1h cap.
+  //   • A separate client-side idle-timeout in SessionProvider auto-signs-out
+  //     after 15 minutes of no mouse/keyboard/touch activity (defense in depth).
+  session: { strategy: "jwt", maxAge: 60 * 60, updateAge: 60 * 5 },
   trustHost: true,
   providers: [
     Credentials({

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useSession, EXPECTED_REALM } from "@/lib/session";
@@ -31,7 +31,7 @@ export default function LoginPage() {
 const LOCAL_2FA_DISABLED = process.env.NEXT_PUBLIC_DISABLE_2FA_FOR_LOCAL_TESTING !== "0";
 
 function LoginForm() {
-  const { status, signIn } = useSession();
+  const { status, signIn, signOut } = useSession();
   const router = useRouter();
   const params = useSearchParams();
   const next = params.get("next") || "/";
@@ -42,15 +42,28 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Security: if the visitor arrives at /login already authed (e.g. came back
+  // from a bookmark on a shared device), sign them out and present the form
+  // so credentials must be re-entered. Runs exactly once after the initial
+  // /api/me check completes — afterwards the form's submit handler navigates
+  // explicitly, so a fresh login won't trip this and sign the user back out.
+  const initialCheckDone = useRef(false);
   useEffect(() => {
-    if (status === "authed") router.replace(next);
-  }, [status, next, router]);
+    if (status === "loading") return;
+    if (initialCheckDone.current) return;
+    initialCheckDone.current = true;
+    if (status === "authed") {
+      void signOut();
+    }
+  }, [status, signOut]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setError(null);
     try {
       await signIn(email, password, LOCAL_2FA_DISABLED ? undefined : (totpCode || undefined));
+      // signIn resolved → /api/me confirmed authed → navigate to dashboard.
+      router.replace(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {

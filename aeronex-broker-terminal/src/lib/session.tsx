@@ -91,6 +91,29 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setStatus("anon");
   }, []);
 
+  // ─── Idle auto-signout ───────────────────────────────────────────────
+  // When status is "authed", track user activity and sign out after 15 min
+  // of inactivity. Resets on mousedown / keydown / touchstart / scroll.
+  // (mousemove deliberately excluded — too noisy to ever timeout.)
+  useEffect(() => {
+    if (DEMO_MODE) return;
+    if (status !== "authed") return;
+
+    const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const resetTimer = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { void signOut(); }, IDLE_TIMEOUT_MS);
+    };
+    const events: Array<keyof WindowEventMap> = ["mousedown", "keydown", "touchstart", "scroll"];
+    events.forEach((e) => window.addEventListener(e, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      if (timer) clearTimeout(timer);
+      events.forEach((e) => window.removeEventListener(e, resetTimer));
+    };
+  }, [status, signOut]);
+
   const value = useMemo(
     () => ({ status, user, expectedRealm: EXPECTED_REALM, signIn, signOut, refresh }),
     [status, user, signIn, signOut, refresh],
