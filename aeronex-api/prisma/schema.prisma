@@ -1134,3 +1134,26 @@ model PasswordResetToken {
   @@index([userId, createdAt])
   @@index([expiresAt])
 }
+
+// ─────────────────────────────────────────────────────────────
+// TENANT-DELETE CONFIRMATION TOKEN
+// ─────────────────────────────────────────────────────────────
+// Two-step deletion: (1) an InfraOS operator requests deletion with a reason;
+// (2) the platform super-admin clicks a signed link in their email to confirm.
+// We store sha256(token), never the raw token. tenantId is plain text (no FK)
+// so the row outlives the tenant if the link is clicked after the row is gone.
+model TenantDeleteToken {
+  id                String    @id @default(cuid())
+  tenantId          String    // free-text — no FK on purpose (see header)
+  tokenHash         String    @unique
+  requestedByUserId String
+  requestedByLabel  String    // human-readable actor for the confirm UI
+  reason            String
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  cancelledAt       DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([expiresAt])
+}

@@ -8,12 +8,13 @@ import { Input } from "@/components/ui/input";
 import { DataGrid, type Column } from "@/components/data/data-grid";
 import { useShell } from "@/components/shell/shell-context";
 import type { BrokerTenant } from "@/types";
-import { Plus, Filter, Download, Settings2 } from "lucide-react";
+import { Plus, Filter, Download, Settings2, Trash2 } from "lucide-react";
 import { useApi } from "@/lib/use-api";
 import { toBrokerTenant } from "@/lib/adapters";
 import type { Tenant as ApiTenant } from "@/lib/api-types";
 import { NewTenantDialog } from "@/components/dialogs/new-tenant-dialog";
 import { TenantSettingsDialog } from "@/components/dialogs/tenant-settings-dialog";
+import { DeleteTenantDialog } from "@/components/dialogs/delete-tenant-dialog";
 
 
 const LIFECYCLES = ["ALL","LIVE","ONBOARDING","PROVISIONING","QA_REVIEW","RESTRICTED","SUSPENDED","ARCHIVED"];
@@ -25,6 +26,7 @@ export default function Page() {
 
   const [newOpen, setNewOpen] = React.useState(false);
   const [settingsTenant, setSettingsTenant] = React.useState<BrokerTenant | null>(null);
+  const [deleteTenant, setDeleteTenant] = React.useState<BrokerTenant | null>(null);
   const [bump, setBump] = React.useState(0);
   const { data, loading, error } = useApi<ApiTenant[]>(`/api/tenants?_=${bump}`);
   const tenants: BrokerTenant[] = data ? data.map(toBrokerTenant) : [];
@@ -59,13 +61,22 @@ export default function Page() {
     { key: "owner",     header: "Owner",     render: (t) => <span className="text-2xs">{t.owner}</span> },
     { key: "last",      header: "Last Activity", render: (t) => <span className="mono-tab text-2xs text-fgdim">{t.lastActivity}</span> },
     { key: "actions", header: "", align: "right", render: (t) => (
-      <button
-        onClick={(e) => { e.stopPropagation(); setSettingsTenant(t); }}
-        className="rounded p-1 text-fgdim hover:bg-brand-500/10 hover:text-brand-300 transition-colors"
-        title="Tenant Settings"
-      >
-        <Settings2 className="h-3.5 w-3.5" />
-      </button>
+      <div className="flex items-center justify-end gap-0.5">
+        <button
+          onClick={(e) => { e.stopPropagation(); setSettingsTenant(t); }}
+          className="rounded p-1 text-fgdim hover:bg-brand-500/10 hover:text-brand-300 transition-colors"
+          title="Tenant Settings"
+        >
+          <Settings2 className="h-3.5 w-3.5" />
+        </button>
+        <button
+          onClick={(e) => { e.stopPropagation(); setDeleteTenant(t); }}
+          className="rounded p-1 text-fgdim hover:bg-bad/10 hover:text-bad transition-colors"
+          title="Delete tenant (requires super-admin confirmation)"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
     ) },
   ];
 
@@ -118,6 +129,12 @@ export default function Page() {
         onClose={() => setSettingsTenant(null)}
         tenant={settingsTenant}
         onUpdated={() => setBump(b => b + 1)}
+      />
+      <DeleteTenantDialog
+        open={!!deleteTenant}
+        onClose={() => setDeleteTenant(null)}
+        tenant={deleteTenant}
+        onRequested={() => setBump(b => b + 1)}
       />
     </div>
   );
