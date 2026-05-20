@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useSession } from "@/lib/session";
 import { useSlugPath } from "@/lib/tenant-path";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
@@ -94,6 +95,7 @@ const MENUS: Record<string, MenuItem[]> = {
 
 export function CommandMenu() {
   const { role, setDrawerOpen, setDrawerEntity } = useShell();
+  const { signOut } = useSession();
   const router = useRouter();
   const slugPath = useSlugPath();
   const [open, setOpen] = React.useState<string | null>(null);
@@ -129,7 +131,7 @@ export function CommandMenu() {
         window.print();
         break;
       case "logout":
-        router.push("/api/auth/signout");
+        void signOut();
         break;
       case "toggleDrawer":
         setDrawerOpen(true);
