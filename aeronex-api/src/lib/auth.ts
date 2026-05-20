@@ -92,6 +92,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   //     after 15 minutes of no mouse/keyboard/touch activity (defense in depth).
   session: { strategy: "jwt", maxAge: 60 * 60, updateAge: 60 * 5 },
   trustHost: true,
+  // Defense in depth: never let NextAuth render its default sign-in/error UI
+  // on the API host. Any direct hit on /api/auth/signin or /api/auth/error
+  // is bounced to /login, which redirects users back to the proper portal.
+  pages: { signIn: "/login", signOut: "/login", error: "/login" },
   providers: [
     Credentials({
       name: "credentials",
