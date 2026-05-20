@@ -122,7 +122,41 @@ export async function middleware(req: NextRequest) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
-  return response;
+  // Slug matched. Rewrite the request internally to strip the slug prefix
+  // from the pathname so Next.js can match against the flat file-system
+  // routes (/login, /dashboard, …). The browser URL stays /{slug}/… —
+  // only the server-side route lookup sees the stripped pathname.
+  //
+  // Also attach x-tenant-path-slug as a request header so server
+  // components can construct outbound redirect URLs that re-prepend the
+  // slug (e.g. logout redirect → /{slug}/login).
+  const clonedUrl = req.nextUrl.clone();
+  clonedUrl.pathname = url.pathname.slice(expectedPrefix.length) || "/";
+
+  const rewriteHeaders = new Headers(req.headers);
+  if (host) rewriteHeaders.set("x-tenant-host", host);
+  rewriteHeaders.set("x-tenant-path-slug", pathSlug);
+
+  const rewriteResponse = NextResponse.rewrite(clonedUrl, {
+    request: { headers: rewriteHeaders },
+  });
+
+  // NextResponse.rewrite() returns a NEW response; the CSRF cookie set
+  // earlier on `response` does not carry over. Re-emit it here using the
+  // same explicit options so httpOnly/sameSite/secure/path/maxAge are
+  // preserved exactly as in the non-rewrite path above.
+  if (!req.cookies.get(CSRF_COOKIE)?.value) {
+    const token = crypto.randomUUID() + "-" + crypto.randomUUID();
+    rewriteResponse.cookies.set(CSRF_COOKIE, token, {
+      httpOnly: false,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 8,
+    });
+  }
+
+  return rewriteResponse;
 }
 
 export const config = {
