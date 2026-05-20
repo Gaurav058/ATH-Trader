@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { useSlugPath } from "@/lib/tenant-path";
 import { PageHeader } from "@/components/shell/page-header";
 import { SummaryCard } from "@/components/data/summary-card";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -15,6 +16,7 @@ type ApiTrade = { id: string; status: string; volume: number; pnl: number | null
 
 export default function Dashboard() {
   const router = useRouter();
+  const slugPath = useSlugPath();
   const { setDrawerOpen, setDrawerEntity } = useShell();
 
   const { data: tradesData } = useApi<ApiTrade[]>("/api/trades?status=OPEN");
@@ -73,7 +75,7 @@ export default function Dashboard() {
         actions={
           <>
             <Button variant="outline" onClick={() => window.print()} title="Prints current dashboard view">Export</Button>
-            <Button variant="brand" onClick={() => router.push("/ai-console")}>Open AI Console</Button>
+            <Button variant="brand" onClick={() => router.push(slugPath("/ai-console"))}>Open AI Console</Button>
           </>
         }
       />
@@ -146,7 +148,7 @@ export default function Dashboard() {
       </div>
 
       <Card>
-        <CardHeader title="Recent Audit Trail" right={<Button size="sm" variant="outline" onClick={() => router.push("/governance/audit")}>Audit Search</Button>} />
+        <CardHeader title="Recent Audit Trail" right={<Button size="sm" variant="outline" onClick={() => router.push(slugPath("/governance/audit"))}>Audit Search</Button>} />
         <CardBody className="p-0">
           <DataGrid
             rows={auditEntries}

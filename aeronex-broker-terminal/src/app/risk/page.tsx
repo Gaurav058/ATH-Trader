@@ -1,6 +1,9 @@
-"use client";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 
-export default function RiskIndex() {
-  redirect("/risk/exposure");
+export default async function Index() {
+  const h = await headers();
+  const slug = h.get("x-tenant-path-slug");
+  const prefix = slug ? `/${slug}` : "";
+  redirect(`${prefix}/risk/exposure`);
 }

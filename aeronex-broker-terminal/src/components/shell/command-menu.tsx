@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useSlugPath } from "@/lib/tenant-path";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/cn";
 import { useShell } from "./shell-context";
@@ -94,6 +95,7 @@ const MENUS: Record<string, MenuItem[]> = {
 export function CommandMenu() {
   const { role, setDrawerOpen, setDrawerEntity } = useShell();
   const router = useRouter();
+  const slugPath = useSlugPath();
   const [open, setOpen] = React.useState<string | null>(null);
   const [toast, setToast] = React.useState<string | null>(null);
   const ref = React.useRef<HTMLDivElement>(null);
@@ -133,7 +135,7 @@ export function CommandMenu() {
         setDrawerOpen(true);
         break;
       case "toggleActivity":
-        router.push("/activity");
+        router.push(slugPath("/activity"));
         break;
       case "compactMode":
         document.documentElement.classList.add("compact");
@@ -152,7 +154,7 @@ export function CommandMenu() {
         setToast("Workspace layout saved");
         break;
       case "bulkUpdate":
-        router.push("/clients");
+        router.push(slugPath("/clients"));
         break;
       case "sessionMonitor":
         setDrawerEntity({ kind: "Session", id: "monitor", title: "Active Sessions" });
@@ -162,14 +164,14 @@ export function CommandMenu() {
         if (item.action?.startsWith("accountAction:")) {
           const act = item.action.split(":")[1];
           setToast(`${act} — select an account first`);
-          router.push("/accounts");
+          router.push(slugPath("/accounts"));
         } else if (item.action?.startsWith("tradeAction:")) {
           const act = item.action.split(":")[1];
           setToast(`${act} — select a trade first`);
-          router.push("/trades/open");
+          router.push(slugPath("/trades/open"));
         } else if (item.action?.startsWith("resetPassword:")) {
           setToast("Password reset workflow — select an account");
-          router.push("/accounts");
+          router.push(slugPath("/accounts"));
         } else if (item.action?.startsWith("openHelp:")) {
           setDrawerEntity({ kind: "Help", id: item.action.split(":")[1], title: item.label });
           setDrawerOpen(true);

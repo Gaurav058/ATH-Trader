@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useSlugPath } from "@/lib/tenant-path";
 import { useRouter } from "next/navigation";
 import { X, Pin } from "lucide-react";
 import { useShell } from "./shell-context";
@@ -8,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 
 export function RightDrawer() {
   const router = useRouter();
+  const slugPath = useSlugPath();
   const { drawerOpen, setDrawerOpen, drawerEntity } = useShell();
   const [pinned, setPinned] = React.useState(false);
   const [toast, setToast] = React.useState<string | null>(null);
@@ -21,9 +23,9 @@ export function RightDrawer() {
     if (kind.includes("trade")) router.push(`/trades/${drawerEntity.id}`);
     else if (kind.includes("client")) router.push(`/clients/${drawerEntity.id}`);
     else if (kind.includes("account") || kind.includes("margin")) router.push(`/accounts/${drawerEntity.id}`);
-    else if (kind.includes("audit")) router.push("/governance/audit");
+    else if (kind.includes("audit")) router.push(slugPath("/governance/audit"));
     else if (kind.includes("help")) setToast(drawerEntity.title);
-    else router.push("/");
+    else router.push(slugPath("/"));
     if (!pinned) setDrawerOpen(false);
   }
 
@@ -76,7 +78,7 @@ export function RightDrawer() {
               </div>
               <div className="flex flex-wrap gap-1">
                 <Button size="sm" onClick={navigate}>Open Workspace</Button>
-                <Button size="sm" variant="outline" onClick={() => router.push("/governance/audit")}>Audit</Button>
+                <Button size="sm" variant="outline" onClick={() => router.push(slugPath("/governance/audit"))}>Audit</Button>
                 <Button size="sm" variant="danger" onClick={() => setToast(`Freeze action — confirm for ${drawerEntity.id}`)}>Freeze</Button>
               </div>
             </section>

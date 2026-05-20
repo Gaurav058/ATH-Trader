@@ -110,7 +110,7 @@ export async function middleware(req: NextRequest) {
   // If the host doesn't resolve to a tenant at all → 404. This is a
   // defence-in-depth "did you guess our hostname?" wall.
   if (!resolved) {
-    return new NextResponse("Not Found", { status: 404 });
+    return new NextResponse("Not Found", { status: 404, headers: { "Cache-Control": "no-store, must-revalidate" } });
   }
 
   // If the tenant exists but hasn't configured a slug yet, allow through.
@@ -128,7 +128,7 @@ export async function middleware(req: NextRequest) {
   if (!isMatch) {
     // Return a real 404, not a redirect — we don't want the slug-guesser
     // to learn that THIS host exists and just has a different slug.
-    return new NextResponse("Not Found", { status: 404 });
+    return new NextResponse("Not Found", { status: 404, headers: { "Cache-Control": "no-store, must-revalidate" } });
   }
 
   // Slug matched. Rewrite the request internally to strip the slug prefix
