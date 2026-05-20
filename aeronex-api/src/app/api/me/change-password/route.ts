@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
-import bcrypt from "bcryptjs";
+import { hashPassword, verifyAndMaybeRehash } from "@/lib/password-hash";
 import { NextResponse } from "next/server";
 
 /**
@@ -58,13 +58,13 @@ export async function POST(req: Request) {
   }
 
   // Verify current password
-  const currentValid = await bcrypt.compare(currentPassword, user.passwordHash);
+  const currentValid = (await verifyAndMaybeRehash(currentPassword, user.passwordHash)).ok;
   if (!currentValid) {
     return NextResponse.json({ error: "Current password is incorrect." }, { status: 400 });
   }
 
   // Check new password is different
-  const sameAsOld = await bcrypt.compare(newPassword, user.passwordHash);
+  const sameAsOld = (await verifyAndMaybeRehash(newPassword, user.passwordHash)).ok;
   if (sameAsOld) {
     return NextResponse.json(
       { error: "New password must be different from your current password." },
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
   }
 
   // Hash and update
-  const newHash = await bcrypt.hash(newPassword, 10);
+  const newHash = await hashPassword(newPassword);
   await prisma.user.update({
     where: { id: user.id },
     data: {
