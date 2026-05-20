@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { EXPECTED_REALM } from "@/lib/session";
 import { apiPost, ApiError } from "@/lib/api-client";
+import { useSlugPath } from "@/lib/tenant-path";
 
 /**
  * /forgot-password — request a password-reset email.
@@ -18,6 +19,7 @@ const PORTAL_LABEL: Record<string, string> = {
 };
 
 export default function ForgotPasswordPage() {
+  const slugPath = useSlugPath();
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -102,7 +104,7 @@ export default function ForgotPasswordPage() {
           )}
 
           <div className="border-t border-line pt-3 text-center text-xs text-fgdim">
-            <Link href="/login" className="text-brand-400 hover:text-brand-300">← Back to sign in</Link>
+            <Link href={slugPath("/login")} className="text-brand-400 hover:text-brand-300">← Back to sign in</Link>
           </div>
         </form>
       </div>

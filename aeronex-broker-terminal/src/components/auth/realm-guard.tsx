@@ -3,23 +3,30 @@
 import { useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useSession } from "@/lib/session";
+import { useSlugPath } from "@/lib/tenant-path";
 
 /**
  * Wraps any page/subtree that must be behind auth + matching realm.
  * Redirects to /login if anonymous; shows a wrong-realm panel if logged in as
  * the wrong kind of user.
+ *
+ * Auth paths are slug-prefixed (e.g. /toyota/login) because the middleware
+ * requires a tenant slug in the visible URL. We endsWith() the trailing
+ * segment because usePathname() returns the visible URL after middleware
+ * rewrite, not the rewritten internal path.
  */
 export function RealmGuard({ children }: { children: React.ReactNode }) {
   const { status, user, expectedRealm, signOut } = useSession();
   const router = useRouter();
   const pathname = usePathname();
-  const onLogin = pathname === "/login";
+  const slugPath = useSlugPath();
+  const onLogin = pathname?.endsWith("/login") ?? false;
 
-  const onChangePassword = pathname === "/change-password";
+  const onChangePassword = pathname?.endsWith("/change-password") ?? false;
 
   useEffect(() => {
     if (status === "anon" && !onLogin) {
-      router.replace(`/login?next=${encodeURIComponent(pathname || "/")}`);
+      router.replace(`${slugPath("/login")}?next=${encodeURIComponent(pathname || "/")}`);
     }
     // A stale session from another portal (cookies are port-agnostic on the
     // same hostname) must be cleared automatically; otherwise the user is
@@ -29,9 +36,9 @@ export function RealmGuard({ children }: { children: React.ReactNode }) {
     }
     // Redirect to change-password page when mustChangePassword is true
     if (status === "authed" && user?.mustChangePassword && !onChangePassword && !onLogin) {
-      router.replace("/change-password");
+      router.replace(slugPath("/change-password"));
     }
-  }, [status, pathname, router, onLogin, onChangePassword, user?.mustChangePassword, signOut]);
+  }, [status, pathname, router, onLogin, onChangePassword, user?.mustChangePassword, signOut, slugPath]);
 
   if (onLogin || onChangePassword) return <>{children}</>;
 

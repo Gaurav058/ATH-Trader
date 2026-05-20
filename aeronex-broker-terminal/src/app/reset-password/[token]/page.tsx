@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { EXPECTED_REALM } from "@/lib/session";
 import { apiPost, ApiError } from "@/lib/api-client";
+import { useSlugPath } from "@/lib/tenant-path";
 
 /**
  * /reset-password/[token] — consume a reset link and set a new password.
@@ -23,6 +24,7 @@ type ConfirmResponse = { ok: boolean; message?: string; email?: string; realm?: 
 export default function ResetPasswordPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
   const router = useRouter();
+  const slugPath = useSlugPath();
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -123,14 +125,14 @@ export default function ResetPasswordPage({ params }: { params: Promise<{ token:
               </div>
               <button
                 type="button"
-                onClick={() => router.push("/login")}
+                onClick={() => router.push(slugPath("/login"))}
                 className="w-full rounded bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-500"
               >Continue to sign in</button>
             </div>
           )}
 
           <div className="border-t border-line pt-3 text-center text-xs text-fgdim">
-            <Link href="/login" className="text-brand-400 hover:text-brand-300">← Back to sign in</Link>
+            <Link href={slugPath("/login")} className="text-brand-400 hover:text-brand-300">← Back to sign in</Link>
           </div>
         </form>
       </div>

@@ -10,7 +10,9 @@ const AUTH_PATHS = ["/login", "/change-password"];
 
 export function ShellFrame({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isAuth = AUTH_PATHS.includes(pathname);
+  // Broker URLs are slug-prefixed in the visible URL (e.g. /toyota/login), so
+  // we compare on the trailing segment instead of full-path equality.
+  const isAuth = AUTH_PATHS.some((p) => pathname?.endsWith(p));
 
   if (isAuth) return <>{children}</>;
 
