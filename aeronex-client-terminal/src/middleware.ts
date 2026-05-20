@@ -97,7 +97,7 @@ export async function middleware(req: NextRequest) {
   // design (asymmetric with broker).
   if (!isLocal && !shouldBypassHostCheck(req.nextUrl.pathname)) {
     const { resolved, portalKind } = await fetchHostInfo(req, bareHost);
-    if (!resolved || portalKind !== "CLIENT") {
+    if (!resolved || portalKind !== "CLIENT_PORTAL") {
       return new NextResponse("Not Found", { status: 404 });
     }
   }
