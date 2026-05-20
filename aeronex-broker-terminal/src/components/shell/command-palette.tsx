@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Search, FileText, User, TrendingUp, Wallet, Bell, LifeBuoy } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
+import { useSlugPath } from "@/lib/tenant-path";
 
 type Hit = { kind: string; id: string; title: string; subtitle?: string; href: string; badge?: string };
 type Resp = { query: string; results: Hit[] };
@@ -19,6 +20,7 @@ const KIND_ICON: Record<string, React.ComponentType<{ className?: string }>> = {
 
 export function CommandPalette() {
   const router = useRouter();
+  const slugPath = useSlugPath();
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [hits, setHits] = React.useState<Hit[]>([]);
@@ -63,7 +65,7 @@ export function CommandPalette() {
 
   function pick(hit: Hit) {
     setOpen(false);
-    router.push(hit.href);
+    router.push(slugPath(hit.href));
   }
 
   function onKeyDown(e: React.KeyboardEvent) {

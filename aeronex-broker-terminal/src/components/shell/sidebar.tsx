@@ -5,10 +5,12 @@ import { usePathname } from "next/navigation";
 import { ChevronDown, ChevronsLeft, ChevronsRight } from "lucide-react";
 import { NAV } from "@/lib/nav";
 import { cn } from "@/lib/cn";
+import { useSlugPath } from "@/lib/tenant-path";
 import { useShell, NAV_WIDTHS } from "./shell-context";
 
 export function Sidebar() {
   const pathname = usePathname();
+  const slugPath = useSlugPath();
   const { navMode, setNavMode, cycleNavMode } = useShell();
   const isCollapsed = navMode === "collapsed";
   const width = NAV_WIDTHS[navMode];
@@ -92,7 +94,7 @@ export function Sidebar() {
               return (
                 <Link
                   key={item.href}
-                  href={item.href}
+                  href={slugPath(item.href)}
                   className={cn(
                     "flex h-9 w-9 items-center justify-center rounded-md transition-colors",
                     active
@@ -141,7 +143,7 @@ export function Sidebar() {
                     return (
                       <li key={item.href}>
                         <Link
-                          href={item.href}
+                          href={slugPath(item.href)}
                           className={cn(
                             "group flex items-center gap-2 rounded-md px-2.5 py-2 transition-colors",
                             active

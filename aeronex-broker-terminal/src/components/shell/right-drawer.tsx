@@ -20,9 +20,9 @@ export function RightDrawer() {
   function navigate() {
     if (!drawerEntity) return;
     const kind = drawerEntity.kind.toLowerCase();
-    if (kind.includes("trade")) router.push(`/trades/${drawerEntity.id}`);
-    else if (kind.includes("client")) router.push(`/clients/${drawerEntity.id}`);
-    else if (kind.includes("account") || kind.includes("margin")) router.push(`/accounts/${drawerEntity.id}`);
+    if (kind.includes("trade")) router.push(slugPath(`/trades/${drawerEntity.id}`));
+    else if (kind.includes("client")) router.push(slugPath(`/clients/${drawerEntity.id}`));
+    else if (kind.includes("account") || kind.includes("margin")) router.push(slugPath(`/accounts/${drawerEntity.id}`));
     else if (kind.includes("audit")) router.push(slugPath("/governance/audit"));
     else if (kind.includes("help")) setToast(drawerEntity.title);
     else router.push(slugPath("/"));

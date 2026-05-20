@@ -121,7 +121,7 @@ export function CommandMenu() {
 
   function exec(item: MenuItem) {
     setOpen(null);
-    if (item.href) { router.push(item.href); return; }
+    if (item.href) { router.push(slugPath(item.href)); return; }
     switch (item.action) {
       case "export":
         setToast("Exporting current view…");
