@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { Search, FileText, User, TrendingUp, Wallet, Bell, LifeBuoy } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/cn";
+import { isSafeLocalPath } from "@/lib/safe-path";
 
 type Hit = { kind: string; id: string; title: string; subtitle?: string; href: string; badge?: string };
 type Resp = { query: string; results: Hit[] };
@@ -69,7 +70,7 @@ export function CommandPalette() {
 
   function pick(hit: Hit) {
     setOpen(false);
-    router.push(hit.href);
+    if (isSafeLocalPath(hit.href)) router.push(hit.href);
   }
 
   function onKeyDown(e: React.KeyboardEvent) {

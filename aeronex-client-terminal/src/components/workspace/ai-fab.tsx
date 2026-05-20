@@ -2,6 +2,7 @@
 import * as React from "react";
 import { HelpCircle, X, Send, ChevronRight, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { isSafeLocalPath } from "@/lib/safe-path";
 import { useApi } from "@/lib/use-api";
 import { useShell } from "@/components/shell/shell-context";
 import { resolveSupportReply, SUPPORT_SUGGESTIONS, type AccountSnapshot, type PositionLite, type TransactionLite } from "@/lib/ai-support";
@@ -67,7 +68,7 @@ export function AIFab() {
           tone: reply.mode === "unsafe" ? "unsafe" : reply.mode === "command" ? "command" : "normal",
         },
       ]);
-      if (reply.navigateTo) {
+      if (reply.navigateTo && isSafeLocalPath(reply.navigateTo)) {
         setHelpOpen(false);
         router.push(reply.navigateTo);
       }

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useShell } from "./shell-context";
 import { useApi } from "@/lib/use-api";
 import { useRouter } from "next/navigation";
+import { isSafeLocalPath } from "@/lib/safe-path";
 import { resolveSupportReply, SUPPORT_SUGGESTIONS, type AccountSnapshot, type PositionLite, type TransactionLite } from "@/lib/ai-support";
 
 type ApiAccount = {
@@ -64,6 +65,7 @@ export function AIHelpDrawer() {
   if (!helpOpen) return null;
 
   function openRoute(path: string) {
+    if (!isSafeLocalPath(path)) return;
     setHelpOpen(false);
     router.push(path);
   }
