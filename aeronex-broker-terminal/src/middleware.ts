@@ -20,9 +20,16 @@ const CSRF_COOKIE = "csrf-token";
 
 // In-memory cache so we don't hit /api/host-info on every request.
 // Key: bare hostname. Value: { pathSlug, fetchedAt }.
-// 30-second TTL matches the Cache-Control header on the endpoint.
+// 30s TTL matches the Cache-Control header on the endpoint for successful
+// resolutions. Negative results (API error / timeout) are NOT cached so a
+// transient failure on one Edge worker doesn't lock that worker into 30s
+// of 404s — every subsequent request retries until host-info recovers.
 const HOST_CACHE = new Map<string, { pathSlug: string | null; resolved: boolean; fetchedAt: number }>();
 const HOST_CACHE_TTL_MS = 30_000;
+// Cold-start of the API project (Prisma → Supabase) can exceed 1.5s on the
+// first request to a fresh worker. 5s comfortably covers cold paths while
+// still well below Vercel's middleware execution limit.
+const HOST_INFO_TIMEOUT_MS = 5_000;
 
 async function fetchPathSlug(req: NextRequest, bareHost: string): Promise<{ pathSlug: string | null; resolved: boolean }> {
   const cached = HOST_CACHE.get(bareHost);
@@ -32,20 +39,22 @@ async function fetchPathSlug(req: NextRequest, bareHost: string): Promise<{ path
   try {
     const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? new URL(req.url).origin;
     const r = await fetch(`${base}/api/host-info?host=${encodeURIComponent(bareHost)}`, {
-      // Use a short timeout via AbortSignal; middleware must not block.
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(HOST_INFO_TIMEOUT_MS),
     });
     if (!r.ok) {
-      // Fail open on transient API errors so we don't take down a live broker.
-      HOST_CACHE.set(bareHost, { pathSlug: null, resolved: false, fetchedAt: Date.now() });
+      // API error — do NOT cache so the next request retries immediately.
+      // Caller will treat as resolved:false (404) just for this request.
       return { pathSlug: null, resolved: false };
     }
     const data = await r.json() as { resolved: boolean; pathSlug?: string | null };
+    // Only cache resolutions where the API actually answered. Even an
+    // explicit { resolved: false } from a healthy API is cached — that's a
+    // real "unknown host" verdict, not a transient failure.
     const entry = { pathSlug: data.pathSlug ?? null, resolved: !!data.resolved, fetchedAt: Date.now() };
     HOST_CACHE.set(bareHost, entry);
     return { pathSlug: entry.pathSlug, resolved: entry.resolved };
   } catch {
-    HOST_CACHE.set(bareHost, { pathSlug: null, resolved: false, fetchedAt: Date.now() });
+    // Timeout or network error — do NOT cache so next request retries.
     return { pathSlug: null, resolved: false };
   }
 }
