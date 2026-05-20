@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useSession, EXPECTED_REALM } from "@/lib/session";
+import { useSlugPath, useTenantSlug } from "@/lib/tenant-path";
 
 const PORTAL_LABEL: Record<string, string> = {
   INFRAOS: "AeroNex InfraOS",
@@ -38,7 +39,20 @@ function LoginForm() {
   const { status, signIn, signOut } = useSession();
   const router = useRouter();
   const params = useSearchParams();
-  const next = params.get("next") || "/";
+  const slugPath = useSlugPath();
+  const slug = useTenantSlug();
+
+  // `next` may arrive bare ("/", "/accounts") from a slug-less guard, or
+  // already slug-prefixed ("/toyota/dashboard"). We always navigate to a
+  // slug-prefixed path so the middleware can match the tenant; otherwise the
+  // browser lands on a bare path that 404s.
+  const rawNext = params.get("next") || "/";
+  const next =
+    slug && rawNext.startsWith(`/${slug}/`)
+      ? rawNext
+      : slug && rawNext === `/${slug}`
+        ? `/${slug}/`
+        : slugPath(rawNext === "" ? "/" : rawNext);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -159,7 +173,7 @@ function LoginForm() {
           </button>
 
           <div className="text-center text-2xs text-fgdim">
-            <Link href="/forgot-password" className="text-brand-400 hover:text-brand-300">Forgot your password?</Link>
+            <Link href={slugPath("/forgot-password")} className="text-brand-400 hover:text-brand-300">Forgot your password?</Link>
           </div>
 
           {process.env.NEXT_PUBLIC_DEMO_MODE === "1" && (
