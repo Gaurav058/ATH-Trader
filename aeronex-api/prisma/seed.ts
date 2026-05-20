@@ -127,22 +127,24 @@ async function main() {
   }
 
   // ── Users (one per realm) ──────────────────────────────────
-  const mkUser = (email: string, name: string, realm: Realm, role: Role, tenantId: string | null) =>
-    prisma.user.upsert({
-      where: { email },
-      update: {
-        passwordHash: pw,
-        twoFactorEnabled: true,
-        twoFactorSecret: SEED_TOTP_SECRET,
-        twoFactorEnrolledAt: new Date(),
-      },
-      create: {
-        email, name, passwordHash: pw, realm, role, tenantId,
-        twoFactorEnabled: true,
-        twoFactorSecret: SEED_TOTP_SECRET,
-        twoFactorEnrolledAt: new Date(),
-      },
+  // R2 — User uniqueness is now @@unique([realm, tenantId, email]). Postgres
+  // treats NULL tenantId as distinct, so the compound key won't match for
+  // INFRAOS users (where tenantId is null). Use findFirst + manual update/create.
+  const mkUser = async (email: string, name: string, realm: Realm, role: Role, tenantId: string | null) => {
+    const existing = await prisma.user.findFirst({ where: { realm, tenantId, email } });
+    const update = {
+      passwordHash: pw,
+      twoFactorEnabled: true,
+      twoFactorSecret: SEED_TOTP_SECRET,
+      twoFactorEnrolledAt: new Date(),
+    };
+    if (existing) {
+      return prisma.user.update({ where: { id: existing.id }, data: update });
+    }
+    return prisma.user.create({
+      data: { email, name, realm, role, tenantId, ...update },
     });
+  };
 
   await mkUser("admin@aeronex.io",       "N. Osei",   "INFRAOS", "PROVIDER_ADMIN", null);
   await mkUser("support@aeronex.io",     "R. Kaur",   "INFRAOS", "SUPPORT",         null);
@@ -201,7 +203,9 @@ async function main() {
   });
 
   // ── Sample money operations for BRK-1001 (demo approval queue) ─
-  const trader = await prisma.user.findUnique({ where: { email: "trader@example.com" } });
+  const trader = await prisma.user.findFirst({
+    where: { realm: "CLIENT", tenantId: "BRK-1001", email: "trader@example.com" },
+  });
   const traderId = trader?.id ?? "system";
 
   const haveDeposits = await prisma.deposit.count({ where: { tenantId: "BRK-1001" } });
@@ -276,8 +280,8 @@ async function main() {
   // ── Audit Entries ─────────────────────────────────────────
   const haveAudit = await prisma.auditEntry.count();
   if (haveAudit === 0) {
-    const adminUser = await prisma.user.findUnique({ where: { email: "admin@aeronex.io" } });
-    const supportUser = await prisma.user.findUnique({ where: { email: "support@aeronex.io" } });
+    const adminUser   = await prisma.user.findFirst({ where: { realm: "INFRAOS", tenantId: null, email: "admin@aeronex.io" } });
+    const supportUser = await prisma.user.findFirst({ where: { realm: "INFRAOS", tenantId: null, email: "support@aeronex.io" } });
 
     await prisma.auditEntry.createMany({
       data: [

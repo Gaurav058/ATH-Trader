@@ -10,6 +10,7 @@ import { UtilityHeader } from "./utility-header";
 import { CommandPalette } from "./command-palette";
 import { Sidebar } from "./sidebar";
 import { AIHelpDrawer } from "./ai-help-drawer";
+import { MobileNavDrawer } from "./mobile-nav-drawer";
 import { PanelErrorBoundary } from "@/components/ui/error-boundary";
 
 const AUTH_PATHS = ["/login", "/register", "/change-password"];
@@ -31,13 +32,17 @@ export function ShellFrame({ children }: { children: React.ReactNode }) {
         <UtilityHeader />
         <div className="flex min-h-0 overflow-hidden">
           <Sidebar />
-          <main className="flex-1 overflow-hidden bg-ink-900">
+          <main className="flex-1 overflow-hidden bg-ink-900 pb-[64px] md:pb-0">
+            {/* G9 (Phase 2D) — pb-[64px] reserves space for the
+                MobileBottomNav; md:pb-0 collapses that padding back to
+                zero on desktop where the bar is hidden. */}
             <PanelErrorBoundary label="Workspace">{children}</PanelErrorBoundary>
           </main>
           <AIHelpDrawer />
         </div>
       </div>
       <CommandPalette />
+      <MobileNavDrawer />
     </>
   );
 }

@@ -86,8 +86,13 @@ export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: str
       if (ctx.realm === "BROKER" && user.realm === "INFRAOS") {
         return json403("Broker admins cannot modify InfraOS users");
       }
-      const collision = await prisma.user.findUnique({
-        where: { email: nextEmail }, select: { id: true },
+      // R2 — uniqueness is per (realm, tenantId, email). A collision can
+      // only exist within the same scope as the user we're updating. We use
+      // findFirst because tenantId is nullable for INFRAOS rows (and the
+      // compound key can't be queried with a null component).
+      const collision = await prisma.user.findFirst({
+        where: { realm: user.realm, tenantId: user.tenantId, email: nextEmail },
+        select: { id: true },
       });
       if (collision && collision.id !== user.id) {
         return json409("Another user already owns that email");

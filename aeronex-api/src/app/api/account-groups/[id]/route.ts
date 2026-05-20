@@ -31,6 +31,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (typeof body.policy === "string") data.policy = body.policy;
   if (typeof body.maxLeverage === "string") data.maxLeverage = body.maxLeverage;
   if (typeof body.restriction === "string") data.restriction = body.restriction;
+  // G2 (Phase 2D) — accept an updated symbol whitelist. Normalised: trimmed,
+  // uppercased, deduped, blanks dropped. Empty array means "all allowed".
+  if (Array.isArray(body.allowedSymbols)) {
+    data.allowedSymbols = Array.from(new Set(
+      (body.allowedSymbols as unknown[])
+        .filter((s): s is string => typeof s === "string")
+        .map((s) => s.trim().toUpperCase())
+        .filter((s) => s.length > 0),
+    ));
+  }
   const g = await prisma.accountGroup.update({ where: { id }, data });
   await audit({
     actorUserId: ctx.userId, actorLabel: ctx.email, role: ctx.role,

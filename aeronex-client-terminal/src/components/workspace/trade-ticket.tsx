@@ -11,6 +11,45 @@ import type { Account as ApiAccount } from "@/lib/api-types";
 type TicketState = "idle" | "submitting" | "success" | "error";
 type QuoteRow = { symbol: string; bid: number; ask: number };
 
+// G1 (Phase 2D) — map backend ApiError.code into trader-friendly copy.
+// Backend codes live in /api/trades route; keep this switch in sync when
+// new gates land.
+function decodeOrderError(e: ApiError): string {
+  const detail = (e.payload as { detail?: Record<string, unknown> } | null)?.detail;
+  switch (e.code) {
+    case "GATE_KYC_REQUIRED":
+      return "Trading requires an approved KYC tier. Open Profile → KYC to upload documents.";
+    case "GATE_AGREEMENT_REQUIRED":
+      return "Please accept the current trader agreement before placing orders.";
+    case "GATE_SYMBOL_DISABLED": {
+      const status = (detail as { status?: string } | undefined)?.status;
+      return `Symbol is not tradable right now${status ? ` (${status})` : ""}. Check the symbol catalog.`;
+    }
+    case "GATE_SYMBOL_UNKNOWN":
+      return "This symbol is not in the catalog. Try another.";
+    case "GATE_GROUP_POLICY":
+      return "Your account group does not permit new orders. Contact your broker.";
+    case "GATE_GROUP_SYMBOL_NOT_ALLOWED":
+      return "Your account group cannot trade this symbol. Contact your broker.";
+    case "GATE_SYMBOL_LOT_BOUNDS":
+      return "Volume is outside the symbol's allowed range. Adjust your lot size.";
+    case "GATE_GROUP_MAX_VOLUME":
+      return "Volume exceeds your account group's cap. Reduce size.";
+    case "GATE_GROUP_ORDER_TYPE":
+      return "Your account group cannot use this order type.";
+    case "LEVERAGE_CAP_EXCEEDED":
+      return "Insufficient free margin at your account's leverage. Reduce volume or top up.";
+    case "STALE_QUOTE":
+      return "Quote is stale — refresh and retry. (Market data lag detected.)";
+    case "QUOTE_UNAVAILABLE":
+      return "No live quote available for this symbol. Try again in a moment.";
+    case "RATE_LIMITED":
+      return "You're placing orders too quickly. Pause briefly and try again.";
+    default:
+      return e.message || `Order failed (${e.status})`;
+  }
+}
+
 export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; onClose: () => void; initialSide?: "BUY" | "SELL" }) {
   const { account } = useShell();
   const [quote, setQuote] = React.useState<QuoteRow | null>(null);
@@ -22,6 +61,15 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
   const [tp, setTp] = React.useState("");
   const [state, setState] = React.useState<TicketState>("idle");
   const [errorMsg, setErrorMsg] = React.useState("");
+  // G7 (Phase 2D) — when the API returns RATE_LIMITED, drive a countdown
+  // pill on the submit button so the trader sees a clear wait window.
+  const [cooldownSec, setCooldownSec] = React.useState(0);
+
+  React.useEffect(() => {
+    if (cooldownSec <= 0) return;
+    const t = setTimeout(() => setCooldownSec((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldownSec]);
 
   // Fetch live quote for this symbol on mount and when symbol changes
   React.useEffect(() => {
@@ -96,7 +144,15 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
       setTimeout(() => onClose(), 1500);
     } catch (e: unknown) {
       setState("error");
-      setErrorMsg(e instanceof ApiError ? (e.message || `API ${e.status}`) : e instanceof Error ? e.message : "Order failed");
+      if (e instanceof ApiError) {
+        setErrorMsg(decodeOrderError(e));
+        if (e.code === "RATE_LIMITED") {
+          const retry = Number((e.payload as { retryAfterSec?: number } | null)?.retryAfterSec);
+          setCooldownSec(Number.isFinite(retry) && retry > 0 ? retry : 30);
+        }
+      } else {
+        setErrorMsg(e instanceof Error ? e.message : "Order failed");
+      }
     }
   }
 
@@ -183,9 +239,13 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
                 variant={side === "BUY" ? "brand" : "danger"}
                 size="md"
                 onClick={submit}
-                disabled={state === "submitting"}
+                disabled={state === "submitting" || cooldownSec > 0}
               >
-                {state === "submitting" ? "Placing…" : `${side} ${volume} ${symbol}`}
+                {state === "submitting"
+                  ? "Placing…"
+                  : cooldownSec > 0
+                  ? `Wait ${cooldownSec}s`
+                  : `${side} ${volume} ${symbol}`}
               </Button>
             </div>
           </>

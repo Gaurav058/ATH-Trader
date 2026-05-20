@@ -23,15 +23,26 @@ const PROPOSALS: Record<Anomaly["kind"], { action: string; impact: string }> = {
   OFF_HOURS:    { action: "Audit-trail deep-dive · notify compliance",      impact: "Non-blocking · evidence gathering" },
 };
 
+// G6 (Phase 2D) — feature flag for the AI Risk Console page. Read once at
+// module-load; this is a build-time env var so it's stable across renders.
+const AI_RISK_ENABLED = process.env.NEXT_PUBLIC_ENABLE_AI_RISK_CONSOLE === "true";
+
 export default function Page() {
   const [rows, setRows] = React.useState<Anomaly[] | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
 
   React.useEffect(() => {
+    if (!AI_RISK_ENABLED) return;
     apiGet<Anomaly[]>("/api/ai/anomalies").then(setRows).catch((e) => setErr(e instanceof ApiError ? e.message : "Load failed"));
   }, []);
 
   const high = (rows ?? []).filter((a) => a.score >= 3).length;
+
+  // G6 (Phase 2D) — after hooks, gate the UI. Returns "not available" when
+  // the flag is off so the page surface is hidden but Rules of Hooks holds.
+  if (!AI_RISK_ENABLED) {
+    return <div className="p-6 text-sm text-fgdim">Page not available.</div>;
+  }
 
   return (
     <div className="space-y-3 p-4">

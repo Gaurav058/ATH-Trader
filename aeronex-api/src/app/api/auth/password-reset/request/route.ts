@@ -46,8 +46,16 @@ export async function POST(req: Request) {
   const userAgent = headerOr(req, "user-agent", "") || undefined;
 
   // Look up user (do NOT short-circuit on miss — we want consistent timing).
-  const user = await prisma.user.findUnique({
-    where: { email },
+  // R2: email is unique only within (realm, tenantId). For a public reset
+  // request we don't know the tenant, and the client may not have supplied
+  // a realm hint, so we use findFirst. If the realm hint is present we
+  // narrow on it — this disambiguates when the same address exists in
+  // multiple realms (e.g. an admin who is also a trader at one broker).
+  const user = await prisma.user.findFirst({
+    where: {
+      email,
+      ...(parsed.data.realm ? { realm: parsed.data.realm } : {}),
+    },
     select: { id: true, email: true, name: true, realm: true, tenantId: true },
   });
 

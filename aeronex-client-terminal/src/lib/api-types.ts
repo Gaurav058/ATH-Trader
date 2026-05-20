@@ -55,6 +55,11 @@ export type Trade = {
   pnl: number; sl: number | null; tp: number | null;
   status: "OPEN" | "PENDING" | "CLOSED" | "CANCELED" | "REJECTED";
   openedAt: string; closedAt: string | null;
+  // G11 (Phase 2D) — present on CLOSED rows only. `swap` is the sum of
+  // nightly financing charges; `grossPnl` is pnl − swap (entry-vs-exit
+  // price math without overnight carry).
+  swap?: number;
+  grossPnl?: number;
 };
 
 export type Invoice = {

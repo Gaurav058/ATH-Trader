@@ -46,9 +46,14 @@ export function toClosedTrade(t: ApiTrade) {
   const openPrice = Number(t.openPrice);
   const closePrice = t.closePrice != null ? Number(t.closePrice) : openPrice;
   const profit = t.pnl != null ? Number(t.pnl) : 0;
+  // G11 (Phase 2D) — split out nightly swap from net P/L. The API populates
+  // these only for CLOSED rows; default to 0 / profit when missing so the
+  // adapter is forward-compatible with older API responses.
+  const swap = typeof t.swap === "number" ? t.swap : 0;
+  const grossPnl = typeof t.grossPnl === "number" ? t.grossPnl : profit - swap;
   return {
     id: t.id, symbol: t.symbol, side: t.side, volume,
-    openPrice, closePrice, pnl: profit,
+    openPrice, closePrice, pnl: profit, swap, grossPnl,
     openTime: t.openedAt.replace("T", " ").slice(0, 16),
     closeTime: t.closedAt ? t.closedAt.replace("T", " ").slice(0, 16) : "—",
     duration: "—",

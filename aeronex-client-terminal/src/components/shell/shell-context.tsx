@@ -29,6 +29,12 @@ type Ctx = {
   navMode: NavMode;
   setNavMode: (m: NavMode) => void;
   cycleNavMode: () => void;
+  /**
+   * Patch 24 (M7 part 2) — mobile slide-over nav. Desktop ignores this.
+   * The hamburger button in UtilityHeader toggles it; MobileNavDrawer reads it.
+   */
+  mobileNavOpen: boolean;
+  setMobileNavOpen: (v: boolean) => void;
 };
 
 const C = React.createContext<Ctx | null>(null);
@@ -54,6 +60,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   // positionMode is broker-controlled — read from account config, default HEDGING
   const [positionMode, setPositionModeInternal] = React.useState<"HEDGING" | "NETTING">("HEDGING");
   const [navMode, setNavModeState] = React.useState<NavMode>(readNavMode);
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
 
   const setNavMode = React.useCallback((m: NavMode) => {
     setNavModeState(m);
@@ -102,7 +109,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   }, [account]);
 
   return (
-    <C.Provider value={{ account, setAccount, activeSymbol, setActiveSymbol, timeframe, setTimeframe, helpOpen, setHelpOpen, oneClickTrading, setOneClickTrading, positionMode, navMode, setNavMode, cycleNavMode }}>
+    <C.Provider value={{ account, setAccount, activeSymbol, setActiveSymbol, timeframe, setTimeframe, helpOpen, setHelpOpen, oneClickTrading, setOneClickTrading, positionMode, navMode, setNavMode, cycleNavMode, mobileNavOpen, setMobileNavOpen }}>
       {children}
     </C.Provider>
   );

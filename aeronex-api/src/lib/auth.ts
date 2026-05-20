@@ -122,20 +122,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           let email = identifier;
           const isClientId = /^cl-\d+$/i.test(identifier);
 
+          // R2: email is unique only per (realm, tenantId). If the login
+          // form provided a realm hint, narrow on it; otherwise findFirst
+          // returns the first match and the post-lookup realm-mismatch
+          // check (below) still enforces correctness.
+          const realmHint = c?.realm ? (String(c.realm) as Realm) : undefined;
+
           if (isClientId) {
-            // Look up Client by code → resolve to User by email
+            // CL-XXXX is tenant-scoped. Resolve Client → tenantId + email,
+            // then look up the CLIENT user precisely.
             const client = await prisma.client.findFirst({
               where: { code: identifier.toUpperCase() },
-              select: { email: true },
+              select: { email: true, tenantId: true },
             });
             if (!client) {
               await recordLoginEvent({ email: identifier, outcome: "UNKNOWN_USER", ip, userAgent: ua, geoHint });
               return null;
             }
             email = client.email;
-            user = await prisma.user.findUnique({ where: { email } });
+            user = await prisma.user.findUnique({
+              where: { realm_tenantId_email: { realm: "CLIENT", tenantId: client.tenantId, email } },
+            });
           } else {
-            user = await prisma.user.findUnique({ where: { email } });
+            user = await prisma.user.findFirst({
+              where: { email, ...(realmHint ? { realm: realmHint } : {}) },
+            });
           }
 
           if (!user) {

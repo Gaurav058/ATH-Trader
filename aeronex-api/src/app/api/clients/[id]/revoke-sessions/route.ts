@@ -49,7 +49,10 @@ export async function POST(
     return json400("Client outside your tenant");
   }
 
-  const user = await prisma.user.findUnique({ where: { email: client.email } });
+  // R2 — User lookup is scoped to (realm=CLIENT, tenantId, email).
+  const user = await prisma.user.findUnique({
+    where: { realm_tenantId_email: { realm: "CLIENT", tenantId: client.tenantId, email: client.email } },
+  });
   if (!user) return json404("No user account linked to this client email");
 
   const deleted = await prisma.session.deleteMany({ where: { userId: user.id } });

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { apiGet, apiPatch, ApiError } from "@/lib/api-client";
+import { useSession } from "@/lib/session";
 import { Check, X } from "lucide-react";
 
 export type MoneyRow = {
@@ -48,6 +49,12 @@ export function ApprovalQueue({ kind, title, crumbs }: Props) {
   const [rejectOn, setRejectOn] = React.useState<MoneyRow | null>(null);
   const [reason, setReason] = React.useState("");
   const [busy, setBusy] = React.useState<string | null>(null);
+
+  // G4 (Phase 2D) — 4-eyes / dual control. The current viewer cannot approve
+  // anything they themselves submitted. The server enforces this on PATCH;
+  // the UI mirrors the rule by disabling Approve and surfacing the reason.
+  const { user } = useSession();
+  const meId = user?.id ?? null;
 
   const load = React.useCallback(async () => {
     try {
@@ -131,10 +138,21 @@ export function ApprovalQueue({ kind, title, crumbs }: Props) {
                   const acct = isTransfer
                     ? `${r.fromAccountId ?? r.fromAccount?.id ?? ""} → ${r.toAccountId ?? r.toAccount?.id ?? ""}`
                     : r.account?.id ?? "—";
+                  // G4 (Phase 2D) — true when the viewer is the same actor that
+                  // submitted this item. Server rejects with 403 anyway, but we
+                  // disable the button so the UI never invites the dead-end click.
+                  const sameActor = !!(meId && r.submittedBy && r.submittedBy === meId);
                   return (
                     <tr key={r.id} className="border-t border-line/60">
                       <Td><Link href={`/money/${kind}/${r.id}`} className="text-brand-400 hover:underline">{r.id.slice(0, 8)}</Link></Td>
-                      <Td><StatusBadge s={r.status} /></Td>
+                      <Td>
+                        <div className="flex items-center gap-1">
+                          <StatusBadge s={r.status} />
+                          {r.status === "PENDING" && sameActor && (
+                            <Badge tone="warn">Awaiting Countersign</Badge>
+                          )}
+                        </div>
+                      </Td>
                       <Td>{client}</Td>
                       <Td className="text-fgdim">{acct}</Td>
                       <Td className="text-right">{Number(r.amount).toLocaleString()} {r.currency}</Td>
@@ -146,7 +164,13 @@ export function ApprovalQueue({ kind, title, crumbs }: Props) {
                         <div className="flex justify-end gap-1">
                           {r.status === "PENDING" && (
                             <>
-                              <Button size="sm" variant="brand" onClick={() => act(r, "approve")} disabled={busy === r.id}>
+                              <Button
+                                size="sm"
+                                variant="brand"
+                                onClick={() => act(r, "approve")}
+                                disabled={busy === r.id || sameActor}
+                                title={sameActor ? "A different approver is required (4-eyes control)." : undefined}
+                              >
                                 <Check className="h-3 w-3" /> Approve
                               </Button>
                               <Button size="sm" variant="ghost" onClick={() => { setRejectOn(r); setReason(""); }} disabled={busy === r.id}>

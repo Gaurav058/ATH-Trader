@@ -1259,3 +1259,34 @@ select:focus-visible {
   50% { opacity: 0.5; }
 }
 .status-dot-live { animation: pulse-dot 2s ease-in-out infinite; }
+
+/* ─── Patch 24 (M7 part 2) — Mobile responsive tweaks ─── */
+@media (max-width: 767px) {
+  /* Tap targets at least 44px tall — matches iOS HIG / Material. */
+  .sidebar-nav-item {
+    min-height: 44px;
+  }
+  /* DataGrid horizontal scroll fallback on narrow viewports. */
+  .data-grid-scroller {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* Prevent body horizontal scroll when a slide-over is mid-animation. */
+  html, body {
+    overflow-x: hidden;
+  }
+  /* Page padding becomes compact at phone widths. */
+  .page-pad {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+/* Make sure the terminal route lays out vertically on phones — the desktop
+   four-pane split is unusable below ~768px. */
+@media (max-width: 767px) {
+  .terminal-pane-grid {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto !important;
+  }
+}

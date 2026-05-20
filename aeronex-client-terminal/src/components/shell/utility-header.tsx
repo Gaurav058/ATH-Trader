@@ -1,8 +1,9 @@
 "use client";
-import { Bell, Sun, Moon } from "lucide-react";
+import { Bell, Sun, Moon, Menu } from "lucide-react";
 import { useTheme } from "@/components/theme-provider";
 import React from "react";
 import { useRouter, usePathname } from "next/navigation";
+import { useShell } from "./shell-context";
 
 interface BrandingConfig {
   name: string;
@@ -13,6 +14,7 @@ export function UtilityHeader() {
   const router = useRouter();
   const pathname = usePathname();
   const { theme, toggle } = useTheme();
+  const { setMobileNavOpen } = useShell();
   const [branding, setBranding] = React.useState<BrandingConfig>({
     name: "AeroNex",
     logoUrl: "",
@@ -50,11 +52,20 @@ export function UtilityHeader() {
 
   return (
     <header
-      className="terminal-header-surface h-[63px] flex items-center justify-between border-b border-line px-4 text-sm"
+      className="terminal-header-surface h-[63px] flex items-center justify-between border-b border-line px-2 sm:px-4 text-sm"
       style={{ background: "linear-gradient(90deg, var(--header-bg-start) 0%, var(--header-bg-mid) 48%, var(--header-bg-end) 100%)" }}
     >
-      {/* LEFT: Brand + Navigation Tabs */}
-      <div className="flex items-center gap-4">
+      {/* LEFT: Mobile hamburger + Brand + Navigation Tabs */}
+      <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+        {/* Hamburger — mobile only. Patch 24 (M7 part 2). */}
+        <button
+          type="button"
+          aria-label="Open navigation"
+          onClick={() => setMobileNavOpen(true)}
+          className="md:hidden flex items-center justify-center rounded-md p-2 text-fgdim hover:bg-ink-700 hover:text-fg transition-colors"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
         {/* Brand Logo + Name */}
         <button
           type="button"
@@ -72,11 +83,13 @@ export function UtilityHeader() {
           ) : (
             <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_18px_rgba(224,32,32,0.35)]" />
           )}
-          <span className="text-[20px] font-semibold tracking-tight text-fg">{branding.name}</span>
+          <span className="text-[16px] sm:text-[20px] font-semibold tracking-tight text-fg truncate max-w-[120px] sm:max-w-none">
+            {branding.name}
+          </span>
         </button>
 
-        {/* Navigation Tabs */}
-        <div className="flex items-center gap-1 border-l border-line pl-4 ml-2">
+        {/* Navigation Tabs — hidden on mobile, the hamburger drawer covers these */}
+        <div className="hidden md:flex items-center gap-1 border-l border-line pl-4 ml-2">
           <button
             onClick={() => router.push("/accounts/performance")}
             className={`px-3 py-1.5 text-[13px] rounded-md transition-colors ${
@@ -103,7 +116,7 @@ export function UtilityHeader() {
       </div>
 
       {/* RIGHT: Theme Toggle + Notifications + Profile */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1 sm:gap-3">
         {/* Notifications */}
         <button
           onClick={() => window.dispatchEvent(new CustomEvent("open-bottom-tab", { detail: "Notices" }))}

@@ -177,6 +177,14 @@ export const RULES = {
   passwordReset: { capacity: 3, refillSec: 15 * 60 } satisfies RateLimitRule,
   /** Generic write API — 60 per minute per user */
   writeApi: { capacity: 60, refillSec: 60 } satisfies RateLimitRule,
+  /**
+   * /api/trades POST — 30 opens per minute per (tenant, user).
+   * Tuned so a normal active trader (≤ 1 open every 2s) is never blocked,
+   * but a runaway script or compromised client can't blast the matching
+   * pipeline / quote service. Bypassed for BROKER realm (dealer desk may
+   * batch-book on behalf of clients).
+   */
+  tradeOpen: { capacity: 30, refillSec: 60 } satisfies RateLimitRule,
 } as const;
 
 export function ipKey(req: Request, prefix: string): string {

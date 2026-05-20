@@ -11,6 +11,7 @@ type Group = {
   id: string; name: string; description: string | null;
   policy: "TRADE_ENABLED" | "READ_ONLY" | "TRADE_DISABLED" | "MARGIN_ONLY";
   maxLeverage: string | null; restriction: string | null;
+  allowedSymbols?: string[];
   _count?: { accounts: number };
 };
 
@@ -47,6 +48,25 @@ export default function Page() {
     } catch (e) { setErr(e instanceof ApiError ? e.message : "Update failed"); }
   };
 
+  // G2 (Phase 2D) — symbol-whitelist editor state. Keys are group IDs that
+  // are currently being edited; values are comma-separated symbol strings.
+  // The whitelist is empty-array = "all allowed", so a cleared input maps
+  // to an empty array on save.
+  const [editingSyms, setEditingSyms] = React.useState<Record<string, string>>({});
+  const beginEditSymbols = (g: Group) =>
+    setEditingSyms((m) => ({ ...m, [g.id]: (g.allowedSymbols ?? []).join(", ") }));
+  const cancelEditSymbols = (id: string) =>
+    setEditingSyms((m) => { const { [id]: _drop, ...rest } = m; void _drop; return rest; });
+  const saveSymbols = async (id: string) => {
+    const raw = editingSyms[id] ?? "";
+    const list = raw.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
+    try {
+      await apiPatch(`/api/account-groups/${id}`, { allowedSymbols: list });
+      cancelEditSymbols(id);
+      load();
+    } catch (e) { setErr(e instanceof ApiError ? e.message : "Update failed"); }
+  };
+
   return (
     <div className="space-y-3 p-4">
       <PageHeader crumbs={["Accounts", "Account Groups"]} title="Account Groups" actions={<Badge tone="neutral">{groups?.length ?? 0} groups</Badge>} />
@@ -77,23 +97,58 @@ export default function Page() {
           ) : (
             <table className="w-full text-xs">
               <thead className="border-b border-line text-2xs uppercase text-fgdim">
-                <tr><th className="p-2 text-left">Name</th><th className="p-2 text-left">Policy</th><th className="p-2 text-right">Accounts</th><th className="p-2 text-left">Max Leverage</th><th className="p-2 text-left">Restriction</th><th className="p-2 text-right">Change Policy</th></tr>
+                <tr>
+                  <th className="p-2 text-left">Name</th>
+                  <th className="p-2 text-left">Policy</th>
+                  <th className="p-2 text-right">Accounts</th>
+                  <th className="p-2 text-left">Max Leverage</th>
+                  <th className="p-2 text-left">Restriction</th>
+                  <th className="p-2 text-left">Allowed Symbols</th>
+                  <th className="p-2 text-right">Change Policy</th>
+                </tr>
               </thead>
               <tbody>
-                {groups.map((g) => (
-                  <tr key={g.id} className="border-b border-line last:border-none">
-                    <td className="p-2">{g.name}</td>
-                    <td className="p-2"><Badge tone={g.policy === "TRADE_ENABLED" ? "good" : g.policy === "READ_ONLY" ? "info" : g.policy === "MARGIN_ONLY" ? "warn" : "bad"}>{g.policy}</Badge></td>
-                    <td className="p-2 mono-tab text-right">{g._count?.accounts ?? 0}</td>
-                    <td className="p-2 mono-tab text-fgdim">{g.maxLeverage ?? "—"}</td>
-                    <td className="p-2 text-fgdim">{g.restriction ?? "—"}</td>
-                    <td className="p-2 text-right">
-                      <select className="h-7 rounded border border-line bg-ink-900 px-2 text-2xs" value={g.policy} onChange={(e) => setPolicy(g.id, e.target.value as Group["policy"])}>
-                        {POLICIES.map((p) => <option key={p} value={p}>{p}</option>)}
-                      </select>
-                    </td>
-                  </tr>
-                ))}
+                {groups.map((g) => {
+                  const isEditing = editingSyms[g.id] !== undefined;
+                  const syms = g.allowedSymbols ?? [];
+                  return (
+                    <tr key={g.id} className="border-b border-line last:border-none">
+                      <td className="p-2">{g.name}</td>
+                      <td className="p-2"><Badge tone={g.policy === "TRADE_ENABLED" ? "good" : g.policy === "READ_ONLY" ? "info" : g.policy === "MARGIN_ONLY" ? "warn" : "bad"}>{g.policy}</Badge></td>
+                      <td className="p-2 mono-tab text-right">{g._count?.accounts ?? 0}</td>
+                      <td className="p-2 mono-tab text-fgdim">{g.maxLeverage ?? "—"}</td>
+                      <td className="p-2 text-fgdim">{g.restriction ?? "—"}</td>
+                      <td className="p-2">
+                        {isEditing ? (
+                          <div className="flex items-center gap-1">
+                            <Input
+                              value={editingSyms[g.id]}
+                              onChange={(e) => setEditingSyms((m) => ({ ...m, [g.id]: e.target.value }))}
+                              placeholder="EURUSD, GBPUSD · empty = all"
+                              className="h-7 text-2xs"
+                            />
+                            <Button size="sm" variant="brand" onClick={() => saveSymbols(g.id)}>Save</Button>
+                            <Button size="sm" variant="ghost" onClick={() => cancelEditSymbols(g.id)}>Cancel</Button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1">
+                            {syms.length === 0 ? (
+                              <span className="text-fgdim">all symbols</span>
+                            ) : (
+                              <span className="mono-tab text-fgdim">{syms.join(", ")}</span>
+                            )}
+                            <Button size="sm" variant="ghost" onClick={() => beginEditSymbols(g)}>Edit</Button>
+                          </div>
+                        )}
+                      </td>
+                      <td className="p-2 text-right">
+                        <select className="h-7 rounded border border-line bg-ink-900 px-2 text-2xs" value={g.policy} onChange={(e) => setPolicy(g.id, e.target.value as Group["policy"])}>
+                          {POLICIES.map((p) => <option key={p} value={p}>{p}</option>)}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

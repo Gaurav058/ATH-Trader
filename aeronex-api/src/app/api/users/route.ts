@@ -96,7 +96,12 @@ export async function POST(req: Request) {
   }
 
   // ── Uniqueness check ────────────────────────────────────────
-  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  // R2 — uniqueness is per (realm, tenantId, email). For INFRAOS users
+  // tenantId is null; findFirst handles both nullable and non-null tenants.
+  const existing = await prisma.user.findFirst({
+    where: { realm, tenantId, email },
+    select: { id: true },
+  });
   if (existing) return json400("A user with this email already exists");
 
   // ── Create user ─────────────────────────────────────────────

@@ -1,5 +1,6 @@
 import { authorize, json, INFRAOS_READ, BROKER_READ, isCtx } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
+import { audit } from "@/lib/audit";
 
 /**
  * GET /api/ai/anomalies?window=24h
@@ -28,6 +29,26 @@ export async function GET(req: Request) {
     roles: [...INFRAOS_READ, ...BROKER_READ],
   });
   if (!isCtx(ctx)) return ctx;
+
+  // G6 (Phase 2D) — feature flag. AI risk console is opt-in per environment
+  // until human-review pipeline and labelled training corpus land. Default-off
+  // returns a 404 so the surface is indistinguishable from "not built".
+  if (process.env.ENABLE_AI_RISK_CONSOLE !== "true") {
+    return json({ error: "Feature not enabled" }, { status: 404 });
+  }
+
+  // G13 (Phase 2D) — every view of the risk console is audited. This is the
+  // forensic record auditors need to prove "who looked at what, when".
+  await audit({
+    actorUserId: ctx.userId,
+    actorLabel: ctx.realm,
+    role: ctx.role,
+    action: "AI risk console viewed",
+    targetType: "RISK_CONSOLE",
+    targetId: "anomalies",
+    tenantId: ctx.tenantId ?? undefined,
+    severity: "INFO",
+  });
 
   const url = new URL(req.url);
   const winKey = url.searchParams.get("window") ?? "24h";

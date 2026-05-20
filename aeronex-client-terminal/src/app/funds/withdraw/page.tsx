@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Modal } from "@/components/ui/modal";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { firstValidAccountId, normalizeAccountRows, safeLabel } from "@/lib/account-options";
 import { ShieldAlert, Landmark, CreditCard, Bitcoin } from "lucide-react";
@@ -27,6 +28,11 @@ export default function Page() {
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
+  // Patch 10 — confirmation modal state. Operator-grade "are you sure"
+  // for moving funds off-platform: requires the user to retype the amount.
+  const [confirmOpen, setConfirmOpen] = React.useState(false);
+  const [confirmAmount, setConfirmAmount] = React.useState("");
+  const [confirmAck, setConfirmAck] = React.useState(false);
   const accountRows = React.useMemo(
     () => normalizeAccountRows(accts, (a) => a.id, (a) => [a.currency, a.type]),
     [accts]
@@ -45,6 +51,14 @@ export default function Page() {
       });
   }, []);
 
+  function openConfirm() {
+    setErr(null);
+    setMsg(null);
+    setConfirmAmount("");
+    setConfirmAck(false);
+    setConfirmOpen(true);
+  }
+
   async function submit() {
     setBusy(true); setErr(null); setMsg(null);
     try {
@@ -56,6 +70,7 @@ export default function Page() {
       });
       setMsg(`Withdrawal submitted · pending broker review`);
       setDestination("");
+      setConfirmOpen(false);
     } catch (e) {
       setErr(e instanceof ApiError ? (e.message || `API ${e.status}`) : "Submission failed");
     } finally {
@@ -135,8 +150,8 @@ export default function Page() {
             {err && <div className="rounded border border-rose-500/30 bg-rose-500/10 p-2 text-2xs text-rose-300">{err}</div>}
 
             <div className="flex justify-end">
-              <Button variant="brand" size="md" onClick={submit} disabled={busy || !accountId || !Number(amount) || destination.trim().length < 4}>
-                {busy ? "Submitting…" : "Request Withdrawal"}
+              <Button variant="brand" size="md" onClick={openConfirm} disabled={busy || !accountId || !Number(amount) || destination.trim().length < 4}>
+                Review &amp; Confirm
               </Button>
             </div>
           </CardBody>
@@ -156,6 +171,92 @@ export default function Page() {
           </CardBody>
         </Card>
       </div>
+
+      {/* Patch 10 (M6-client) — confirmation modal. Trader must retype
+          the amount and tick the AML acknowledgement before submit fires. */}
+      <Modal
+        open={confirmOpen}
+        onClose={() => (busy ? undefined : setConfirmOpen(false))}
+        title="Confirm withdrawal"
+        width={480}
+      >
+        <div className="space-y-3 text-xs">
+          <div className="rounded border border-amber-500/30 bg-amber-500/10 p-2 text-2xs text-amber-200">
+            <ShieldAlert className="mr-1 inline h-3 w-3" />
+            You are moving funds <b>off-platform</b>. This action triggers AML
+            review and cannot be reversed by support once the broker approves
+            it.
+          </div>
+
+          <div className="space-y-2 rounded border border-line bg-ink-900 p-3">
+            <Row k="Method" v={m.label} />
+            <Row k="Source account" v={accountId || "—"} />
+            <Row k="Currency" v={safeLabel(acct?.currency, "USD")} />
+            <Row k="Available balance" v={acct ? Number(acct.balance).toLocaleString() : "—"} />
+            <Row k="Amount" v={<b>{Number(amount || 0).toLocaleString()}</b>} />
+            <Row k="Destination" v={<span className="break-all">{destination || "—"}</span>} />
+            <Row k="Settlement ETA" v={m.eta} />
+            <Row k="Fee" v={m.fee} />
+          </div>
+
+          <label className="block">
+            <span className="portal-field-label">
+              Re-type the amount to confirm
+            </span>
+            <Input
+              value={confirmAmount}
+              onChange={(e) => setConfirmAmount(e.target.value)}
+              className="mono-tab"
+              placeholder={amount}
+              autoFocus
+            />
+          </label>
+
+          <label className="flex items-start gap-2 text-2xs text-fgdim">
+            <input
+              type="checkbox"
+              checked={confirmAck}
+              onChange={(e) => setConfirmAck(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              I confirm the destination is mine, I am the beneficial owner of
+              this account, and I acknowledge that withdrawals to first-time
+              destinations may require additional verification.
+            </span>
+          </label>
+
+          {err && (
+            <div className="rounded border border-rose-500/30 bg-rose-500/10 p-2 text-2xs text-rose-300">
+              {err}
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              variant="ghost"
+              size="md"
+              onClick={() => setConfirmOpen(false)}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="brand"
+              size="md"
+              onClick={submit}
+              disabled={
+                busy ||
+                !confirmAck ||
+                confirmAmount.trim() === "" ||
+                Number(confirmAmount) !== Number(amount)
+              }
+            >
+              {busy ? "Submitting…" : "Submit withdrawal"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

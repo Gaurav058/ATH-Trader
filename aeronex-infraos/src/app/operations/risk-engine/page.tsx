@@ -6,6 +6,7 @@ import { apiPatch } from "@/lib/api-client";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { AdvisoryBanner } from "@/components/ui/advisory-banner";
 
 type PolicyTemplate = {
   key: string;
@@ -99,7 +100,21 @@ export default function Page() {
 
   return (
     <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Operations", "Risk Engine Control"]} title="Risk Engine Control" actions={<Badge tone="neutral">{templates.length} policy templates</Badge>} />
+      <PageHeader
+        crumbs={["Operations", "Risk Engine Control"]}
+        title="Risk Engine Control"
+        actions={
+          <div className="flex items-center gap-2">
+            <Badge tone="warn">Advisory</Badge>
+            <Badge tone="neutral">{templates.length} policy templates</Badge>
+          </div>
+        }
+      />
+      <AdvisoryBanner
+        featureKey="AI_RISK_CONSOLE"
+        label="Advisory — risk console outputs are non-binding"
+        reason="Margin-call, stop-out, hedging rules, and dealer-queue assignments shown here are preview-grade. Live enforcement happens in the trade-open gate (Patch 04) and recordTransaction(). The evaluation harness for this surface ships separately."
+      />
 
       {/* Flash toast */}
       {flash && (

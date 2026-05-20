@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { FeedStatusPill } from "./feed-status-pill";
 
 export function StatusBar() {
   const [time, setTime] = React.useState(() => new Date());
@@ -63,6 +64,9 @@ export function StatusBar() {
           {ping != null ? `${ping} ms` : "—"}
         </b>
       </span>
+      {/* Patch 09 — quote-feed freshness pill (M5-client).
+          Sits between ping and the right-aligned ath-live/F1 hints. */}
+      <FeedStatusPill />
       <span style={{ flex: 1 }} />
       <span>ath-live · {dateStr}</span>
       <span>F1 for help</span>

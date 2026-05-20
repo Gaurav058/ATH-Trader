@@ -41,7 +41,13 @@ enum Role {
 
 model User {
   id                  String    @id @default(cuid())
-  email               String    @unique
+  // R2 — email is no longer globally unique. Same person can be a CLIENT
+  // at Broker A and Broker B with the same address. Uniqueness is now
+  // (realm, tenantId, email) — see @@unique below. For INFRAOS users
+  // tenantId is null, which Postgres treats as distinct, so we also
+  // enforce a partial unique index on (realm='INFRAOS', email) via SQL
+  // in the migration (Prisma can't express it natively).
+  email               String
   name                String
   passwordHash        String
   realm               Realm
@@ -67,7 +73,14 @@ model User {
   tenantFeatureUpdates TenantFeature[]
   loginEvents          LoginEvent[]
   passwordResetTokens  PasswordResetToken[]
+  // Patch 11 — per-acceptance receipt rows. The Int field above is the
+  // user's current state ("last accepted version"); this collection is
+  // the immutable history that compliance (ZS) can audit row-by-row.
+  agreementAcceptances TraderAgreementAcceptance[]
+  // Patch 25 — Web Push subscriptions (one row per device endpoint).
+  pushSubscriptions    PushSubscription[]
 
+  @@unique([realm, tenantId, email])
   @@index([tenantId])
   @@index([realm, role])
 }
@@ -166,6 +179,8 @@ model Tenant {
   name          String
   legalEntity   String
   region        String
+  /// Legacy free-text domain for display only. The authoritative
+  /// per-portal hosts now live on brokerPortalHost / clientPortalHost.
   primaryDomain String?
   // Operational contact info — captured during onboarding for KYC and
   // support escalation. Both nullable so existing tenants stay valid;
@@ -173,6 +188,25 @@ model Tenant {
   contactPhone   String?
   contactAddress String?
   environment   Environment @default(PROD)
+
+  // ── R3: per-broker custom domain configuration ──────────────────────
+  // Each broker brings (or has us register) their own hosts + path slugs.
+  // brokerPortalHost = "mpbroker.quantfx.com"
+  // brokerPortalPath = "appleadmin"  →  resolved URL is
+  //   https://mpbroker.quantfx.com/appleadmin
+  // Same shape for the client portal. Path is broker-chosen (security
+  // through obscurity for the admin route, not a substitute for auth).
+  brokerPortalHost   String? @unique
+  brokerPortalPath   String?
+  clientPortalHost   String? @unique
+  clientPortalPath   String?
+  brokerSupportEmail String?
+
+  // Did the broker bring their own domain, or are we registering it for
+  // them? Affects the operational runbook (DNS records vs. registrar work).
+  domainOwnership   DomainOwnership @default(BROKER_OWNED)
+  domainStatus      DomainStatus    @default(PENDING_DNS)
+  domainVerifiedAt  DateTime?
 
   lifecycle Lifecycle @default(DRAFT)
   launch    String    @default("PLANNED")
@@ -239,6 +273,135 @@ model Tenant {
   pspConfigs     PspConfig[]
   systemConfigs  SystemConfig[]
   emailTemplates EmailTemplate[]
+  payments       TenantPayment[]
+  emailDrafts    EmailDraft[]
+  domainBindings DomainBinding[]
+  // Patch 11 — back-relation to the immutable acceptance log so the
+  // /security/agreement-acceptances InfraOS view can query per-tenant.
+  agreementAcceptances TraderAgreementAcceptance[]
+  // Patch 19 (INFRA-P1-02) — branding version history (revert support).
+  brandingVersions     TenantBrandingVersion[]
+  // Patch 20 (FIN-P1-02) — nightly swap receipt rows for this tenant.
+  swapApplications     SwapApplication[]
+}
+
+// R3 — Domain bindings (one Tenant has 0..N: broker host + client host,
+// possibly an apex + www, etc.). Tracks Vercel verification record
+// returned by `POST /v10/projects/{id}/domains` so the New Tenant dialog
+// can show the broker the exact DNS entries to add.
+enum DomainKind {
+  BROKER_PORTAL
+  CLIENT_PORTAL
+}
+
+enum DomainOwnership {
+  BROKER_OWNED       // Broker controls DNS at their registrar.
+  AERONEX_REGISTERED // AeroNex registered the domain on the broker's behalf.
+}
+
+enum DomainStatus {
+  PENDING_DNS // Vercel returned, awaiting CNAME / TXT propagation.
+  VERIFYING   // Verification request issued, polling.
+  LIVE        // Verified and serving traffic.
+  FAILED      // Verification did not complete (DNS misconfig or timeout).
+}
+
+model DomainBinding {
+  id                  String          @id @default(cuid())
+  tenantId            String
+  tenant              Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind                DomainKind
+  host                String          @unique
+  vercelProjectId     String?
+  // What Vercel told us to put in DNS. JSON for forward-compat (sometimes
+  // there's an A record + CNAME + TXT challenge for apex domains).
+  verificationRecord  Json?
+  status              DomainStatus    @default(PENDING_DNS)
+  lastVerifyAttemptAt DateTime?
+  lastVerifyError     String?
+  verifiedAt          DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  @@index([tenantId, kind])
+}
+
+// R4 — One row per manual payment captured on a tenant. We deliberately
+// do NOT store a receipt URL here (per spec). If you upload a receipt
+// image, it lives in Supabase Storage at a predictable path and is
+// referenced via the Storage bucket directly; the financial record on
+// this table is the source of truth for billing/renewals.
+enum PaymentMethod {
+  BANK_TRANSFER
+  WIRE
+  CARD
+  CRYPTO
+  CASH
+  OTHER
+}
+
+model TenantPayment {
+  id           String        @id @default(cuid())
+  tenantId     String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  amount       Decimal       @db.Decimal(14, 2)
+  currency     String        @default("USD")
+  method       PaymentMethod @default(BANK_TRANSFER)
+  reference    String?       // bank txn id, last-4 of card, whatever the operator pastes
+  uploadedById String?       // InfraOS user.id who recorded the payment
+  uploadedAt   DateTime      @default(now())
+  periodStart  DateTime      // billing period this payment covers
+  periodEnd    DateTime      // → used by the pre-expiry renewal-draft cron
+  notes        String?
+
+  @@index([tenantId, periodEnd])
+  @@index([tenantId, uploadedAt])
+}
+
+// R5 — Every outbound mail is captured as a DRAFT in this table. An
+// operator reviews + copies the body into their own mail client. We do
+// not auto-send; sentAt/sentBy are bookkeeping fields the operator
+// updates from the Drafts UI after they've sent it manually.
+enum EmailDraftKind {
+  WELCOME_BROKER_ADMIN
+  PASSWORD_RESET
+  RENEWAL_REMINDER
+  KYC_APPROVED
+  KYC_REJECTED
+  ACCOUNT_OPENED
+  DEPOSIT_CONFIRMED
+  WITHDRAWAL_REQUESTED
+  WITHDRAWAL_PROCESSED
+  GENERIC_ACTIVITY
+}
+
+enum EmailDraftStatus {
+  PENDING // not yet sent by operator
+  SENT    // operator marked as sent
+  ARCHIVED
+}
+
+model EmailDraft {
+  id        String           @id @default(cuid())
+  tenantId  String?          // null for InfraOS-internal drafts
+  tenant    Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  kind      EmailDraftKind
+  status    EmailDraftStatus @default(PENDING)
+  toEmail   String
+  toName    String?
+  subject   String
+  htmlBody  String
+  textBody  String?
+  /// Free-form context — original tempPassword, draft variables, etc.
+  /// Read-only after creation.
+  context   Json?
+  createdAt DateTime         @default(now())
+  createdBy String?
+  sentAt    DateTime?
+  sentBy    String?
+
+  @@index([tenantId, status])
+  @@index([kind, createdAt])
 }
 
 model TenantBranding {
@@ -353,6 +516,15 @@ model Client {
   code          String // "CL-0001" within tenant
   name          String
   email         String
+  // R2 — identity fields used for cross-broker isolation. A single
+  // human can appear as a client across multiple brokers, but within a
+  // single broker the (email, dob, kycDocumentHash) tuple is unique.
+  // dob is stored as a date-only DateTime (no time component).
+  dob              DateTime?
+  /// SHA-256 hex of the broker's primary KYC document. Null until the
+  /// client uploads ID. Combined with email + dob to assert identity
+  /// within a tenant.
+  kycDocumentHash  String?
   country       String?
   kyc           String        @default("NONE") // NONE / PENDING / BASIC / FULL / REJECTED
   kycTier       KycTier       @default(NONE) // enum-backed view of the tier ladder
@@ -369,6 +541,11 @@ model Client {
   kycSubmissions KycSubmission[]
 
   @@unique([tenantId, code])
+  // Same-broker dedup: a single broker cannot have two clients with the
+  // exact same (email, dob, kycDocumentHash) tuple. Cross-broker, this
+  // constraint is silent because tenantId is part of the key.
+  @@unique([tenantId, email])
+  @@unique([tenantId, email, dob, kycDocumentHash], name: "tenant_client_identity")
   @@index([tenantId])
   @@index([kycTier])
 }
@@ -475,6 +652,16 @@ model AccountGroup {
   policy      AccountGroupPolicy @default(TRADE_ENABLED)
   maxLeverage String? // e.g. "1:100"
   restriction String? // free-text restriction note
+  // Patch 12 (M4) — per-group trading guards consulted by POST /api/trades.
+  // maxVolume:         hard cap on a single trade's volume for any account
+  //                    in this group. Null => no cap.
+  // allowedOrderTypes: whitelist of order types the group can open. Null
+  //                    or empty array => all types allowed.
+  // allowedSymbols:    whitelist of symbols the group can trade. Empty
+  //                    array => all symbols allowed. G2 (Phase 2D).
+  maxVolume         Decimal? @db.Decimal(14, 4)
+  allowedOrderTypes String[] @default([])
+  allowedSymbols    String[] @default([])
   createdAt   DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
 
@@ -516,6 +703,10 @@ model Trade {
   openedAt   DateTime    @default(now())
   closedAt   DateTime?
   lp         String? // Bound LP label, e.g. "LP-02"
+
+  // Patch 20 (FIN-P1-02) — overnight financing receipts, one row per
+  // (trade, date) so the cron is idempotent on a re-run.
+  swapApplications SwapApplication[]
 
   @@index([tenantId, status])
   @@index([accountId, status])
@@ -794,6 +985,13 @@ model SymbolMaster {
   status        String       @default("ACTIVE")
   tenantsMapped Int          @default(0)
   health        SymbolHealth @default(HEALTHY)
+  // Patch 12 (M4) — per-symbol lot bounds. Used by POST /api/trades to
+  // reject volumes that fall outside the symbol's published trading
+  // envelope. Nullable for backwards-compat: when null the gate is
+  // bypassed (legacy behaviour).
+  minLot        Decimal?     @db.Decimal(12, 4)
+  maxLot        Decimal?     @db.Decimal(14, 4)
+  lotStep       Decimal?     @db.Decimal(12, 4)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -820,9 +1018,48 @@ model AuditEntry {
   tenant      Tenant?       @relation(fields: [tenantId], references: [id])
   severity    AuditSeverity @default(INFO)
   payload     Json?
+  // Patch 17 (M19) — Retention purge marker.
+  // When the retention-policy cron strips the payload of an aged row,
+  // it sets `purgedAt` to the cron run timestamp and nulls out
+  // `payload`. The header (who/what/when/severity) is retained
+  // forever so regulators can still see that an event happened.
+  purgedAt    DateTime?
 
   @@index([tenantId, at])
   @@index([targetType, targetId])
+  @@index([purgedAt])
+}
+
+// Patch 11 (M2) — TraderAgreementAcceptance
+//
+// Dedicated, immutable acceptance log for the trader agreement. The
+// `User.acceptedTraderAgreementVersion` Int field above answers "what is
+// the user's current state?"; this table answers "prove to a regulator
+// that on day X, user Y physically clicked accept on version Z from IP A
+// with user-agent UA". One row per (user, version) pair — re-accepts on
+// the same version are idempotent (see @@unique).
+//
+// ZS hard-blocker for retail-grade trading release: without this table
+// AeroNex cannot answer subpoenas for trader-consent evidence.
+model TraderAgreementAcceptance {
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  version        Int
+  acceptedAt     DateTime @default(now())
+  ip             String?
+  userAgent      String?
+  // SHA-256 of the agreement text shown at the moment of acceptance.
+  // Lets the broker prove which exact wording the user saw, even if the
+  // tenant's stored template later changes inside the same version
+  // number (typo fix, etc.). Nullable for backwards-compat.
+  agreementHash  String?
+
+  @@unique([userId, version])
+  @@index([tenantId, acceptedAt])
+  @@index([userId, acceptedAt])
 }
 
 enum SecurityEventType {
@@ -1156,4 +1393,93 @@ model TenantDeleteToken {
 
   @@index([tenantId])
   @@index([expiresAt])
+}
+
+// ─────────────────────────────────────────────────────────────
+// PHASE 2C — HARDENING MODELS
+// ─────────────────────────────────────────────────────────────
+
+// Patch 19 (INFRA-P1-02) — TenantBrandingVersion
+//
+// Append-only history of branding snapshots. When an InfraOS operator
+// pushes a new TenantBranding payload, a row is also written here so
+// the brand-launch can be reverted if something goes wrong in prod.
+// `snapshot` is the exact JSON of the TenantBranding row at the time
+// of save; `note` is an optional reason the operator typed.
+model TenantBrandingVersion {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  version     Int      // monotonically increasing per tenant
+  snapshot    Json     // full TenantBranding payload at the time of save
+  createdById String?  // User.id who pushed this version (nullable for system)
+  createdAt   DateTime @default(now())
+  note        String?
+
+  @@unique([tenantId, version])
+  @@index([tenantId, createdAt])
+}
+
+// Patch 20 (FIN-P1-02) — SwapApplication
+//
+// One row per (trade, business-date) emitted by the nightly swap
+// (overnight financing) cron. The @@unique guarantees the cron is
+// idempotent — running it twice for the same date is a no-op rather
+// than a double-charge. `swapRate` is the symbol's daily swap rate
+// at apply time; `swapAmt` is the signed amount credited/debited to
+// the account's balance.
+model SwapApplication {
+  id        String   @id @default(cuid())
+  tradeId   String
+  trade     Trade    @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  swapRate  Decimal  @db.Decimal(14, 6)
+  swapAmt   Decimal  @db.Decimal(18, 4)
+  currency  String   @default("USD")
+  appliedAt DateTime @default(now())
+
+  @@unique([tradeId, date])
+  @@index([tenantId, date])
+}
+
+// Patch 16 (M20) — ReleaseNote
+//
+// Append-only release notes shown in InfraOS, broker terminal, and
+// optionally the client terminal. `version` is the public release tag
+// (e.g. "2026.05.19"); `audience` controls which terminals render it
+// ("ALL" | "INFRAOS" | "BROKER" | "CLIENT").
+model ReleaseNote {
+  id          String   @id @default(cuid())
+  version     String   @unique
+  title       String
+  body        String
+  audience    String   @default("ALL")
+  publishedAt DateTime @default(now())
+  createdById String?
+
+  @@index([publishedAt])
+}
+
+// Patch 25 — PushSubscription
+//
+// One row per (user, device endpoint) for Web Push notifications.
+// `endpoint` is globally unique — Web Push standard. `p256dh` + `auth`
+// are the public key + auth secret the user-agent generated; the API
+// signs payloads to that endpoint with VAPID. `lastUsedAt` is updated
+// every successful send so stale subscriptions can be pruned.
+model PushSubscription {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenantId   String?
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
 }

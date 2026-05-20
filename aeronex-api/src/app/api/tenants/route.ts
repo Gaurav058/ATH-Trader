@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { hashPassword } from "@/lib/password-hash";
 import { sendOnboardingNotification } from "@/lib/emails/tenant-onboarding-notification";
+import { createBrokerWelcomeDraft } from "@/lib/email-drafts";
 import { z } from "zod";
 import crypto from "node:crypto";
 
@@ -22,6 +23,8 @@ export async function GET(req: Request) {
           { id: { contains: q, mode: "insensitive" as const } },
           { name: { contains: q, mode: "insensitive" as const } },
           { primaryDomain: { contains: q, mode: "insensitive" as const } },
+          { brokerPortalHost: { contains: q, mode: "insensitive" as const } },
+          { clientPortalHost: { contains: q, mode: "insensitive" as const } },
         ] }
       : {}),
   };
@@ -30,60 +33,73 @@ export async function GET(req: Request) {
 }
 
 // ── Tenant creation ──────────────────────────────────────────────────────
-// The InfraOS operator creates a tenant AND its initial BROKER_ADMIN user
-// in one atomic transaction. The temp password is returned to the caller
-// ONCE in the response body for one-time display. It is never logged.
-//
-// As of Phase 6, the Broker ID is ALWAYS server-generated — operators no
-// longer pick BRK-####. Generation strategy: MAX(numeric part) + 1, starting
-// baseline at BRK-1001 if no broker tenants exist yet. Race condition (two
-// concurrent creates picking the same next id) is handled by a retry loop
-// that catches Prisma's P2002 unique-violation on the tenant.id column and
-// recomputes a fresh id. Up to 5 attempts before giving up — in practice
-// even one collision is extremely rare given the low operator concurrency.
+// Provisions a tenant + initial BROKER_ADMIN user atomically. Now also:
+//   1. Captures the broker's chosen broker-portal + client-portal domains
+//      and path slugs (R3). Hosts are unique across tenants.
+//   2. Optionally records a TenantPayment row if the operator captured the
+//      manual payment in the same form (R4).
+//   3. Creates an EmailDraft for the broker-admin welcome email — the
+//      operator copies it from the Drafts page and sends manually (R5).
+const HostnameSchema = z
+  .string()
+  .min(3)
+  .max(253)
+  // Loose hostname regex — supports subdomains, hyphens, but no scheme/path.
+  .regex(/^(?!-)[A-Za-z0-9-]{1,63}(?<!-)(\.(?!-)[A-Za-z0-9-]{1,63}(?<!-))*$/, "Invalid hostname");
+
+const PathSlugSchema = z
+  .string()
+  .min(2)
+  .max(64)
+  .regex(/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/, "Slug must be lowercase, digits/hyphens, 2–64 chars");
+
 const CreateTenant = z.object({
   name: z.string().min(2),
   legalEntity: z.string().min(2),
   region: z.string(),
   primaryDomain: z.string().optional(),
-  // New: operational contact captured during onboarding. Both optional at
-  // the API layer for tooling / scripted creation; the UI form treats them
-  // as required so human-driven onboarding always collects them.
   contactPhone:   z.string().min(5).max(40).optional(),
   contactAddress: z.string().min(5).max(500).optional(),
   plan: z.enum(["STANDARD","PRO","ENTERPRISE","CUSTOM"]).default("STANDARD"),
   billingCycle: z.enum(["MONTHLY","QUARTERLY","ANNUAL"]).default("MONTHLY"),
   environment: z.enum(["PROD","STAGE","DEV"]).default("STAGE"),
-  // Initial lifecycle. ONBOARDING is the sensible default for a freshly
-  // created broker; the operator can override (e.g. straight to LIVE for a
-  // pre-vetted migration) but most flows leave the default in place and
-  // flip to LIVE later via the tenant Settings dialog.
   lifecycle: z.enum([
     "DRAFT","ONBOARDING","PROVISIONING","CONFIG_PENDING","QA_REVIEW","READY","LIVE",
   ]).default("ONBOARDING"),
-  // Initial admin — required so the new broker tenant is loggable from the start.
+  // Initial admin
   adminEmail: z.string().email().max(200),
   adminName:  z.string().min(2).max(200),
+
+  // ── R3: per-broker custom-domain config ────────────────────────────────
+  brokerPortalHost:   HostnameSchema.optional(),
+  brokerPortalPath:   PathSlugSchema.optional(),
+  clientPortalHost:   HostnameSchema.optional(),
+  clientPortalPath:   PathSlugSchema.optional(),
+  brokerSupportEmail: z.string().email().max(200).optional(),
+  domainOwnership:    z.enum(["BROKER_OWNED","AERONEX_REGISTERED"]).default("BROKER_OWNED"),
+
+  // ── R4: optional payment capture in the same form ──────────────────────
+  payment: z.object({
+    amount:      z.coerce.number().positive(),
+    currency:    z.string().min(3).max(3).default("USD"),
+    method:      z.enum(["BANK_TRANSFER","WIRE","CARD","CRYPTO","CASH","OTHER"]).default("BANK_TRANSFER"),
+    reference:   z.string().max(120).optional(),
+    periodStart: z.coerce.date(),
+    periodEnd:   z.coerce.date(),
+    notes:       z.string().max(1000).optional(),
+  }).optional(),
 });
 
-/** 24-char URL-safe random password (~144 bits entropy). */
 function generateTempPassword(): string {
   return crypto.randomBytes(18).toString("base64url");
 }
 
-/**
- * Compute the next BRK-#### id. Baseline 1001 so the first real broker is
- * BRK-1001 — the 0001..0999 range is reserved for any future test/internal
- * tenants. We fetch all BRK-* ids and parse-max client-side because Postgres
- * lex ordering breaks at the 9999→10000 boundary (`'BRK-9999' > 'BRK-10000'`
- * lexicographically). Parsing the numeric tail is the correct comparison.
- */
 async function nextBrokerId(): Promise<string> {
   const rows = await prisma.tenant.findMany({
     where: { id: { startsWith: "BRK-" } },
     select: { id: true },
   });
-  let maxNum = 1000; // so the first generated id is BRK-1001
+  let maxNum = 1000;
   for (const r of rows) {
     const m = /^BRK-(\d+)$/.exec(r.id);
     if (m) {
@@ -94,7 +110,6 @@ async function nextBrokerId(): Promise<string> {
   return `BRK-${String(maxNum + 1).padStart(4, "0")}`;
 }
 
-/** True when `err` is Prisma's P2002 unique-violation on a specific column. */
 function isUniqueViolationOn(err: unknown, column: string): boolean {
   const e = err as { code?: string; meta?: { target?: string[] | string } };
   if (e.code !== "P2002") return false;
@@ -110,27 +125,48 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const parsed = CreateTenant.safeParse(body);
   if (!parsed.success) return json400(parsed.error.issues[0]?.message ?? "Invalid body");
-
   const data = parsed.data;
 
-  // Pre-flight: admin email uniqueness — fail fast before doing crypto work
-  // or opening a transaction. (Tenant id is server-generated below, so it
-  // can't pre-collide with operator intent.)
-  const existingUser = await prisma.user.findUnique({
-    where: { email: data.adminEmail },
-    select: { id: true },
+  // Pre-flight: email no longer globally unique post-R2. We check whether
+  // a BROKER user with the same email already exists in ANY tenant — that's
+  // not strictly a violation under the new schema, but creating a duplicate
+  // BROKER_ADMIN for the same operator across tenants is almost certainly
+  // a mistake the operator wants to catch early. CLIENT users with the same
+  // email are fine and not pre-checked here.
+  const dupBrokerAdmin = await prisma.user.findFirst({
+    where: { email: data.adminEmail, realm: "BROKER" },
+    select: { id: true, tenantId: true },
   });
-  if (existingUser) return json400(`A user with email ${data.adminEmail} already exists`);
+  if (dupBrokerAdmin) {
+    return json400(`A broker user with email ${data.adminEmail} already exists (tenant ${dupBrokerAdmin.tenantId})`);
+  }
+
+  // Pre-flight: hostnames must be globally unique across tenants.
+  if (data.brokerPortalHost) {
+    const dupHost = await prisma.tenant.findFirst({
+      where: { OR: [{ brokerPortalHost: data.brokerPortalHost }, { clientPortalHost: data.brokerPortalHost }] },
+      select: { id: true },
+    });
+    if (dupHost) return json400(`Hostname ${data.brokerPortalHost} is already bound to ${dupHost.id}`);
+  }
+  if (data.clientPortalHost) {
+    const dupHost = await prisma.tenant.findFirst({
+      where: { OR: [{ brokerPortalHost: data.clientPortalHost }, { clientPortalHost: data.clientPortalHost }] },
+      select: { id: true },
+    });
+    if (dupHost) return json400(`Hostname ${data.clientPortalHost} is already bound to ${dupHost.id}`);
+  }
 
   const tempPassword = generateTempPassword();
   const passwordHash = await hashPassword(tempPassword);
 
-  // Race-safe create: generate a candidate BRK-#### id, attempt the atomic
-  // tenant+admin create, and on a P2002 collision on tenant.id (another
-  // concurrent create allocated the same number) retry with a freshly
-  // computed id. 5 attempts is far more than needed in practice.
-  let created: { tenant: Awaited<ReturnType<typeof prisma.tenant.create>>; admin: { id: string; email: string; name: string; role: string } } | null = null;
+  let created: {
+    tenant: Awaited<ReturnType<typeof prisma.tenant.create>>;
+    admin: { id: string; email: string; name: string; role: string };
+    paymentId: string | null;
+  } | null = null;
   let lastErr: unknown = null;
+
   for (let attempt = 0; attempt < 5; attempt++) {
     const candidateId = await nextBrokerId();
     try {
@@ -149,8 +185,19 @@ export async function POST(req: Request) {
             environment: data.environment,
             lifecycle: data.lifecycle,
             launch: "PLANNED",
+            // R3
+            brokerPortalHost:   data.brokerPortalHost,
+            brokerPortalPath:   data.brokerPortalPath,
+            clientPortalHost:   data.clientPortalHost,
+            clientPortalPath:   data.clientPortalPath,
+            brokerSupportEmail: data.brokerSupportEmail,
+            domainOwnership:    data.domainOwnership,
+            // domainStatus stays at the default PENDING_DNS
+            // nextRenewal is set from payment.periodEnd below, if provided
+            nextRenewal: data.payment?.periodEnd ?? null,
           },
         });
+
         const admin = await tx.user.create({
           data: {
             email: data.adminEmail,
@@ -163,18 +210,60 @@ export async function POST(req: Request) {
           },
           select: { id: true, email: true, name: true, role: true },
         });
-        return { tenant, admin };
+
+        // R3: persist domain bindings if hosts were captured.
+        if (data.brokerPortalHost) {
+          await tx.domainBinding.create({
+            data: {
+              tenantId: tenant.id,
+              kind: "BROKER_PORTAL",
+              host: data.brokerPortalHost,
+            },
+          });
+        }
+        if (data.clientPortalHost) {
+          await tx.domainBinding.create({
+            data: {
+              tenantId: tenant.id,
+              kind: "CLIENT_PORTAL",
+              host: data.clientPortalHost,
+            },
+          });
+        }
+
+        // R4: payment capture (optional in the same form).
+        let paymentId: string | null = null;
+        if (data.payment) {
+          const p = data.payment;
+          const pay = await tx.tenantPayment.create({
+            data: {
+              tenantId: tenant.id,
+              amount: p.amount,
+              currency: p.currency,
+              method: p.method,
+              reference: p.reference,
+              uploadedById: ctx.userId,
+              periodStart: p.periodStart,
+              periodEnd: p.periodEnd,
+              notes: p.notes,
+            },
+            select: { id: true },
+          });
+          paymentId = pay.id;
+        }
+
+        return { tenant, admin, paymentId };
       });
-      break; // success
+      break;
     } catch (err) {
       lastErr = err;
-      // Two operators raced and allocated the same BRK-#### — recompute and retry.
       if (isUniqueViolationOn(err, "id")) continue;
-      // Email race (vanishingly rare given the pre-check above): surface as 400.
       if (isUniqueViolationOn(err, "email")) {
         return json400(`A user with email ${data.adminEmail} already exists`);
       }
-      // Anything else: bail.
+      if (isUniqueViolationOn(err, "brokerPortalHost") || isUniqueViolationOn(err, "clientPortalHost") || isUniqueViolationOn(err, "host")) {
+        return json400(`Hostname already bound to another tenant`);
+      }
       throw err;
     }
   }
@@ -182,13 +271,19 @@ export async function POST(req: Request) {
     return json400(`Could not allocate a Broker ID after 5 attempts: ${(lastErr as Error)?.message ?? "unknown"}`);
   }
 
-  // Audit — best-effort outside transaction so an audit hiccup never
-  // rolls back a successful tenant creation. Two entries: tenant + admin.
+  // Audit
   await audit({
     actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
     action: `Tenant created: ${created.tenant.id}`, targetType: "TENANT", targetId: created.tenant.id,
     tenantId: created.tenant.id, severity: "INFO",
-    payload: { name: created.tenant.name, environment: created.tenant.environment, plan: created.tenant.plan },
+    payload: {
+      name: created.tenant.name,
+      environment: created.tenant.environment,
+      plan: created.tenant.plan,
+      brokerPortalHost: created.tenant.brokerPortalHost,
+      clientPortalHost: created.tenant.clientPortalHost,
+      paymentId: created.paymentId,
+    },
   });
   await audit({
     actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
@@ -198,10 +293,7 @@ export async function POST(req: Request) {
     payload: { email: created.admin.email, role: created.admin.role, mustChangePassword: true },
   });
 
-  // Best-effort super-admin notification. Never blocks the response — a mail
-  // outage must not roll back a tenant that's already committed to the DB.
-  // Both branches are audited so the super-admin can see (in the audit log)
-  // when a notification was suppressed and why.
+  // Best-effort super-admin onboarding notification (unchanged from before).
   try {
     const result = await sendOnboardingNotification({
       tenant: {
@@ -216,8 +308,6 @@ export async function POST(req: Request) {
         environment: created.tenant.environment,
         billingCycle: created.tenant.billingCycle,
         lifecycle: created.tenant.lifecycle,
-        // Tenant model has no createdAt; we just created it synchronously
-        // above, so the wall clock is the createdAt for notification purposes.
         createdAt: new Date(),
       },
       initialAdmin: { email: created.admin.email, name: created.admin.name },
@@ -234,13 +324,52 @@ export async function POST(req: Request) {
       payload: result,
     }).catch(() => {});
   } catch (err) {
-    // sendOnboardingNotification already swallows internally and returns a
-    // result, but guard against any unexpected throw so a mail bug never
-    // taints a successful create.
     await audit({
       actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
       action: `Onboarding notification THREW: ${(err as Error).message?.slice(0, 200) || "unknown"}`,
       targetType: "TENANT", targetId: created.tenant.id,
+      tenantId: created.tenant.id,
+      severity: "WARN",
+      payload: { error: (err as Error).message },
+    }).catch(() => {});
+  }
+
+  // ── R5: broker-admin welcome as an EmailDraft (no auto-send) ────────────
+  let welcomeDraft: { draftId: string; toEmail: string; portalUrl: string } | { error: string } | null = null;
+  try {
+    const draft = await createBrokerWelcomeDraft({
+      tenant: {
+        id: created.tenant.id,
+        name: created.tenant.name,
+        legalEntity: created.tenant.legalEntity,
+        environment: created.tenant.environment,
+        brokerPortalHost: created.tenant.brokerPortalHost,
+        brokerPortalPath: created.tenant.brokerPortalPath,
+        domainStatus: created.tenant.domainStatus,
+      },
+      admin: { email: created.admin.email, name: created.admin.name, tempPassword },
+      createdBy: ctx.userId,
+    });
+    welcomeDraft = {
+      draftId: draft.id,
+      toEmail: draft.toEmail,
+      portalUrl: (draft.context as { portalUrl?: string } | null)?.portalUrl ?? "",
+    };
+    await audit({
+      actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
+      action: `Broker-admin welcome DRAFT created (id=${draft.id})`,
+      targetType: "USER", targetId: created.admin.id,
+      tenantId: created.tenant.id,
+      severity: "INFO",
+      // Audit deliberately omits the temp password.
+      payload: { draftId: draft.id, to: draft.toEmail },
+    }).catch(() => {});
+  } catch (err) {
+    welcomeDraft = { error: (err as Error).message?.slice(0, 200) || "unknown" };
+    await audit({
+      actorUserId: ctx.userId, actorLabel: "InfraOS", role: ctx.role,
+      action: `Broker-admin welcome DRAFT failed: ${(err as Error).message?.slice(0, 200) || "unknown"}`,
+      targetType: "USER", targetId: created.admin.id,
       tenantId: created.tenant.id,
       severity: "WARN",
       payload: { error: (err as Error).message },
@@ -254,11 +383,13 @@ export async function POST(req: Request) {
         id: created.admin.id,
         email: created.admin.email,
         name: created.admin.name,
-        // ⚠ One-time display only. Never persisted in any log. Caller must
-        // surface this to the operator immediately; it cannot be retrieved.
+        // ⚠ One-time display only. Never persisted. Caller must surface to the
+        // operator immediately; the EmailDraft body also contains it.
         tempPassword,
         mustChangePassword: true,
       },
+      paymentId: created.paymentId,
+      welcomeDraft,
     },
     { status: 201 },
   );

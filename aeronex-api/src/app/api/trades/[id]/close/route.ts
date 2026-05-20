@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { recordTransaction } from "@/lib/money";
 import { contractSizeFor, marketPriceFor, computePnl } from "@/lib/pricing";
+import { DEFAULT_STALE_AFTER_MS } from "@/lib/market-data/types";
 import { z } from "zod";
 
 const CloseBody = z.object({
@@ -49,6 +50,22 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
     else              { closePrice = Number(trade.openPrice); priceSource = "fallback"; }
   }
 
+  // G14 (Phase 2D) — Stale-quote close policy: AUDIT-AND-ALLOW.
+  // For opens we hard-block on a stale quote (no entry on bad data). For
+  // closes the user has an existing position they may need to exit even if
+  // the feed is degraded — blocking would strand them. We therefore allow
+  // the close but tag the audit row WARN with the staleness so downstream
+  // controls can review/replay if needed.
+  let quoteStaleMs: number | null = null;
+  let quoteStale = false;
+  if (priceSource === "market") {
+    const quote = await prisma.quote.findUnique({ where: { symbol: trade.symbol } });
+    if (quote) {
+      quoteStaleMs = Date.now() - new Date(quote.updatedAt).getTime();
+      quoteStale = quoteStaleMs > DEFAULT_STALE_AFTER_MS;
+    }
+  }
+
   const contractSize = await contractSizeFor(trade.symbol);
   const tradeVolume = Number(trade.volume);
   const closeVolume = parsed.data.volume ?? tradeVolume;
@@ -91,13 +108,22 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
   }).catch((e: Error) => ({ _error: e.message }));
   if ("_error" in result) return json400(result._error);
 
+  // G14 (Phase 2D) — surface stale-quote in the action text and elevate
+  // severity to WARN so it stands out in the audit stream. Large-P&L WARN
+  // still wins over INFO for ordinary closes.
+  const staleTag = quoteStale && quoteStaleMs != null
+    ? ` · STALE_QUOTE(${quoteStaleMs}ms)`
+    : "";
+  const severity: "INFO" | "WARN" | "CRIT" =
+    quoteStale || Math.abs(pnl) > 10_000 ? "WARN" : "INFO";
+
   await audit({
     actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
     action: isPartial
-      ? `Trade partially closed: ${trade.symbol} ${trade.side} ${closeVolume} @ ${closePrice} · P/L ${pnl.toFixed(2)} · ${priceSource}`
-      : `Trade closed: ${trade.symbol} ${trade.side} ${tradeVolume} @ ${closePrice} · P/L ${pnl.toFixed(2)} · ${priceSource}`,
+      ? `Trade partially closed: ${trade.symbol} ${trade.side} ${closeVolume} @ ${closePrice} · P/L ${pnl.toFixed(2)} · ${priceSource}${staleTag}`
+      : `Trade closed: ${trade.symbol} ${trade.side} ${tradeVolume} @ ${closePrice} · P/L ${pnl.toFixed(2)} · ${priceSource}${staleTag}`,
     targetType: "TRADE", targetId: id, tenantId: ctx.tenantId!,
-    severity: Math.abs(pnl) > 10_000 ? "WARN" : "INFO",
+    severity,
   });
   return json({
     ...result,
@@ -108,5 +134,7 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
     partial: isPartial,
     closedVolume: closeVolume,
     remainingVolume,
+    quoteStale,
+    quoteStaleMs,
   });
 }

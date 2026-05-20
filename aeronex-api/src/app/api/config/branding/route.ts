@@ -130,6 +130,30 @@ export async function POST(req: Request) {
     data: { whiteLabel: branding.logoUrl ? "READY" : "PARTIAL" },
   });
 
+  // Patch 19 (INFRA-P1-02) — snapshot the new branding into the
+  // append-only version history so it can be reverted later. Version
+  // numbers are per-tenant and monotonically incrementing.
+  try {
+    const lastVersion = await (prisma as any).tenantBrandingVersion.findFirst({
+      where: { tenantId },
+      orderBy: { version: "desc" },
+      select: { version: true },
+    });
+    const nextVersion = (lastVersion?.version ?? 0) + 1;
+    await (prisma as any).tenantBrandingVersion.create({
+      data: {
+        tenantId,
+        version: nextVersion,
+        snapshot: data,
+        createdById: ctx.userId,
+      },
+    });
+  } catch (e) {
+    // Don't fail the user's update if history snapshot misfires —
+    // the primary write already succeeded. Log for SLA dashboard.
+    console.error("[branding-version] snapshot failed", e);
+  }
+
   await audit({
     actorUserId: ctx.userId,
     actorLabel: "InfraOS",

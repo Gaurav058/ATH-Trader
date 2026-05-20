@@ -2,6 +2,7 @@ import { authorize, json, json400, json403, json404, BROKER_ADMIN, BROKER_READ, 
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { recordTransaction } from "@/lib/money";
+import { requireStepUp } from "@/lib/step-up";
 import { z } from "zod";
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -47,6 +48,16 @@ export async function PATCH(req: Request, { params }: Ctx) {
   // Approve = credit the account atomically
   if (action === "approve") {
     if (dep.status !== "PENDING") return json400(`Cannot approve from ${dep.status}`);
+    // G5 (Phase 2D) — Deposit approval has the same monetary impact as
+    // withdrawal approval and must require the same proof-of-presence.
+    // Mirrors the existing withdrawal step-up gate.
+    const stepUpRes = requireStepUp(req, ctx.userId, `deposit:approve:${dep.id}`);
+    if (stepUpRes) return stepUpRes;
+    // G4 (Phase 2D) — Same-actor approval forbidden (4-eyes / dual control).
+    // Server-side enforcement; UI shows "Awaiting Countersign" badge.
+    if (dep.submittedBy && dep.submittedBy === ctx.userId) {
+      return json403("This deposit requires a different approver (4-eyes control).");
+    }
     const updated = await prisma.$transaction(async (tx) => {
       await recordTransaction(tx, {
         tenantId:  dep.tenantId,
@@ -121,6 +132,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
   if (action === "cancel") {
     if (dep.status !== "PENDING") return json400("Only pending deposits can be cancelled");
     const updated = await prisma.deposit.update({ where: { id: dep.id }, data: { status: "CANCELED" } });
+    await audit({
+      actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
+      action: `Deposit cancelled · ${Number(dep.amount)} ${dep.currency}${reason ? ` · ${reason}` : ""}`,
+      targetType: "DEPOSIT", targetId: dep.id, tenantId: dep.tenantId,
+      severity: "INFO",
+    });
     return json(updated);
   }
 

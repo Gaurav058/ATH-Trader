@@ -34,7 +34,12 @@ export default function Page() {
                 { key: "vol", header: "Vol", align: "right", render: (t) => <span className="mono-tab">{t.volume}</span> },
                 { key: "open", header: "Open", align: "right", render: (t) => <span className="mono-tab">{t.openPrice}</span> },
                 { key: "close", header: "Close", align: "right", render: (t) => <span className="mono-tab">{t.closePrice}</span> },
-                { key: "pnl", header: "P/L", align: "right", render: (t) => <span className={`mono-tab ${t.pnl >= 0 ? "text-good" : "text-bad"}`}>{t.pnl.toFixed(2)}</span> },
+                // G11 (Phase 2D) — Gross is entry-vs-exit math; Swap is the
+                // overnight financing carry; P/L is the net the trader saw
+                // posted to the ledger. Gross − Swap = P/L.
+                { key: "gross", header: "Gross", align: "right", render: (t) => <span className={`mono-tab ${t.grossPnl >= 0 ? "text-good" : "text-bad"}`}>{t.grossPnl.toFixed(2)}</span> },
+                { key: "swap", header: "Swap", align: "right", render: (t) => <span className={`mono-tab ${t.swap === 0 ? "text-fgdim" : t.swap < 0 ? "text-bad" : "text-good"}`}>{t.swap.toFixed(2)}</span> },
+                { key: "pnl", header: "Net P/L", align: "right", render: (t) => <span className={`mono-tab ${t.pnl >= 0 ? "text-good" : "text-bad"}`}>{t.pnl.toFixed(2)}</span> },
                 { key: "closeTime", header: "Closed", render: (t) => <span className="mono-tab text-2xs text-fgdim">{t.closeTime}</span> },
               ]}
             />

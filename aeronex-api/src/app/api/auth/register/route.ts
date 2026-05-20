@@ -82,7 +82,12 @@ export async function POST(req: Request) {
   }
 
   // ── Uniqueness ─────────────────────────────────────────────────
-  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  // R2: an email can exist as a CLIENT at multiple brokers and as a BROKER/INFRAOS
+  // user elsewhere. We only reject if a CLIENT for THIS tenant already owns it.
+  const existing = await prisma.user.findUnique({
+    where: { realm_tenantId_email: { realm: "CLIENT", tenantId: tenant.id, email } },
+    select: { id: true },
+  });
   if (existing) {
     return Response.json({ error: "An account with this email already exists" }, { status: 409 });
   }

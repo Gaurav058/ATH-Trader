@@ -19,6 +19,15 @@ export const FEATURES = {
   WITHDRAWALS:        { name: "Withdrawals",             category: "MONEY",      defaultState: "ENABLED",  dangerous: false },
   AI_INTENT:          { name: "AI Trade Intent Parser",  category: "PLATFORM",   defaultState: "ENABLED",  dangerous: false },
   AI_ANOMALY:         { name: "AI Anomaly Detect",       category: "PLATFORM",   defaultState: "ENABLED",  dangerous: false },
+  /**
+   * Patch 08 (M11) — AI Risk Console.
+   * Surfaces the dealer-desk risk engine page as a binding "live" tool when
+   * ENABLED. While DISABLED (the default), the page renders with an Advisory
+   * banner making clear that its outputs are non-binding previews. This
+   * matches ZS's requirement that no AI feature claim retail-grade reliance
+   * without a real evaluation harness behind it.
+   */
+  AI_RISK_CONSOLE:    { name: "AI Risk Console",         category: "PLATFORM",   defaultState: "DISABLED", dangerous: false },
 } as const;
 
 export type FeatureKey = keyof typeof FEATURES;

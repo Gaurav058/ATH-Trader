@@ -1,4 +1,4 @@
-import { authorize, json, json400, json404, BROKER_ADMIN, BROKER_READ, INFRAOS_READ, isCtx } from "@/lib/rbac";
+import { authorize, json, json400, json403, json404, BROKER_ADMIN, BROKER_READ, INFRAOS_READ, isCtx } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { recordTransaction } from "@/lib/money";
@@ -50,6 +50,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   if (action === "approve") {
     if (xfer.status !== "PENDING") return json400(`Cannot approve from ${xfer.status}`);
+    // G4 (Phase 2D) — Same-actor approval forbidden (4-eyes / dual control).
+    if (xfer.submittedBy && xfer.submittedBy === ctx.userId) {
+      return json403("This transfer requires a different approver (4-eyes control).");
+    }
 
     // Re-check balance at approval time
     const from = await prisma.account.findUnique({ where: { id: xfer.fromAccountId } });

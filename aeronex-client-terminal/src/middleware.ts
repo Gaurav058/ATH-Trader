@@ -17,7 +17,19 @@ const AGREEMENT_OK_COOKIE = "agreement-ok";
 const AGREEMENT_API_BASE = process.env.AGREEMENT_API_BASE || "http://localhost:4103";
 
 export async function middleware(req: NextRequest) {
-  const response = NextResponse.next();
+  // R3: forward Host header as x-tenant-host so /api/me on the backend
+  // can resolve which tenant (broker) this request belongs to. Same
+  // pattern as the broker terminal middleware.
+  const response = NextResponse.next({
+    request: {
+      headers: (() => {
+        const h = new Headers(req.headers);
+        const host = req.headers.get("host");
+        if (host) h.set("x-tenant-host", host);
+        return h;
+      })(),
+    },
+  });
 
   if (!req.cookies.get(CSRF_COOKIE)?.value) {
     const token = crypto.randomUUID() + "-" + crypto.randomUUID();

@@ -4,6 +4,7 @@ import { audit } from "@/lib/audit";
 import { requireFeature } from "@/lib/features";
 import { checkWithdrawal } from "@/lib/aml-monitor";
 import { KYC_TIER_LIMITS, getDailyVolume } from "@/lib/kyc-provider";
+import { assertNotSandbox, SandboxError } from "@/lib/sandbox-guard";
 import { z } from "zod";
 
 export async function GET(req: Request) {
@@ -56,6 +57,19 @@ const NewWithdrawal = z.object({
 });
 
 export async function POST(req: Request) {
+  // Patch 14 (M16) — refuse withdrawals if DEMO_MODE/MOCK has leaked.
+  try {
+    assertNotSandbox();
+  } catch (e) {
+    if (e instanceof SandboxError) {
+      return new Response(
+        JSON.stringify({ error: e.code, message: e.message, flags: e.flags }),
+        { status: 503, headers: { "content-type": "application/json" } },
+      );
+    }
+    throw e;
+  }
+
   const ctx = await authorize(req, {
     realms: ["BROKER", "CLIENT"],
     roles: [...BROKER_READ, ...CLIENT_TRADER],

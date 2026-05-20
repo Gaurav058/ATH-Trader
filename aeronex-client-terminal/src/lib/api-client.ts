@@ -20,10 +20,23 @@ function authApiUrl() {
 export class ApiError extends Error {
   status: number;
   body: unknown;
+  /** G1 (Phase 2D) — machine-readable error code surfaced by the backend
+   *  (e.g. "GATE_KYC_REQUIRED", "STALE_QUOTE", "RATE_LIMITED"). Optional —
+   *  legacy endpoints that only return { error } will have this undefined.
+   */
+  code?: string;
+  /** G1 (Phase 2D) — raw body for callers that need detail.* fields like
+   *  retryAfterSec or detail.allowed. Same value as `body`, kept as an
+   *  ergonomic alias.
+   */
+  payload?: unknown;
   constructor(status: number, body: unknown, message?: string) {
     super(message ?? `API ${status}`);
     this.status = status;
     this.body = body;
+    this.payload = body;
+    const b = body as { code?: string } | null;
+    if (b && typeof b.code === "string") this.code = b.code;
   }
 }
 

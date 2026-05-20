@@ -47,8 +47,10 @@ export async function POST(
     );
   }
 
-  // Find the user by client email
-  const user = await prisma.user.findUnique({ where: { email: client.email } });
+  // Find the user by client email — R2: scoped to (CLIENT, tenantId, email).
+  const user = await prisma.user.findUnique({
+    where: { realm_tenantId_email: { realm: "CLIENT", tenantId: client.tenantId, email: client.email } },
+  });
   if (!user) return json404("No user account linked to this client email");
 
   // Generate a secure random temporary password

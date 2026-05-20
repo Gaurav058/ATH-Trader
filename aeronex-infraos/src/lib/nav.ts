@@ -6,6 +6,7 @@ import {
   Wrench, Receipt, PackagePlus, BellRing, Gauge,
   ShieldAlert, KeyRound, ScrollText, BookCheck,
   Settings2, Flag, FileText, Bot, Scale, Lock, Palette, Mail,
+  MailOpen, FileDown,
 } from "lucide-react";
 
 export type NavLink = { href: string; label: string; icon: ComponentType<{ className?: string }> };
@@ -46,6 +47,8 @@ export const NAV: NavGroup[] = [
       { href: "/operations/billing",       label: "Billing & Invoicing",     icon: Receipt },
       { href: "/operations/release",       label: "Release & Update Control", icon: PackagePlus },
       { href: "/operations/notifications", label: "Notification Center",     icon: BellRing },
+      { href: "/operations/email-drafts",  label: "Email Drafts",            icon: MailOpen },
+      { href: "/operations/monthly-export", label: "Monthly Export",         icon: FileDown },
       { href: "/operations/risk-engine",   label: "Risk Engine Control",     icon: Gauge },
     ],
   },

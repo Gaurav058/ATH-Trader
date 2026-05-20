@@ -49,6 +49,10 @@ export async function PATCH(req: Request, { params }: Ctx) {
     if (w.status !== "PENDING") return json400(`Cannot approve from ${w.status}`);
     const stepUpRes = requireStepUp(req, ctx.userId, `withdrawal:approve:${w.id}`);
     if (stepUpRes) return stepUpRes;
+    // G4 (Phase 2D) — Same-actor approval forbidden (4-eyes / dual control).
+    if (w.submittedBy && w.submittedBy === ctx.userId) {
+      return json403("This withdrawal requires a different approver (4-eyes control).");
+    }
     const updated = await prisma.$transaction(async (tx) => {
       await recordTransaction(tx, {
         tenantId:  w.tenantId,
@@ -115,7 +119,14 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   if (action === "cancel") {
     if (w.status !== "PENDING") return json400("Only pending withdrawals can be cancelled");
-    return json(await prisma.withdrawal.update({ where: { id: w.id }, data: { status: "CANCELED" } }));
+    const updated = await prisma.withdrawal.update({ where: { id: w.id }, data: { status: "CANCELED" } });
+    await audit({
+      actorUserId: ctx.userId, actorLabel: ctx.realm, role: ctx.role,
+      action: `Withdrawal cancelled · ${Number(w.amount)} ${w.currency}${reason ? ` · ${reason}` : ""}`,
+      targetType: "WITHDRAWAL", targetId: w.id, tenantId: w.tenantId,
+      severity: "INFO",
+    });
+    return json(updated);
   }
 
   return json400("Unknown action");

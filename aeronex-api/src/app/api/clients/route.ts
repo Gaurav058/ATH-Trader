@@ -66,9 +66,15 @@ export async function POST(req: Request) {
   const fullName = `${firstName} ${lastName}`.trim();
 
   // ── Pre-flight uniqueness checks ────────────────────────────────
+  // R2 — uniqueness is per (realm, tenantId, email). We only reject if a
+  // CLIENT login already exists in THIS tenant for that address; the same
+  // address may legitimately exist at other brokers.
   const [tenant, existingUser, existingClient] = await Promise.all([
     prisma.tenant.findUnique({ where: { id: tenantId }, select: { id: true } }),
-    prisma.user.findUnique({ where: { email }, select: { id: true } }),
+    prisma.user.findUnique({
+      where: { realm_tenantId_email: { realm: "CLIENT", tenantId, email } },
+      select: { id: true },
+    }),
     prisma.client.findFirst({ where: { tenantId, email }, select: { id: true } }),
   ]);
   if (!tenant)         return json400("Tenant not found");

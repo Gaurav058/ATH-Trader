@@ -1,0 +1,7 @@
+# Env files are managed in Vercel project settings, not deployed from source
+.env
+.env.local
+.env.production
+.env.development
+.env.bak
+.env.vercel-check*

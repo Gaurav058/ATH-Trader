@@ -6,7 +6,21 @@ import { Shield, CheckCircle2, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { apiPatch } from "@/lib/api-client";
+import { apiGet, apiPost } from "@/lib/api-client";
+
+// Patch 11 — types for the agreement endpoint response. Keep loose: the
+// server may grow the payload (history, hash echo, etc.) and this page
+// shouldn't fail closed on unrelated additions.
+type AgreementState = {
+  currentVersion: number | null;
+  acceptedVersion: number | null;
+  mustReAccept: boolean;
+};
+type AcceptResponse = {
+  ok: boolean;
+  acceptedVersion: number;
+  acceptance: { id: string; acceptedAt: string; version: number; ip: string | null };
+};
 
 export default function AgreementPage() {
   const router = useRouter();
@@ -23,6 +37,15 @@ export default function AgreementPage() {
     date: string;
     ip: string;
   } | null>(null);
+  // Patch 11 — fetch the tenant's current agreement version so the POST
+  // body has the exact integer the server expects.
+  const [currentVersion, setCurrentVersion] = React.useState<number | null>(null);
+
+  React.useEffect(() => {
+    apiGet<AgreementState>("/api/agreement")
+      .then((s) => setCurrentVersion(s?.currentVersion ?? null))
+      .catch(() => setCurrentVersion(null));
+  }, []);
 
   const scrollRef = React.useRef<HTMLDivElement>(null);
 
@@ -41,25 +64,29 @@ export default function AgreementPage() {
   const handleSign = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSign) return;
+    if (currentVersion === null) {
+      setErr("This broker has not published a trader agreement version. Contact support.");
+      return;
+    }
 
     setBusy(true);
     setErr(null);
 
     try {
-      const now = new Date();
-      const data = {
-        agreementSigned: true,
-        signedAt: now.toISOString(),
-      };
+      // Patch 11 — call the dedicated /api/agreement endpoint which writes
+      // a TraderAgreementAcceptance receipt (with IP/UA captured by the
+      // server) in addition to updating User.acceptedTraderAgreementVersion.
+      const res = await apiPost<AcceptResponse>("/api/agreement", { version: currentVersion });
+      const acceptedAt = new Date(res?.acceptance?.acceptedAt ?? Date.now());
 
-      await apiPatch("/api/me", data);
-
-      // Show success state with signature
       setSuccess(true);
       setSignedData({
-        name: "Trader Account", // This would come from the user profile
-        date: now.toLocaleDateString() + " " + now.toLocaleTimeString(),
-        ip: "xxx.xxx.xxx.xxx", // Placeholder for IP
+        name: "Trader Account",
+        date: acceptedAt.toLocaleDateString() + " " + acceptedAt.toLocaleTimeString(),
+        // Server-recorded IP. If the server couldn't determine it (e.g. no
+        // proxy header), it returns null — show a clear placeholder rather
+        // than fabricating an address.
+        ip: res?.acceptance?.ip ?? "n/a",
       });
 
       // Redirect after 2 seconds

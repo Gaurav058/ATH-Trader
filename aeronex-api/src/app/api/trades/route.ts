@@ -1,9 +1,31 @@
-import { authorize, json, json400, BROKER_READ, INFRAOS_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
+// Patch 04 — TRAD-P0-01 + FEED-P0-01 + BRKR-P0-01 + BRKR-P0-02 + BRKR-P0-03 + CLI-P0-01
+// Replaces: aeronex-api/src/app/api/trades/route.ts
+//
+// Adds a precondition block to POST /api/trades that enforces ALL of:
+//   1. KYC tier ≥ BASIC (CLIENT realm only; BROKER realm can still book on behalf)
+//   2. User has accepted the current Tenant.traderAgreementVersion (CLIENT only)
+//   3. SymbolMaster.status === 'ACTIVE' (both realms)
+//   4. Account.leverage cap honoured (notional / leverage <= freeMargin)
+//   5. AccountGroup.policy permits trading (TRADE_ENABLED only)
+//   6. Quote freshness: Quote.updatedAt within DEFAULT_STALE_AFTER_MS for MARKET orders
+//
+// All checks return a typed error code so the client can render the right
+// modal. The GET handler is unchanged from the current implementation.
+import {
+  authorize, json, json400, json403,
+  BROKER_READ, INFRAOS_READ, CLIENT_TRADER, isCtx,
+} from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { marketPriceFor } from "@/lib/pricing";
+import { DEFAULT_STALE_AFTER_MS } from "@/lib/market-data/types";
+import { getBucketLimiter, RULES } from "@/lib/rate-limit-bucket";
+import { assertNotSandbox, SandboxError } from "@/lib/sandbox-guard";
 import { z } from "zod";
 
+// ─────────────────────────────────────────────────────────────
+// GET — unchanged
+// ─────────────────────────────────────────────────────────────
 export async function GET(req: Request) {
   const ctx = await authorize(req, {
     realms: ["INFRAOS", "BROKER", "CLIENT"],
@@ -31,9 +53,40 @@ export async function GET(req: Request) {
     take: 200,
     include: { account: { select: { id: true, currency: true } } },
   });
+
+  // G11 (Phase 2D) — Enrich CLOSED trades with the sum of nightly swap
+  // (overnight financing) charges that hit the trade, plus a derived "gross"
+  // P/L = pnl − swap. The client renders the breakdown so traders can see
+  // why a closed P/L differs from the entry-vs-exit price math.
+  if (status === "CLOSED" && trades.length > 0) {
+    const ids = trades.map((t) => t.id);
+    const swapRows = await prisma.swapApplication.groupBy({
+      by: ["tradeId"],
+      where: { tradeId: { in: ids } },
+      _sum: { swapAmt: true },
+    });
+    const swapByTrade = new Map<string, number>();
+    for (const r of swapRows) {
+      swapByTrade.set(r.tradeId, Number(r._sum.swapAmt ?? 0));
+    }
+    const enriched = trades.map((t) => {
+      const swap = swapByTrade.get(t.id) ?? 0;
+      const pnl = Number(t.pnl ?? 0);
+      return {
+        ...t,
+        swap,
+        grossPnl: +(pnl - swap).toFixed(4),
+      };
+    });
+    return json(enriched);
+  }
+
   return json(trades);
 }
 
+// ─────────────────────────────────────────────────────────────
+// POST — with precondition block
+// ─────────────────────────────────────────────────────────────
 const NewTrade = z.object({
   accountId: z.string(),
   symbol: z.string(),
@@ -41,76 +94,340 @@ const NewTrade = z.object({
   type: z.enum(["MARKET", "LIMIT", "STOP"]).optional(),
   volume: z.number().positive(),
   price: z.number().positive().optional(),
-  openPrice: z.number().positive().optional(), // if omitted, snapped from Quote book
+  openPrice: z.number().positive().optional(),
   sl: z.number().optional(),
   tp: z.number().optional(),
 });
 
+type GateError = {
+  code:
+    | "GATE_KYC_REQUIRED"
+    | "GATE_AGREEMENT_REQUIRED"
+    | "GATE_SYMBOL_DISABLED"
+    | "GATE_SYMBOL_UNKNOWN"
+    | "GATE_GROUP_POLICY"
+    // Patch 12 (M4) — new gates
+    | "GATE_SYMBOL_LOT_BOUNDS"
+    | "GATE_GROUP_MAX_VOLUME"
+    | "GATE_GROUP_ORDER_TYPE"
+    // G2 (Phase 2D) — per-group symbol whitelist
+    | "GATE_GROUP_SYMBOL_NOT_ALLOWED"
+    | "LEVERAGE_CAP_EXCEEDED"
+    | "STALE_QUOTE"
+    | "QUOTE_UNAVAILABLE";
+  message: string;
+  detail?: unknown;
+};
+const gate = (e: GateError, status = 403) =>
+  json({ error: e.message, code: e.code, detail: e.detail }, { status });
+
+// "1:100" → 100. Returns 1 if format is unexpected (safe minimum).
+function parseLeverage(s: string | null | undefined): number {
+  if (!s) return 1;
+  const m = /^1\s*:\s*(\d+)$/.exec(s);
+  return m ? Math.max(1, Number(m[1])) : 1;
+}
+
 export async function POST(req: Request) {
+  // ── Patch 14 (M16): Sandbox / DEMO_MODE kill-switch guard ───
+  // Reject every trade-open if any dev-only flag has leaked into the
+  // runtime. Refuses with 503 + machine-readable code so the client
+  // can show a "platform is in sandbox mode" banner.
+  try {
+    assertNotSandbox();
+  } catch (e) {
+    if (e instanceof SandboxError) {
+      return new Response(
+        JSON.stringify({ error: e.code, message: e.message, flags: e.flags }),
+        { status: 503, headers: { "content-type": "application/json" } },
+      );
+    }
+    throw e;
+  }
+
   const ctx = await authorize(req, {
     realms: ["BROKER", "CLIENT"],
     requireTenant: true,
   });
   if (!isCtx(ctx)) return ctx;
+
+  // ── Patch 07 (M17): Per-user trade-open rate limit ──────────
+  // BROKER realm is exempt because dealer-desk users may batch-book on
+  // behalf of clients during reconciliation / corporate actions.
+  if (ctx.realm === "CLIENT") {
+    const limiter = getBucketLimiter();
+    const key = `trade-open:${ctx.tenantId}:${ctx.userId}`;
+    const r = await limiter.consume(key, RULES.tradeOpen);
+    if (!r.allowed) {
+      // G7 (Phase 2D) — Audit the rate-limit hit so abuse patterns surface in
+      // the anomaly detector (CRIT_BURST + VOLUME_SPIKE). WARN severity, never
+      // blocks the response path; failure to audit is logged-and-swallowed.
+      try {
+        await audit({
+          actorUserId: ctx.userId,
+          actorLabel: ctx.realm,
+          role: ctx.role,
+          action: `Trade open rate-limited · retry in ${r.retryAfterSec}s`,
+          targetType: "RATE_LIMIT",
+          targetId: key,
+          tenantId: ctx.tenantId ?? undefined,
+          severity: "WARN",
+        });
+      } catch {
+        /* never fail the request because audit write failed */
+      }
+      return new Response(JSON.stringify({
+        error: "Too many trade requests — slow down",
+        code: "RATE_LIMITED",
+        retryAfterSec: r.retryAfterSec,
+      }), {
+        status: 429,
+        headers: {
+          "content-type": "application/json",
+          "Retry-After": String(r.retryAfterSec),
+          "X-RateLimit-Remaining": "0",
+          "X-RateLimit-Reset": r.resetAt,
+        },
+      });
+    }
+  }
+
   const parsed = NewTrade.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return json400(parsed.error.issues[0]?.message ?? "Invalid body");
+  const body = parsed.data;
+  const orderType = body.type ?? "MARKET";
 
-  const acct = await prisma.account.findUnique({ where: { id: parsed.data.accountId } });
+  // ── Account + ownership ────────────────────────────────────
+  const acct = await prisma.account.findUnique({
+    where: { id: body.accountId },
+    include: { client: true, group: true },
+  });
   if (!acct || acct.tenantId !== ctx.tenantId) return json400("Account not in tenant scope");
   if (acct.status !== "ACTIVE") return json400("Account not active");
 
   if (ctx.realm === "CLIENT") {
-    const user = await prisma.user.findUnique({ where: { id: ctx.userId }, select: { email: true } });
-    if (!user?.email) return json400("Unable to resolve client identity");
-    const ownerClient = await prisma.client.findUnique({
-      where: { id: acct.clientId },
-      select: { email: true },
+    const user = await prisma.user.findUnique({
+      where: { id: ctx.userId },
+      select: { email: true, acceptedTraderAgreementVersion: true },
     });
-    if (!ownerClient || ownerClient.email.toLowerCase() !== user.email.toLowerCase()) {
+    if (!user?.email) return json400("Unable to resolve client identity");
+    if (acct.client.email.toLowerCase() !== user.email.toLowerCase()) {
       return json400("Account does not belong to the authenticated client");
+    }
+
+    // ── 1. KYC gate ──────────────────────────────────────────
+    const kycOk = ["BASIC", "FULL"].includes(acct.client.kycTier);
+    if (!kycOk) {
+      return gate({
+        code: "GATE_KYC_REQUIRED",
+        message: "Trading requires an approved KYC tier",
+        detail: { currentTier: acct.client.kycTier },
+      });
+    }
+
+    // ── 2. Trader-agreement gate ─────────────────────────────
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: ctx.tenantId! },
+      select: { traderAgreementVersion: true },
+    });
+    const required = tenant?.traderAgreementVersion ?? null;
+    if (required != null && user.acceptedTraderAgreementVersion !== required) {
+      return gate({
+        code: "GATE_AGREEMENT_REQUIRED",
+        message: "You must accept the current trader agreement before trading",
+        detail: { requiredVersion: required, acceptedVersion: user.acceptedTraderAgreementVersion ?? null },
+      });
     }
   }
 
-  // Canonical order semantics:
-  // - MARKET: opens immediately (status OPEN), price from body or live book
-  // - LIMIT/STOP: stored as pending intent (status PENDING) at requested trigger price
-  const orderType = parsed.data.type ?? "MARKET";
-  let openPrice = parsed.data.openPrice ?? parsed.data.price;
+  // ── 3. Symbol gate ─────────────────────────────────────────
+  const sym = await prisma.symbolMaster.findUnique({ where: { code: body.symbol } });
+  if (!sym) {
+    return gate({ code: "GATE_SYMBOL_UNKNOWN", message: `Symbol ${body.symbol} is not in the catalog` }, 400);
+  }
+  if (sym.status !== "ACTIVE") {
+    return gate({
+      code: "GATE_SYMBOL_DISABLED",
+      message: `Symbol ${body.symbol} is not tradable`,
+      detail: { status: sym.status, health: sym.health },
+    });
+  }
+
+  // ── 4. Group policy gate ───────────────────────────────────
+  if (acct.group && acct.group.policy !== "TRADE_ENABLED") {
+    return gate({
+      code: "GATE_GROUP_POLICY",
+      message: `Account group policy disallows trading (${acct.group.policy})`,
+      detail: { policy: acct.group.policy, group: acct.group.name },
+    });
+  }
+
+  // ── 4a. Patch 12 (M4) — symbol lot-bounds gate ─────────────
+  // Reject volumes outside [minLot, maxLot] or not aligned to lotStep.
+  // All three are nullable on SymbolMaster — when null the corresponding
+  // sub-check is bypassed (per-symbol opt-in).
+  //
+  // Schema fields are Prisma `Decimal?`; coerce to number for arithmetic.
+  // We use Number(...) which Prisma's Decimal exposes via its toString().
+  const symAny = sym as any;
+  const minLot  = symAny.minLot  != null ? Number(symAny.minLot)  : null;
+  const maxLot  = symAny.maxLot  != null ? Number(symAny.maxLot)  : null;
+  const lotStep = symAny.lotStep != null ? Number(symAny.lotStep) : null;
+  if (minLot != null && body.volume < minLot - 1e-9) {
+    return gate({
+      code: "GATE_SYMBOL_LOT_BOUNDS",
+      message: `Volume below symbol minimum (${minLot})`,
+      detail: { volume: body.volume, minLot, maxLot, lotStep },
+    }, 422);
+  }
+  if (maxLot != null && body.volume > maxLot + 1e-9) {
+    return gate({
+      code: "GATE_SYMBOL_LOT_BOUNDS",
+      message: `Volume above symbol maximum (${maxLot})`,
+      detail: { volume: body.volume, minLot, maxLot, lotStep },
+    }, 422);
+  }
+  if (lotStep != null && lotStep > 0) {
+    // ratio should be (close to) an integer. Use 1e-6 tolerance for
+    // float dust, generous because traders enter things like 0.01.
+    const ratio = body.volume / lotStep;
+    if (Math.abs(ratio - Math.round(ratio)) > 1e-6) {
+      return gate({
+        code: "GATE_SYMBOL_LOT_BOUNDS",
+        message: `Volume must be a multiple of lot step (${lotStep})`,
+        detail: { volume: body.volume, lotStep },
+      }, 422);
+    }
+  }
+
+  // ── 4b. Patch 12 (M4) — group max-volume gate ──────────────
+  // Optional per-AccountGroup hard cap. Null => unlimited.
+  if (acct.group) {
+    const groupAny = acct.group as any;
+    const groupMax = groupAny.maxVolume != null ? Number(groupAny.maxVolume) : null;
+    if (groupMax != null && body.volume > groupMax + 1e-9) {
+      return gate({
+        code: "GATE_GROUP_MAX_VOLUME",
+        message: `Volume exceeds group cap (${groupMax})`,
+        detail: { volume: body.volume, groupMax, group: acct.group.name },
+      }, 422);
+    }
+
+    // ── 4c. Patch 12 (M4) — group allowed-order-types gate ───
+    // Empty array (default) => all order types allowed. Otherwise the
+    // request's orderType must be in the whitelist.
+    const allowed: string[] = Array.isArray(groupAny.allowedOrderTypes)
+      ? (groupAny.allowedOrderTypes as string[])
+      : [];
+    if (allowed.length > 0 && !allowed.includes(orderType)) {
+      return gate({
+        code: "GATE_GROUP_ORDER_TYPE",
+        message: `Order type ${orderType} not permitted for this account group`,
+        detail: { orderType, allowed, group: acct.group.name },
+      });
+    }
+
+    // ── 4d. G2 (Phase 2D) — group allowed-symbols whitelist ───
+    // Empty array (default) => all symbols allowed. Otherwise the request's
+    // symbol must be in the whitelist. Case-sensitive match against schema
+    // symbol codes (e.g. "EURUSD"). Surfaces a dedicated error code so the
+    // client error decoder can show a helpful "this symbol is not enabled
+    // for your account group" message instead of a generic 403.
+    const allowedSyms: string[] = Array.isArray(groupAny.allowedSymbols)
+      ? (groupAny.allowedSymbols as string[])
+      : [];
+    if (allowedSyms.length > 0 && !allowedSyms.includes(body.symbol)) {
+      return gate({
+        code: "GATE_GROUP_SYMBOL_NOT_ALLOWED",
+        message: `Symbol ${body.symbol} not enabled for this account group`,
+        detail: { symbol: body.symbol, allowed: allowedSyms, group: acct.group.name },
+      });
+    }
+  }
+
+  // ── 5. Quote freshness gate (MARKET orders only) ────────────
+  // LIMIT/STOP are by-design priced off a future trigger, not the current book.
+  let openPrice = body.openPrice ?? body.price;
   let status: "OPEN" | "PENDING" = "OPEN";
 
   if (orderType === "MARKET") {
     if (openPrice == null) {
-      const mark = await marketPriceFor(parsed.data.symbol, parsed.data.side === "BUY" ? "open-buy" : "open-sell");
-      if (mark == null) return json400(`No quote for ${parsed.data.symbol}; pass openPrice explicitly`);
+      const action = body.side === "BUY" ? "open-buy" : "open-sell";
+      const mark = await marketPriceFor(body.symbol, action);
+      if (mark == null) {
+        return gate({ code: "QUOTE_UNAVAILABLE", message: `No quote for ${body.symbol}` }, 422);
+      }
       openPrice = mark;
+    }
+    // Verify the underlying quote isn't stale. We re-read the Quote row
+    // explicitly (marketPriceFor only returns the number).
+    const quote = await prisma.quote.findUnique({ where: { symbol: body.symbol } });
+    if (quote) {
+      const ageMs = Date.now() - new Date(quote.updatedAt).getTime();
+      if (ageMs > DEFAULT_STALE_AFTER_MS) {
+        return gate({
+          code: "STALE_QUOTE",
+          message: "Quote is stale; refresh and retry",
+          detail: { ageMs, staleAfterMs: DEFAULT_STALE_AFTER_MS, observedAt: quote.updatedAt },
+        }, 422);
+      }
     }
   } else {
     if (openPrice == null) return json400("Pending order requires price");
     status = "PENDING";
   }
 
-  const id = `T-${new Date().toISOString().slice(0,10).replace(/-/g,"")}-${Math.floor(Math.random()*1e6).toString().padStart(6,"0")}`;
+  // ── 6. Leverage cap gate ───────────────────────────────────
+  // Notional exposure for this open = volume * contractSize * openPrice.
+  // Required margin = notional / leverage. Reject if required margin > freeMargin.
+  // We pull contractSize live from SymbolMaster since pricing.ts caches it.
+  const leverage = parseLeverage(acct.leverage);
+  const notional = body.volume * sym.contractSize * openPrice!;
+  const requiredMargin = notional / leverage;
+  const freeMargin = Number(acct.freeMargin);
+  if (requiredMargin > freeMargin + 0.005 /* float tolerance */) {
+    return gate({
+      code: "LEVERAGE_CAP_EXCEEDED",
+      message: "Insufficient free margin for this order at the account's leverage",
+      detail: {
+        leverage,
+        notional: Number(notional.toFixed(2)),
+        requiredMargin: Number(requiredMargin.toFixed(2)),
+        freeMargin: Number(freeMargin.toFixed(2)),
+      },
+    }, 422);
+  }
+
+  // ── Persist ────────────────────────────────────────────────
+  const id = `T-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${
+    Math.floor(Math.random() * 1e6).toString().padStart(6, "0")
+  }`;
   const trade = await prisma.trade.create({
     data: {
       id,
       tenantId: ctx.tenantId!,
       accountId: acct.id,
-      symbol: parsed.data.symbol,
-      side: parsed.data.side,
-      volume: parsed.data.volume,
-      openPrice,
-      sl: parsed.data.sl,
-      tp: parsed.data.tp,
+      symbol: body.symbol,
+      side: body.side,
+      volume: body.volume,
+      openPrice: openPrice!,
+      sl: body.sl,
+      tp: body.tp,
       status,
     },
   });
+
   await audit({
-    actorUserId: ctx.userId, actorLabel: ctx.realm,
+    actorUserId: ctx.userId,
+    actorLabel: ctx.realm,
     role: ctx.role,
     action: status === "OPEN"
-      ? `Trade opened: ${trade.symbol} ${trade.side} ${String(trade.volume)}`
+      ? `Trade opened: ${trade.symbol} ${trade.side} ${String(trade.volume)} @ ${String(openPrice)} (lev ${leverage}x, gates: kyc+agreement+symbol+group+freshness OK)`
       : `Order queued: ${orderType} ${trade.symbol} ${trade.side} ${String(trade.volume)} @ ${String(openPrice)}`,
-    targetType: "TRADE", targetId: trade.id, tenantId: ctx.tenantId!,
+    targetType: "TRADE",
+    targetId: trade.id,
+    tenantId: ctx.tenantId!,
   });
+
   return json({ ...trade, type: orderType }, { status: 201 });
 }

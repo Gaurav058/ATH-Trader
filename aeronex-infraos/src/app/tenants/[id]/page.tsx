@@ -7,11 +7,25 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataGrid } from "@/components/data/data-grid";
 import { useApi } from "@/lib/use-api";
-import { apiPatch, apiDelete, ApiError } from "@/lib/api-client";
+import { apiPatch, apiPost, apiDelete, ApiError } from "@/lib/api-client";
 import { toInvoice, toAudit } from "@/lib/adapters";
 import type { Tenant as ApiTenant, Invoice as ApiInvoice, AuditEntry as ApiAudit } from "@/lib/api-types";
 import { BindFeedDialog } from "@/components/dialogs/bind-feed-dialog";
 import { BindLPDialog } from "@/components/dialogs/bind-lp-dialog";
+
+type Payment = {
+  id: string;
+  amount: string;
+  currency: string;
+  method: "BANK_TRANSFER" | "WIRE" | "CARD" | "CRYPTO" | "CASH" | "OTHER";
+  reference: string | null;
+  uploadedById: string | null;
+  uploadedAt: string;
+  periodStart: string;
+  periodEnd: string;
+  notes: string | null;
+};
+type PaymentsResp = { tenant: { id: string; name: string; billingCycle: string }; payments: Payment[] };
 
 export default function Page() {
   const params = useParams<{ id: string }>();
@@ -26,6 +40,46 @@ export default function Page() {
   const { data: tenant, loading, error } = useApi<ApiTenant>(`/api/tenants/${id}?_=${bump}`);
   const { data: invoices } = useApi<ApiInvoice[]>(`/api/invoices`, { tenantId: id });
   const { data: audit }    = useApi<ApiAudit[]>(`/api/audit?limit=50&_=${bump}`, { tenantId: id });
+  const { data: paymentData } = useApi<PaymentsResp>(`/api/tenants/${id}/payments?_=${bump}`);
+  const payments = paymentData?.payments ?? [];
+
+  // ── Payment-capture form state ──────────────────────────
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [payAmount, setPayAmount]       = React.useState("");
+  const [payCurrency, setPayCurrency]   = React.useState("USD");
+  const [payMethod, setPayMethod]       = React.useState<Payment["method"]>("BANK_TRANSFER");
+  const [payReference, setPayReference] = React.useState("");
+  const [payStart, setPayStart]         = React.useState(todayIso);
+  const [payEnd, setPayEnd]             = React.useState("");
+  const [payNotes, setPayNotes]         = React.useState("");
+  const [payBusy, setPayBusy]           = React.useState(false);
+  const [payErr, setPayErr]             = React.useState<string | null>(null);
+  const [payOk, setPayOk]               = React.useState<string | null>(null);
+
+  async function recordPayment() {
+    setPayErr(null); setPayOk(null);
+    const amt = Number(payAmount);
+    if (!Number.isFinite(amt) || amt <= 0) { setPayErr("Amount must be a positive number"); return; }
+    if (!payStart || !payEnd) { setPayErr("Period start and end are required"); return; }
+    if (new Date(payEnd) <= new Date(payStart)) { setPayErr("Period end must be after start"); return; }
+    setPayBusy(true);
+    try {
+      await apiPost(`/api/tenants/${id}/payments`, {
+        amount: amt,
+        currency: payCurrency.toUpperCase(),
+        method: payMethod,
+        reference: payReference.trim() || undefined,
+        periodStart: new Date(payStart).toISOString(),
+        periodEnd: new Date(payEnd).toISOString(),
+        notes: payNotes.trim() || undefined,
+      });
+      setPayOk("Payment recorded");
+      setPayAmount(""); setPayReference(""); setPayNotes(""); setPayEnd("");
+      setBump((b) => b + 1);
+    } catch (e) {
+      setPayErr(e instanceof ApiError ? e.message : "Record-payment failed");
+    } finally { setPayBusy(false); }
+  }
 
   async function patch(body: Record<string, string>) {
     setErr(null); setBusy(Object.keys(body)[0]);
@@ -162,6 +216,91 @@ export default function Page() {
                   ]}
                 />
               ) : <div className="p-3 text-xs text-fgdim">No liquidity providers bound.</div>}
+            </CardBody>
+          </Card>
+
+          {/* Payments (R4) */}
+          <Card>
+            <CardHeader
+              title="Payments"
+              subtitle="Operator-recorded payments — used by the renewal-draft cron"
+            />
+            <CardBody className="space-y-3">
+              {payErr && <div className="rounded border border-bad/40 bg-bad/10 px-2 py-1.5 text-xs text-bad">{payErr}</div>}
+              {payOk  && <div className="rounded border border-good/40 bg-good/10 px-2 py-1.5 text-xs text-good">{payOk}</div>}
+
+              {/* Add payment */}
+              <div className="rounded border border-line bg-ink-900 p-3">
+                <div className="mb-2 text-2xs uppercase text-fgdim">Record a payment</div>
+                <div className="grid grid-cols-12 gap-2 text-xs">
+                  <div className="col-span-2">
+                    <label className="text-2xs text-fgdim">Amount</label>
+                    <input value={payAmount} onChange={(e) => setPayAmount(e.target.value)}
+                      inputMode="decimal" placeholder="2500.00"
+                      className="mt-0.5 w-full rounded border border-line bg-ink-800 p-1 mono-tab" />
+                  </div>
+                  <div className="col-span-1">
+                    <label className="text-2xs text-fgdim">Cur.</label>
+                    <input value={payCurrency} onChange={(e) => setPayCurrency(e.target.value.toUpperCase().slice(0, 3))}
+                      maxLength={3}
+                      className="mt-0.5 w-full rounded border border-line bg-ink-800 p-1 mono-tab uppercase" />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="text-2xs text-fgdim">Method</label>
+                    <select value={payMethod} onChange={(e) => setPayMethod(e.target.value as Payment["method"])}
+                      className="mt-0.5 w-full rounded border border-line bg-ink-800 p-1">
+                      <option value="BANK_TRANSFER">Bank transfer</option>
+                      <option value="WIRE">Wire</option>
+                      <option value="CARD">Card</option>
+                      <option value="CRYPTO">Crypto</option>
+                      <option value="CASH">Cash</option>
+                      <option value="OTHER">Other</option>
+                    </select>
+                  </div>
+                  <div className="col-span-3">
+                    <label className="text-2xs text-fgdim">Reference</label>
+                    <input value={payReference} onChange={(e) => setPayReference(e.target.value)}
+                      placeholder="bank txn / inv number"
+                      className="mt-0.5 w-full rounded border border-line bg-ink-800 p-1" />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="text-2xs text-fgdim">Period start</label>
+                    <input type="date" value={payStart} onChange={(e) => setPayStart(e.target.value)}
+                      className="mt-0.5 w-full rounded border border-line bg-ink-800 p-1" />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="text-2xs text-fgdim">Period end</label>
+                    <input type="date" value={payEnd} onChange={(e) => setPayEnd(e.target.value)}
+                      className="mt-0.5 w-full rounded border border-line bg-ink-800 p-1" />
+                  </div>
+                  <div className="col-span-10">
+                    <label className="text-2xs text-fgdim">Notes</label>
+                    <input value={payNotes} onChange={(e) => setPayNotes(e.target.value)}
+                      placeholder="Optional — visible only to InfraOS"
+                      className="mt-0.5 w-full rounded border border-line bg-ink-800 p-1" />
+                  </div>
+                  <div className="col-span-2 flex items-end">
+                    <Button variant="brand" onClick={recordPayment} disabled={payBusy}>{payBusy ? "…" : "Record payment"}</Button>
+                  </div>
+                </div>
+              </div>
+
+              {/* History */}
+              {payments.length === 0 ? (
+                <div className="p-3 text-xs text-fgdim">No payments recorded.</div>
+              ) : (
+                <DataGrid
+                  rows={payments}
+                  columns={[
+                    { key: "uploadedAt",  header: "Recorded",     render: (p) => <span className="mono-tab text-2xs">{new Date(p.uploadedAt).toLocaleString()}</span> },
+                    { key: "amount",      header: "Amount",       align: "right", render: (p) => <span className="mono-tab">{p.currency} {Number(p.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> },
+                    { key: "method",      header: "Method",       render: (p) => <Badge tone="info">{p.method.replace("_", " ")}</Badge> },
+                    { key: "reference",   header: "Reference",    render: (p) => <span className="mono-tab text-2xs">{p.reference ?? "—"}</span> },
+                    { key: "period",      header: "Covers",       render: (p) => <span className="mono-tab text-2xs">{new Date(p.periodStart).toISOString().slice(0,10)} → {new Date(p.periodEnd).toISOString().slice(0,10)}</span> },
+                    { key: "notes",       header: "Notes",        render: (p) => <span className="text-2xs text-fgdim">{p.notes ?? "—"}</span> },
+                  ]}
+                />
+              )}
             </CardBody>
           </Card>
 
