@@ -1,36 +1,24 @@
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 /**
- * Defense-in-depth landing page for the API host.
+ * Security posture for the API host (api.aeronexsoftsolutions.com).
  *
- * The API at api.aeronexsoftsolutions.com has no UI. If a user (or NextAuth
- * internal redirect) ever lands here, we bounce them back to the portal
- * they originally tried to reach (read from callbackUrl), or fall back to
- * the broker portal as the safest default.
+ * The API host is BACKEND ONLY — it returns JSON. It must not serve any
+ * HTML UI to tenants, end-users, or attackers. Doing so would:
+ *   • Leak the existence of the broker / client / InfraOS portals
+ *   • Reveal that the API is a Next.js app
+ *   • Provide a redirect surface that can be abused
+ *
+ * NextAuth would otherwise render its default sign-in / error pages here.
+ * To prevent that, auth.ts sets pages.signIn / signOut / error to "/login",
+ * and THIS page returns a clean 404. To outside observers, the API host
+ * has no UI of any kind.
+ *
+ * InfraOS admins authenticate via InfraOS's own URL, not via this endpoint.
+ * Broker / client portals authenticate via their own NextAuth instances,
+ * not via this endpoint.
  */
 
-const DEFAULT_LOGIN = "https://broker.aeronexsoftsolutions.com/login";
-
-type Props = { searchParams: Promise<{ callbackUrl?: string; error?: string }> };
-
-export default async function ApiLoginRedirect(props: Props) {
-  const sp = await props.searchParams;
-  let target = DEFAULT_LOGIN;
-
-  if (sp.callbackUrl) {
-    try {
-      const u = new URL(sp.callbackUrl);
-      // Preserve the original host (broker.*, client.*, or tenant white-label)
-      // and send them to that host's /login route. Append the original
-      // callbackUrl as a query param so the portal can return them after auth.
-      const params = new URLSearchParams();
-      params.set("callbackUrl", sp.callbackUrl);
-      if (sp.error) params.set("error", sp.error);
-      target = `${u.protocol}//${u.host}/login?${params.toString()}`;
-    } catch {
-      // invalid URL — keep default
-    }
-  }
-
-  redirect(target);
+export default function ApiLoginNotFound(): never {
+  notFound();
 }
