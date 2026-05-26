@@ -1,0 +1,223 @@
+# ATH-Trader / AeroNex — Source of Truth (Project Memory)
+
+> Pinned facts that must not be re-derived or guessed each session. If anything
+> here changes in reality, update this file FIRST, then propagate.
+> Last verified: 2026-05-26 against `ATH-Trader-Live-Portals-Go-Operational-Runbook-2026-05-21.md` and `HANDOFF-AJ-GS-AJJU.md`.
+
+## Identity
+
+- **Operator**: ATH-TechHub (Gaurav) — `athbusinesslive@gmail.com`
+- **Vercel team slug**: `athbusiness-projects`
+- **Two apex domains in use** (SPLIT-APEX architecture, verified 2026-05-26):
+  - `aeronexsoftsolutions.com` — backend infra (API, InfraOS). This is the value of `NEXTAUTH_URL` (`https://api.aeronexsoftsolutions.com`).
+  - `rahmahbox.com` — customer-facing portals (broker, client). This is the value of `AERONEX_APEX_DOMAIN` because tenant subdomains (`{tenant}.rahmahbox.com`) are derived from it.
+- Both apexes are registered in the Vercel team (`vercel domains ls` confirms). Don't conflate them.
+- **Product family**: AeroNex multi-tenant fintech broker SaaS
+
+## Portal → Domain map (PROD, currently live)
+
+| Portal           | Vercel project              | Hostname (PROD)                          | Notes                                                                 |
+|------------------|-----------------------------|------------------------------------------|-----------------------------------------------------------------------|
+| aeronex-api      | `aeronex-api`               | `api.aeronexsoftsolutions.com`           | Single API for all realms — auth, data, feed, money. DNS confirmed 2026-05-26. |
+| aeronex-infraos  | `aeronex-infraos`           | `infra.aeronexsoftsolutions.com`*        | INFRAOS realm only. Provider/platform admin. DNS NOT yet configured as of 2026-05-26 — must `vercel domains add` before launch. |
+| aeronex-broker   | `aeronex-broker-terminal`   | `brokermy.rahmahbox.com`                 | BROKER realm. First live tenant: `BRK-1001` (Toyota). Uses path-slug routing.    |
+| aeronex-client   | `aeronex-client-terminal`   | `app.rahmahbox.com`                      | CLIENT realm. No path slug — plain `/login`, `/dashboard`. By design. |
+
+\* `infra.aeronexsoftsolutions.com` does NOT currently resolve — only `api.aeronexsoftsolutions.com` is bound on the aeronexsoftsolutions apex. Must be added before InfraOS portal launch.
+
+**Asymmetric URL design**: broker portal has a secret slug in the URL (`/{slug}/login`), client portal does not. This is by design and was confirmed with Gaurav. Do not "fix" it.
+
+**Common Claude mistake**: trying to hit `api.rahmahbox.com` — that subdomain does NOT exist. The API lives on `aeronexsoftsolutions.com`, not on the portal apex.
+
+## Tenants
+
+| Tenant ID    | Name    | Realm scope                                   | Lifecycle    | Environment | Notes                                                |
+|--------------|---------|-----------------------------------------------|--------------|-------------|------------------------------------------------------|
+| `BRK-1001`   | Toyota  | BROKER + CLIENT                                | ACTIVE       | PROD        | First live paying-like tenant. Bound to FP-TWELVEDATA (legacy row, credentialRef=NULL → broken). Rebind to FP-TWELVE pending via `rebind-brk1001-to-fp-twelve.ts` (2026-05-26). |
+| `BRK-QA-001` | QA      | INFRAOS (admin) + BROKER (admin) + CLIENT      | QA_REVIEW    | PROD        | Prod-safe QA tenant. Created 2026-05-26 by `qa-tenant-bootstrap.ts`. Bound to `FP-TWELVE` + `LP-01`. primaryDomain=`qa.rahmahbox.com`. |
+| `ZRT-2001`   | Zerith  | (legacy / reference in `release-invariants.ts`)| (read code)  | PROD        | Used by some launch-grade diagnostics.               |
+
+> Earlier versions of this file said Toyota's tenant id was `toyota`. That was a guess. The real id is `BRK-1001`.
+
+## Feed providers
+
+- **Canonical key**: `twelve-data` (the constant `TWELVE_ONLY_PROVIDER_KEY` in `src/lib/runtime-mode.ts:20` — NOT an env var).
+- **Provider row ID**: `FP-TWELVE` (env-overridable via `TWELVE_FEED_PROVIDER_ID`). This is the canonical row.
+- **Legacy row still in prod**: `FP-TWELVEDATA`. Same `providerKey=twelve-data`, BUT `credentialRef=NULL` (verified 2026-05-26 via `inspect-feed-providers.ts`). This is why BRK-1001's smoke test fails with "Credential reference is not configured for provider twelve-data". Migration script `scripts/rebind-brk1001-to-fp-twelve.ts` was written 2026-05-26 to rebind BRK-1001 from FP-TWELVEDATA → FP-TWELVE. After that runs, FP-TWELVEDATA stays in the DB (audit/history) but has no active tenant binding.
+- **API key env var**: `TWELVE_DATA_API_KEY` (env-guard hard-requires it in prod).
+- **Plan minimum**: Grow (free tier 8 req/min chokes). Need WS slots ≥ 3 for sub-minute ticks.
+- **Strict prod hard-lock**: only `twelve-data` is permitted. MT5 connector, FastForex, IQFeed, and the internal simulated provider are gated behind `SystemConfig` flags that default to false.
+
+## Single-key unified architecture (the design Gaurav explicitly asked for)
+
+ONE Twelve Data binding per tenant serves ALL of these paths:
+
+- `/api/quotes` (REST, latest bid/ask)
+- `/api/quotes/stream` (SSE, 1–5 Hz live ticks for chart + panel)
+- `/api/ohlc` (REST, candles for chart)
+- `/api/symbols/lookup` (REST, symbol resolution)
+- Trade execution (reads `prisma.quote` rows written by the same adapter)
+
+All five paths flow through `resolveConfiguredMarketDataRuntime({ tenantId, allowFallback: false })`. No separate keys for chart vs panel vs trade.
+
+## Prod environment variables (canonical names — code-verified)
+
+### Required (env-guard FATAL-exits without these in prod)
+- `TWELVE_DATA_API_KEY`
+- `SMTP_ENCRYPTION_KEY`
+- `PSP_ENCRYPTION_KEY`
+- `NEXTAUTH_SECRET`
+- `DATABASE_URL`
+
+### Required for QA cutover (this session's gate 1)
+- `TWELVE_FEED_PROVIDER_ID=FP-TWELVE`
+- `INTERNAL_SMOKE_TEST_TOKEN` (32-byte random hex)
+- `AERONEX_APEX_DOMAIN=rahmahbox.com`
+- `AERONEX_CREDENTIAL_KEY` (32-byte random hex; canonical name for credential-cipher master key)
+
+### Required by general runtime
+- `AUTH_SECRET` (fallback for credential-cipher if `AERONEX_CREDENTIAL_KEY` is unset)
+- `NEXTAUTH_URL=https://api.rahmahbox.com` (MUST be the real prod URL — triggers `isProdStrict()`)
+- `AERONEX_ENV=prod` (forces strict-prod independently of `NODE_ENV`)
+- `DIRECT_URL` (Prisma `directUrl` convention for migrations)
+- `CRON_SECRET`
+- `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
+- `ALLOWED_ORIGINS` (must include `https://brokermy.rahmahbox.com` and `https://app.rahmahbox.com`)
+- `INFRAOS_PORTAL_URL`, `BROKER_PORTAL_URL_DEFAULT`, `CLIENT_PORTAL_URL_DEFAULT`
+- `PLATFORM_SUPERADMIN_EMAIL`
+- All `SMTP_FALLBACK_*` vars
+- All `VERCEL_*` vars (team ID, API token, project IDs for cross-project ops)
+
+### MUST NOT be set in prod (env-guard FATAL-exits)
+- `NEXT_PUBLIC_DEMO_MODE=1`
+- `DISABLE_2FA_FOR_LOCAL_TESTING=1`
+- `NEXT_PUBLIC_ALLOW_MOCK=1`
+- `SEED_ALLOW_INSECURE_DEFAULTS=1`
+
+### Confirmed stale / dead (remove if seen)
+- `TWELVE_ONLY_PROVIDER_KEY` — a code constant, NOT an env var. Setting it does nothing.
+- `_AUTH_SECRET` (with leading underscore) — duplicate of `AUTH_SECRET`.
+- `FEED_CRED_ENC_KEY` — not referenced anywhere. Real name is `AERONEX_CREDENTIAL_KEY`.
+- `LP_CRED_ENC_KEY` — not referenced anywhere. Real name is `AERONEX_CREDENTIAL_KEY`.
+
+## Repository layout
+
+```
+/sessions/epic-upbeat-babbage/mnt/ATH-Trader/
+├── aeronex-api/                  # Next.js 15 App Router. All API + DB + feed logic lives here.
+│   ├── prisma/
+│   │   ├── schema.prisma         # url=env(DATABASE_URL), directUrl=env(DIRECT_URL)
+│   │   └── seed.ts               # FP-TWELVE, FP-MT5, FP-IQF, FP-FF rows
+│   ├── scripts/
+│   │   ├── qa-tenant-bootstrap.ts            # creates BRK-QA-001 + binding + users
+│   │   ├── launch-grade-tenants-bootstrap.ts # historical pattern this followed
+│   │   ├── list-prod-bindings.ts             # diagnostic — bindings inspector
+│   │   ├── release-invariants.ts             # diagnostic — SystemConfig + Zerith
+│   │   ├── twelve-only-negative-test.ts      # asserts hard-lock behaviour
+│   │   ├── show-fp-td1.ts                    # legacy diagnostic (predates FP-TWELVE rename)
+│   │   ├── db-smoke.ts, db-backup.ts, db-restore.ts
+│   │   └── (many launch-grade-* diagnostics from prior cutovers)
+│   ├── src/
+│   │   ├── app/api/internal/smoke-test/route.ts   # Bearer-gated end-to-end check
+│   │   ├── lib/runtime-mode.ts                    # isProdStrict, isProviderAllowedInProd
+│   │   ├── lib/market-data/runtime.ts             # resolveConfiguredMarketDataRuntime
+│   │   ├── lib/market-data/adapter.ts             # MarketDataProviderAdapter interface
+│   │   ├── lib/market-data/service.ts             # getCanonicalQuotes/OHLC/SymbolResolutions
+│   │   ├── lib/market-data/providers/{twelve,mt5,iqfeed,fastforex,simulated}.ts
+│   │   ├── lib/crypto/credential-cipher.ts        # uses AERONEX_CREDENTIAL_KEY ?? AUTH_SECRET
+│   │   ├── lib/env-guard.ts                       # boot-time hard-lock assertions
+│   │   └── lib/env.ts
+│   └── docs/
+│       ├── PROD_QA_CUTOVER.md      # narrative companion runbook
+│       ├── PROD_QA_GATES.md        # gate-by-gate execution plan (current cutover)
+│       ├── FASTFOREX_QUOTES_SETUP.md
+│       └── IQFEED_BRIDGE_CONTRACT.md
+├── aeronex-infraos/              # InfraOS portal (provider admin)
+├── aeronex-broker/               # BrokerOS portal (broker admin) — flat routes, path-slug
+├── aeronex-client/               # Client portal (trader) — flat routes, no slug
+├── ATH-Trader-Live-Portals-Go-Operational-Runbook-2026-05-21.md   # canonical domain map
+├── HANDOFF-AJ-GS-AJJU.md         # canonical asymmetric-URL design decision
+└── (many dated audit / launch reports — historical)
+```
+
+## Lockdown decisions in effect (v1.1.0 and after)
+
+1. **Live-only**: `allowFallback: false` is passed everywhere in `src/lib/market-data/service.ts`. No simulated fallback in prod.
+2. **Single feed key**: Twelve Data is the sole prod feed provider. All other providers gated behind `SystemConfig` flags that default false.
+3. **Hard lock**: `isProdStrict()` returns true when `NODE_ENV=production` AND `NEXTAUTH_URL` is not localhost, OR when `AERONEX_ENV=prod`. In that state, only `twelve-data` survives `isProviderAllowedInProd()`.
+4. **Asymmetric portal URLs**: broker uses `/{slug}/login` (path-slug); client uses `/login` (no slug). Confirmed by Gaurav.
+5. **Credential encryption**: `credential-cipher.ts` reads `AERONEX_CREDENTIAL_KEY` (preferred) or falls back to `AUTH_SECRET`. Stored credentials are AES-256-GCM ciphertext.
+
+## Active workstream — Prod QA cutover (this session)
+
+**Goal**: stand up `BRK-QA-001` as a prod-tested QA tenant so all four portals can be exercised against the live Twelve Data feed without leaking into customer tenants.
+
+**Gate progress** (per `aeronex-api/docs/PROD_QA_GATES.md`):
+
+- [x] **Gate 1** — Prod env vars. Done 2026-05-26. Added `TWELVE_FEED_PROVIDER_ID=FP-TWELVE`, `INTERNAL_SMOKE_TEST_TOKEN`, `AERONEX_APEX_DOMAIN=rahmahbox.com`, `AERONEX_CREDENTIAL_KEY`. Removed stale vars.
+- [~] **Gate 2** — DB baseline. In progress.
+  - [x] 2.1 SystemConfig flags all false (release-invariants.ts confirmed)
+  - [x] 2.2 FP-TWELVE row created via `create-fp-twelve.ts`
+  - [x] 2.3 qa-tenant-bootstrap dry-run clean
+  - [x] 2.4 qa-tenant-bootstrap REAL run — created BRK-QA-001 with FP-TWELVE + LP-01 bindings, lifecycle=QA_REVIEW, primaryDomain=qa.rahmahbox.com
+  - [x] 2.5 Seeded three QA users (2026-05-26). Realm/email/password mapping stored in Gaurav's password manager. TOTP secrets exist in DB but not enrolled — QA tenant is the fallback only, primary testing uses BRK-1001.
+  - [x] 2.6 Symbol coverage verified — EURUSD/GBPUSD/XAUUSD/BTCUSD all ACTIVE in SymbolMaster, lot bounds populated via `set-qa-symbol-lot-bounds.ts`. BTCUSD.health=DELAYED (freshness threshold may be too aggressive for crypto — re-check after feed runs 1h).
+- [~] Gate 3 — Deploy verification. Smoke-test endpoint already deployed at /api/internal/smoke-test (Bearer-gated by INTERNAL_SMOKE_TEST_TOKEN). About to be hit.
+- [ ] Gate 4 — Feed pipeline sanity
+- [ ] Gate 5 — Trade execution sanity
+- [ ] Gate 6 — Failure-mode safety net
+
+## Live-tenant users (BRK-1001 / Toyota) — verified 2026-05-26 via `show-brk1001-users.ts`
+
+Gaurav owns the entire tenant. Only two users on BRK-1001, both his:
+
+| Realm  | Role          | Email                                              | 2FA       | Notes                                  |
+|--------|---------------|----------------------------------------------------|-----------|----------------------------------------|
+| BROKER | BROKER_ADMIN  | gsforspotify05@gmail.com                           | DISABLED  | His admin account. Last login 2026-05-21. |
+| CLIENT | TRADER        | athbusinesslive+rahmahbox-phasec@gmail.com         | DISABLED  | Named "Phase C-Test" — created during Phase C, not a real Toyota customer. Safe for trade-execution testing. Last login 2026-05-24. |
+
+**Security gap (not launch-blocking for cutover testing, IS launch-blocking for onboarding other tenants)**: both accounts have `twoFactorEnabled=false`, `twoFactorSecret=null`. Must enroll 2FA via in-portal setup before any other broker tenant goes live.
+
+**Decision (2026-05-26)**: Cutover testing pivoted from BRK-QA-001 (QA carve-out) to BRK-1001 (live tenant) because Gaurav owns it end-to-end and the CLIENT user is a designated test account. BRK-QA-001 remains in prod as a future safety net, `lifecycle=QA_REVIEW`, invisible to public listings.
+
+## QA users (BRK-QA-001) — seeded 2026-05-26
+
+Three users, each in a distinct realm. All three have:
+- bcrypt-hashed password (cost 12)
+- 2FA enabled + enrolled at creation
+- TOTP secret generated by `qa-tenant-bootstrap.ts` (base32, 32 chars). Stored in Gaurav's authenticator + password manager. NOT in any source file.
+
+| Realm    | Role            | Email                                          | Tenant      |
+|----------|-----------------|------------------------------------------------|-------------|
+| INFRAOS  | PROVIDER_ADMIN  | qa-infraos+brkqa001@athbusinesslive.com        | (none — platform-scoped) |
+| BROKER   | BROKER_ADMIN    | qa-broker+brkqa001@athbusinesslive.com         | BRK-QA-001  |
+| CLIENT   | TRADER          | qa-client+brkqa001@athbusinesslive.com         | BRK-QA-001  |
+
+Plus-addressing routes all three to `athbusinesslive@gmail.com`.
+
+Canonical env-var names expected by `qa-tenant-bootstrap.ts` (verified against source 2026-05-26):
+- `QA_ADMIN_EMAIL`  / `QA_ADMIN_PASSWORD`   ← INFRAOS realm (note: ADMIN, not INFRAOS)
+- `QA_BROKER_EMAIL` / `QA_BROKER_PASSWORD`
+- `QA_CLIENT_EMAIL` / `QA_CLIENT_PASSWORD`
+
+Kill switch (if QA tenant needs to be neutralized fast):
+```sql
+UPDATE "Tenant" SET lifecycle='SUSPENDED' WHERE id='BRK-QA-001';
+```
+
+## Things Claude has gotten wrong before — DO NOT REPEAT
+
+- **Said apex domain was `aeronex.com`** — it is split: `aeronexsoftsolutions.com` (API/InfraOS) and `rahmahbox.com` (broker/client portals). Always pull from this file.
+- **Said the API was on `api.rahmahbox.com`** — it is on `api.aeronexsoftsolutions.com`. DNS for `api.rahmahbox.com` returns NXDOMAIN. Confirmed 2026-05-26 by smoke-test reachability + `dig` + `NEXTAUTH_URL` inspection.
+- **Wrote `DIRECT_DATABASE_URL`** — correct Prisma var is `DIRECT_URL`.
+- **Wrote `CREDENTIAL_AES_KEY`** — correct var is `AERONEX_CREDENTIAL_KEY`.
+- **Wrote `broker.aeronex.com` / `trade.aeronex.com` / `client.aeronex.com`** — the real hosts are `brokermy.rahmahbox.com` and `app.rahmahbox.com`. The InfraOS host is presumed `infra.rahmahbox.com` but verify before publishing.
+- **Confused `TWELVE_ONLY_PROVIDER_KEY` (code constant) with `TWELVE_FEED_PROVIDER_ID` (env var)**.
+- **Said the INFRAOS user env var was `QA_INFRAOS_EMAIL`** — the script actually uses `QA_ADMIN_EMAIL` / `QA_ADMIN_PASSWORD` for the INFRAOS realm. The other two pairs (`QA_BROKER_*`, `QA_CLIENT_*`) are named after their realm.
+
+## How to consult this file
+
+Every new session, read this file before answering any question about domains,
+env vars, tenants, providers, or the cutover. If anything here is wrong, update
+the file FIRST, then proceed. Do not derive these facts from chat history alone
+— history will be summarized away.
