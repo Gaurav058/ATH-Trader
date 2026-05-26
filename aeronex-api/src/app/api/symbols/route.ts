@@ -98,12 +98,6 @@ const PatchSymbol = z.object({
   code: z.string().min(1).max(10),
   contractSize: z.number().int().optional(),
   pipSize: z.number().optional(),
-  pipValue: z.number().optional(),
-  swapLong: z.number().optional(),
-  swapShort: z.number().optional(),
-  commission: z.number().optional(),
-  tradingHours: z.string().optional(),
-  source: z.string().optional(),
   status: z.enum(["ACTIVE", "INACTIVE", "SUSPENDED"]).optional(),
 });
 
@@ -137,7 +131,5 @@ export async function PATCH(req: Request) {
     payload: updates,
   });
 
-  // Return full symbol with extended fields from payload (pipValue, swaps etc. are not in DB schema
-  // but are returned so the client can merge them)
-  return json({ ...updated, ...updates });
+  return json(updated);
 }

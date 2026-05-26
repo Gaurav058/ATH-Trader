@@ -16,13 +16,6 @@ type Symbol = {
   status: string;
   tenantsMapped: number;
   health: string;
-  // Extended fields for broker terminal (stored locally or via API)
-  pipValue?: number;
-  swapLong?: number;
-  swapShort?: number;
-  commission?: number;
-  tradingHours?: string;
-  source?: string;
 };
 
 export default function SymbolsPage() {
@@ -44,12 +37,6 @@ export default function SymbolsPage() {
     setFormData({
       contractSize: symbol.contractSize,
       pipSize: symbol.pipSize,
-      pipValue: symbol.pipValue ?? 0.01,
-      swapLong: symbol.swapLong ?? 0,
-      swapShort: symbol.swapShort ?? 0,
-      commission: symbol.commission ?? 0,
-      tradingHours: symbol.tradingHours ?? "00:00-23:59",
-      source: symbol.source ?? "",
     });
     setModalOpen(true);
   };
@@ -159,71 +146,12 @@ export default function SymbolsPage() {
               />
             </div>
 
-            <div>
-              <label className="block text-xs text-fgdim mb-1">Pip Value</label>
-              <input
-                type="number"
-                step="0.0001"
-                value={formData.pipValue ?? ""}
-                onChange={(e) => setFormData({ ...formData, pipValue: Number(e.target.value) })}
-                className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs text-fgdim mb-1">Swap Long</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={formData.swapLong ?? ""}
-                  onChange={(e) => setFormData({ ...formData, swapLong: Number(e.target.value) })}
-                  className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-fgdim mb-1">Swap Short</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={formData.swapShort ?? ""}
-                  onChange={(e) => setFormData({ ...formData, swapShort: Number(e.target.value) })}
-                  className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-fgdim mb-1">Commission (per lot)</label>
-              <input
-                type="number"
-                step="0.01"
-                value={formData.commission ?? ""}
-                onChange={(e) => setFormData({ ...formData, commission: Number(e.target.value) })}
-                className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-fgdim mb-1">Trading Hours</label>
-              <input
-                type="text"
-                placeholder="e.g. 00:00-23:59"
-                value={formData.tradingHours ?? ""}
-                onChange={(e) => setFormData({ ...formData, tradingHours: e.target.value })}
-                className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-fgdim mb-1">Source/Feed</label>
-              <input
-                type="text"
-                placeholder="e.g. LP-01"
-                value={formData.source ?? ""}
-                onChange={(e) => setFormData({ ...formData, source: e.target.value })}
-                className="w-full rounded border border-line bg-ink-800 px-2 py-1 text-xs text-fg"
-              />
+            <div className="rounded border border-line bg-ink-800/40 p-3 text-xs text-fgdim space-y-1">
+              <div className="text-[10px] uppercase tracking-widest text-muted">Pricing policy (read-only)</div>
+              <div>• <b>Spread:</b> derived from feed bid/ask. Not configurable per symbol in this build.</div>
+              <div>• <b>Commission:</b> zero / not configured. Pricing engine pending product decision.</div>
+              <div>• <b>Swap:</b> not configured per symbol. Triple-Wednesday rule applies via SwapApplication only when enabled.</div>
+              <div>• <b>Trading hours:</b> follow feed-provider session, not stored per symbol.</div>
             </div>
 
             <div className="flex gap-2 pt-2">
