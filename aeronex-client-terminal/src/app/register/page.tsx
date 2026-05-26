@@ -52,7 +52,7 @@ export default function RegisterPage() {
   }
 
   function canProceedStep2() {
-    return password.length >= 6 && password === confirmPassword && agreeTerms;
+    return password.length >= 8 && password === confirmPassword && agreeTerms;
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -215,12 +215,12 @@ export default function RegisterPage() {
                 <div className="text-sm font-medium text-fg">Security & Agreement</div>
 
                 <label className="block text-[10px] font-medium uppercase tracking-widest text-muted">
-                  Password * <span className="text-muted">(min. 6 characters)</span>
+                  Password * <span className="text-muted">(min. 8 characters)</span>
                   <div className="relative mt-1">
                     <input
                       type={showPassword ? "text" : "password"}
                       required
-                      minLength={6}
+                      minLength={8}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Create a strong password"
@@ -402,7 +402,7 @@ export default function RegisterPage() {
 function getPasswordStrength(pw: string): { level: number; label: string } {
   if (!pw) return { level: 0, label: "" };
   let score = 0;
-  if (pw.length >= 6) score++;
+  if (pw.length >= 8) score++;
   if (pw.length >= 10) score++;
   if (/[A-Z]/.test(pw) && /[a-z]/.test(pw)) score++;
   if (/\d/.test(pw)) score++;
