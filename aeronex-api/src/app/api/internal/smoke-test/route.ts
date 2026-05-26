@@ -45,7 +45,11 @@ import {
 import { resolveConfiguredMarketDataRuntime } from "@/lib/market-data/runtime";
 import { isProdStrict } from "@/lib/runtime-mode";
 
-const DEFAULT_TENANT_ID = "BRK-QA-001";
+// BRK-1001 is the first live tenant (Rahmah Box) and the canonical default
+// for Gate-3+ smoke testing. The previous default was BRK-QA-001, which is
+// our prod-safe carve-out tenant; keep it reachable via ?tenantId=BRK-QA-001
+// for fallback testing. See CLAUDE.md → "Live-tenant users" for rationale.
+const DEFAULT_TENANT_ID = "BRK-1001";
 const PROBE_SYMBOL = "EURUSD";
 const PROBE_INTERVAL = "1m" as const;
 const PROBE_OHLC_LIMIT = 10;

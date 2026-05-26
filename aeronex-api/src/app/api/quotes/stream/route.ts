@@ -7,10 +7,19 @@ export const runtime = "nodejs";
 /**
  * GET /api/quotes/stream
  * Server-Sent Events stream of quote ticks. Keeps the connection open and
- * pushes a `quote` event roughly every 1s with the jittered bid/ask/last
- * snapshot for the caller's symbol filter.
+ * pushes a `quote` event with the current bid/ask/last snapshot for the
+ * caller's symbol filter.
  *   ?symbols=EURUSD,XAUUSD    optional filter (default: all)
- *   ?hz=1                      ticks per second (1..5, default 1)
+ *   ?hz=0.2                    ticks per second (0.05..5, default 0.2)
+ *
+ * Tick cadence rationale
+ * ──────────────────────
+ * Default hz=0.2 (= one tick every 5s) matches the Twelve Data basic-tier
+ * cache TTL (30s) and minute-aligned upstream cadence. On basic tier the
+ * upstream cannot return a fresher quote than once per minute, so polling
+ * faster only burns credits. Caching in the provider layer collapses
+ * sub-TTL ticks into zero upstream calls. Heavy users (Grow tier) can bump
+ * hz up to 5 via the query param.
  */
 export async function GET(req: Request) {
   const ctx = await authorize(req, {
@@ -25,9 +34,10 @@ export async function GET(req: Request) {
   const symbols = symbolsParam
     ? symbolsParam.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
     : null;
-  const hzRaw = Number(url.searchParams.get("hz") ?? "1");
-  const hz = Math.min(5, Math.max(1, isFinite(hzRaw) ? hzRaw : 1));
-  const intervalMs = Math.round(1000 / hz);
+  const hzRaw = Number(url.searchParams.get("hz") ?? "0.2");
+  // Clamp 0.05Hz (one tick / 20s) to 5Hz. Default is 0.2Hz on basic tier.
+  const hz = Math.min(5, Math.max(0.05, isFinite(hzRaw) ? hzRaw : 0.2));
+  const intervalMs = Math.max(200, Math.round(1000 / hz));
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({

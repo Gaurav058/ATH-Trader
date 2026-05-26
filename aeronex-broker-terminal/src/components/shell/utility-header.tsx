@@ -3,7 +3,8 @@ import { Bell, Search, ShieldCheck, Activity, ChevronDown, Sun, Moon } from "luc
 import { Badge } from "@/components/ui/badge";
 import { useShell } from "./shell-context";
 import { useTheme } from "@/components/theme-provider";
-import { useState, useEffect } from "react";
+import { useSession } from "@/lib/session";
+import { useState, useEffect, useMemo } from "react";
 
 interface BrandingConfig {
   name: string;
@@ -14,6 +15,7 @@ interface BrandingConfig {
 export function UtilityHeader() {
   const { role, setRole, env } = useShell();
   const { theme, toggle } = useTheme();
+  const { user, status } = useSession();
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [branding, setBranding] = useState<BrandingConfig>({
@@ -21,6 +23,30 @@ export function UtilityHeader() {
     subtitle: "Broker Terminal",
     logoUrl: "",
   });
+
+  // Tenant label: prefer human-readable Tenant.name, fall back to tenantId,
+  // then to "—" when unauthenticated / loading. Avoids the hardcoded
+  // `aeronex-prime-01` placeholder that earlier shipped to prod.
+  const tenantLabel = useMemo(() => {
+    if (status === "loading") return "…";
+    if (!user) return "—";
+    const name = user.tenant?.name?.trim();
+    return name || user.tenantId || "—";
+  }, [user, status]);
+
+  // User label + avatar initials from the live session. Falls back to the
+  // email local-part when display name is missing.
+  const { userLabel, userInitials } = useMemo(() => {
+    if (!user) return { userLabel: "—", userInitials: "··" };
+    const label = (user.name && user.name.trim()) || user.email.split("@")[0];
+    const initials = label
+      .split(/[.\s_-]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() ?? "")
+      .join("") || label.slice(0, 2).toUpperCase();
+    return { userLabel: label, userInitials: initials };
+  }, [user]);
 
   useEffect(() => {
     // Fetch branding from backend API (persisted per tenant), fall back to localStorage then defaults
@@ -86,7 +112,7 @@ export function UtilityHeader() {
 
       <Badge tone={env === "LIVE" ? "bad" : env === "DEMO" ? "info" : "warn"}>{env}</Badge>
       <span className="text-fgdim">Tenant:</span>
-      <span className="font-mono text-fg">aeronex-prime-01</span>
+      <span className="font-mono text-fg" title={user?.tenantId ?? undefined}>{tenantLabel}</span>
 
       <div className="mx-2 flex h-8 flex-1 items-center gap-2 rounded border border-line bg-ink-700 px-2">
         <Search className="h-3.5 w-3.5 text-fgdim" />
@@ -124,11 +150,11 @@ export function UtilityHeader() {
 
       <div className="flex items-center gap-2">
         <div className="h-6 w-6 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-center text-2xs font-semibold leading-6 text-white">
-          AT
+          {userInitials}
         </div>
         <div className="flex flex-col leading-tight">
-          <span className="text-fg">admin.arya</span>
-          <span className="text-2xs text-fgdim">{role}</span>
+          <span className="text-fg" title={user?.email ?? undefined}>{userLabel}</span>
+          <span className="text-2xs text-fgdim">{user?.role ?? role}</span>
         </div>
       </div>
     </header>

@@ -10,6 +10,8 @@ import type {
 import { evaluateProviderHealth } from "@/lib/market-data/health";
 import { normalizeOHLCSeries, normalizeQuoteSnapshot, normalizeSymbolResolution } from "@/lib/market-data/normalize";
 import { DEFAULT_STALE_AFTER_MS, SUPPORTED_MARKET_DATA_INTERVALS } from "@/lib/market-data/types";
+import { getOrFetch, defaultTtl, peek, put } from "@/lib/market-data/cache";
+import { recordTwelveDataCall } from "@/lib/market-data/credit-budget";
 
 type TwelveQuoteResponse = {
   symbol?: string;
@@ -218,6 +220,16 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
     });
     const latencyMs = Date.now() - startedAt;
 
+    // Credit accounting: count one Twelve Data credit per HTTP request,
+    // independent of how many symbols were batched into the query string.
+    // (Twelve Data's billing model treats one /quote call as 1 credit
+    // regardless of comma-separated symbol count.)
+    void recordTwelveDataCall({
+      tenantId: runtime.tenantId ?? null,
+      endpoint: path,
+      ok: response.ok,
+    });
+
     if (!response.ok) {
       throw new Error(`Twelve Data request failed with HTTP ${response.status}`);
     }
@@ -230,62 +242,154 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
     return { data, latencyMs, staleAfterMs: config.staleAfterMs };
   }
 
+  /**
+   * Normalize one Twelve Data quote response into our canonical shape.
+   * Pulled out of `getLatestQuotes` so both the single- and multi-symbol
+   * code paths can share it.
+   */
+  private normalizeQuoteResponse(args: {
+    symbol: string;
+    data: TwelveQuoteResponse;
+    config: TwelveRuntimeConfig;
+  }) {
+    const { symbol, data, config } = args;
+    const last = toNullableNumber(data.close) ?? toNullableNumber(data.previous_close) ?? toNullableNumber(data.bid) ?? toNullableNumber(data.ask) ?? 0;
+    const spread = data.bid && data.ask
+      ? Math.max(0, toFiniteNumber(data.ask) - toFiniteNumber(data.bid))
+      : deriveSpread(last, config.derivedSpreadBps);
+    // Prefer last_quote_at (live tick epoch). Fall back to timestamp
+    // (session-open epoch); only use datetime as a last resort. For FX,
+    // Twelve Data returns datetime as a date-only string ("2026-05-26")
+    // which collapses to midnight UTC and looks 9-24h stale.
+    const updatedAt = data.last_quote_at
+      ? toIsoTimestamp(data.last_quote_at)
+      : data.timestamp
+        ? toIsoTimestamp(data.timestamp)
+        : toIsoTimestamp(data.datetime ?? null);
+    return normalizeQuoteSnapshot({
+      providerKey: this.key,
+      symbol,
+      bid: data.bid ?? null,
+      ask: data.ask ?? null,
+      last,
+      spread,
+      dailyHigh: data.high ?? null,
+      dailyLow: data.low ?? null,
+      changePct: data.percent_change ?? null,
+      volume24h: data.volume ?? null,
+      updatedAt,
+      sourceKind: "external",
+      staleAfterMs: config.staleAfterMs,
+    });
+  }
+
   async getLatestQuotes(input: LatestQuotesRequest) {
     const symbols = await resolveRequestedSymbols(input.symbols, input.runtime);
     const config = readRuntimeConfig(input.runtime);
-    const results = await Promise.allSettled(symbols.map(async (symbol) => {
-      const providerSymbol = canonicalToTwelveSymbol(symbol, input.runtime);
-      const { data, latencyMs } = await this.fetchJson<TwelveQuoteResponse>(input.runtime, "quote", { symbol: providerSymbol });
-      const last = toNullableNumber(data.close) ?? toNullableNumber(data.previous_close) ?? toNullableNumber(data.bid) ?? toNullableNumber(data.ask) ?? 0;
-      const spread = data.bid && data.ask
-        ? Math.max(0, toFiniteNumber(data.ask) - toFiniteNumber(data.bid))
-        : deriveSpread(last, config.derivedSpreadBps);
-      // Prefer last_quote_at (live tick epoch). Fall back to timestamp
-      // (session-open epoch); only use datetime as a last resort. For FX,
-      // Twelve Data returns datetime as a date-only string ("2026-05-26")
-      // which collapses to midnight UTC and looks 9-24h stale.
-      const updatedAt = data.last_quote_at
-        ? toIsoTimestamp(data.last_quote_at)
-        : data.timestamp
-          ? toIsoTimestamp(data.timestamp)
-          : toIsoTimestamp(data.datetime ?? null);
-      return {
-        latencyMs,
-        quote: normalizeQuoteSnapshot({
-          providerKey: this.key,
-          symbol,
-          bid: data.bid ?? null,
-          ask: data.ask ?? null,
-          last,
-          spread,
-          dailyHigh: data.high ?? null,
-          dailyLow: data.low ?? null,
-          changePct: data.percent_change ?? null,
-          volume24h: data.volume ?? null,
-          updatedAt,
-          sourceKind: "external",
-          staleAfterMs: config.staleAfterMs,
-        }),
-      };
-    }));
 
-    const fulfilled = results.filter((result): result is PromiseFulfilledResult<{ latencyMs: number; quote: ReturnType<typeof normalizeQuoteSnapshot> }> => result.status === "fulfilled");
-    const rejected = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
-    const latencyMs = fulfilled.length ? Math.max(...fulfilled.map((result) => result.value.latencyMs)) : null;
-    const detail = rejected.length
-      ? `${rejected.length} quote request(s) failed`
-      : fulfilled.length === 0
+    // Build the canonical→provider symbol map and the inverse so we can
+    // recover the canonical symbol from Twelve Data's response keys.
+    const symbolMap = new Map<string, string>(); // canonical → provider
+    const inverseMap = new Map<string, string>(); // provider → canonical
+    for (const canonical of symbols) {
+      const provider = canonicalToTwelveSymbol(canonical, input.runtime);
+      symbolMap.set(canonical, provider);
+      inverseMap.set(provider, canonical);
+    }
+
+    // Per-symbol cache lookup first (peek, no fetch). Symbols that hit the
+    // cache skip the upstream entirely; misses are batched into ONE comma-
+    // separated /quote call (Twelve Data accepts up to ~120 symbols per call).
+    const cachedQuotes = new Map<string, ReturnType<typeof normalizeQuoteSnapshot>>();
+    const missing: string[] = []; // canonical symbols missing from cache
+
+    for (const canonical of symbols) {
+      const provider = symbolMap.get(canonical)!;
+      const hit = peek<TwelveQuoteResponse>({
+        tenantId: input.runtime.tenantId ?? null,
+        providerKey: this.key,
+        kind: "quote",
+        key: provider,
+      });
+      if (hit) {
+        cachedQuotes.set(canonical, this.normalizeQuoteResponse({
+          symbol: canonical,
+          data: hit.value,
+          config,
+        }));
+      } else {
+        missing.push(canonical);
+      }
+    }
+
+    let batchLatencyMs = 0;
+    const rejectedSymbols: string[] = [];
+
+    if (missing.length > 0) {
+      // Batched upstream call: one HTTP request for all cache-missed symbols.
+      const missingProviderSymbols = missing.map((c) => symbolMap.get(c)!);
+
+      try {
+        const { data: raw, latencyMs } = await this.fetchJson<unknown>(
+          input.runtime,
+          "quote",
+          { symbol: missingProviderSymbols.join(",") },
+        );
+        batchLatencyMs = latencyMs;
+
+        // Twelve Data returns one of two shapes:
+        //   • single symbol → flat TwelveQuoteResponse
+        //   • N symbols     → { "EUR/USD": TwelveQuoteResponse, "GBP/USD": ... }
+        const isMulti = missingProviderSymbols.length > 1;
+        const map: Record<string, TwelveQuoteResponse> = isMulti
+          ? ((raw ?? {}) as Record<string, TwelveQuoteResponse>)
+          : { [missingProviderSymbols[0]]: raw as TwelveQuoteResponse };
+
+        for (const provider of missingProviderSymbols) {
+          const canonical = inverseMap.get(provider)!;
+          const data = map[provider];
+          if (!data || typeof data !== "object") {
+            rejectedSymbols.push(canonical);
+            continue;
+          }
+          // Seed per-symbol cache so subsequent callers (chart panel asking
+          // for one symbol, while Market Watch asks for a batch) hit cache.
+          put<TwelveQuoteResponse>(
+            {
+              tenantId: input.runtime.tenantId ?? null,
+              providerKey: this.key,
+              kind: "quote",
+              key: provider,
+            },
+            data,
+            defaultTtl("quote"),
+          );
+          cachedQuotes.set(canonical, this.normalizeQuoteResponse({ symbol: canonical, data, config }));
+        }
+      } catch {
+        for (const canonical of missing) rejectedSymbols.push(canonical);
+      }
+    }
+
+    const quotes = symbols
+      .map((c) => cachedQuotes.get(c))
+      .filter((q): q is ReturnType<typeof normalizeQuoteSnapshot> => Boolean(q));
+
+    const latencyMs = batchLatencyMs;
+    const detail = rejectedSymbols.length
+      ? `${rejectedSymbols.length} quote(s) missing in batch: ${rejectedSymbols.join(",")}`
+      : quotes.length === 0
         ? "No Twelve Data quotes available"
         : undefined;
 
     return {
       provider: this.getCapabilities(),
-      quotes: fulfilled.map((result) => result.value.quote),
+      quotes,
       health: evaluateProviderHealth({
         providerKey: this.key,
-        latencyMs,
+        latencyMs: latencyMs || null,
         staleAfterMs: config.staleAfterMs,
-        degraded: fulfilled.length === 0 || rejected.length > 0,
+        degraded: quotes.length === 0 || rejectedSymbols.length > 0,
         detail,
       }),
     };
@@ -293,17 +397,32 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
 
   async getOHLC(input: OHLCRequest) {
     const providerSymbol = canonicalToTwelveSymbol(input.symbol, input.runtime);
-    const { data, latencyMs, staleAfterMs } = await this.fetchJson<TwelveTimeSeriesResponse>(
-      input.runtime,
-      "time_series",
+    const cacheKey = `${providerSymbol}:${input.interval}:${input.limit}`;
+
+    const { value, cached } = await getOrFetch<{ data: TwelveTimeSeriesResponse; latencyMs: number; staleAfterMs: number }>(
       {
-        symbol: providerSymbol,
-        interval: TWELVE_INTERVAL_MAP[input.interval],
-        outputsize: input.limit,
-        order: "ASC",
-        timezone: "UTC",
+        tenantId: input.runtime.tenantId ?? null,
+        providerKey: this.key,
+        kind: "ohlc",
+        key: cacheKey,
+      },
+      defaultTtl("ohlc", input.interval),
+      async () => {
+        const { data, latencyMs, staleAfterMs } = await this.fetchJson<TwelveTimeSeriesResponse>(
+          input.runtime,
+          "time_series",
+          {
+            symbol: providerSymbol,
+            interval: TWELVE_INTERVAL_MAP[input.interval],
+            outputsize: input.limit,
+            order: "ASC",
+            timezone: "UTC",
+          },
+        );
+        return { data, latencyMs, staleAfterMs };
       },
     );
+    const { data, latencyMs, staleAfterMs } = value;
 
     const values = data.values ?? [];
     if (values.length === 0) {
@@ -330,7 +449,7 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
       }),
       health: evaluateProviderHealth({
         providerKey: this.key,
-        latencyMs,
+        latencyMs: cached ? 0 : latencyMs,
         staleAfterMs,
       }),
     };
@@ -385,10 +504,27 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
       };
     }
 
-    const { data, latencyMs, staleAfterMs } = await this.fetchJson<TwelveSymbolSearchResponse>(input.runtime, "symbol_search", {
-      symbol: query,
-      outputsize: config.searchLimit,
-    });
+    // Symbol-lookup TTL is 1h — symbol metadata barely changes, and search
+    // endpoints are billed per-call. Keying by (normalized query, limit).
+    const lookupCacheKey = `${query.toLowerCase()}:${config.searchLimit}`;
+    const { value: lookupValue, cached: lookupCached } = await getOrFetch<{ data: TwelveSymbolSearchResponse; latencyMs: number; staleAfterMs: number }>(
+      {
+        tenantId: input.runtime.tenantId ?? null,
+        providerKey: this.key,
+        kind: "symbol",
+        key: lookupCacheKey,
+      },
+      defaultTtl("symbol"),
+      async () => {
+        const out = await this.fetchJson<TwelveSymbolSearchResponse>(input.runtime, "symbol_search", {
+          symbol: query,
+          outputsize: config.searchLimit,
+        });
+        return { data: out.data, latencyMs: out.latencyMs, staleAfterMs: out.staleAfterMs };
+      },
+    );
+    const { data, staleAfterMs } = lookupValue;
+    const latencyMs = lookupCached ? 0 : lookupValue.latencyMs;
 
     const candidateCodes = (data.data ?? [])
       .map((entry) => toCanonicalSymbol(entry.symbol))
