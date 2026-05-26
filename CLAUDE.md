@@ -2,7 +2,7 @@
 
 > Pinned facts that must not be re-derived or guessed each session. If anything
 > here changes in reality, update this file FIRST, then propagate.
-> Last verified: 2026-05-26 against `ATH-Trader-Live-Portals-Go-Operational-Runbook-2026-05-21.md` and `HANDOFF-AJ-GS-AJJU.md`.
+> Last verified: 2026-05-26 — Gate 3 closed end-to-end on BRK-1001 (smoke test `freshness=fresh`). Project memory file now tracked in git.
 
 ## Identity
 
@@ -33,7 +33,7 @@
 
 | Tenant ID    | Name    | Realm scope                                   | Lifecycle    | Environment | Notes                                                |
 |--------------|---------|-----------------------------------------------|--------------|-------------|------------------------------------------------------|
-| `BRK-1001`   | Toyota  | BROKER + CLIENT                                | ACTIVE       | PROD        | First live paying-like tenant. Bound to FP-TWELVEDATA (legacy row, credentialRef=NULL → broken). Rebind to FP-TWELVE pending via `rebind-brk1001-to-fp-twelve.ts` (2026-05-26). |
+| `BRK-1001`   | Toyota  | BROKER + CLIENT                                | ACTIVE       | PROD        | First live paying-like tenant. Bound to `FP-TWELVE` (active+default) since 2026-05-26 (migration: `rebind-brk1001-to-fp-twelve.ts`). Legacy `FP-TWELVEDATA` binding disabled, reason `migrated-to-FP-TWELVE-2026-05-26`. End-to-end smoke test passes with `freshness=fresh` on quote + OHLC. |
 | `BRK-QA-001` | QA      | INFRAOS (admin) + BROKER (admin) + CLIENT      | QA_REVIEW    | PROD        | Prod-safe QA tenant. Created 2026-05-26 by `qa-tenant-bootstrap.ts`. Bound to `FP-TWELVE` + `LP-01`. primaryDomain=`qa.rahmahbox.com`. |
 | `ZRT-2001`   | Zerith  | (legacy / reference in `release-invariants.ts`)| (read code)  | PROD        | Used by some launch-grade diagnostics.               |
 
@@ -43,10 +43,13 @@
 
 - **Canonical key**: `twelve-data` (the constant `TWELVE_ONLY_PROVIDER_KEY` in `src/lib/runtime-mode.ts:20` — NOT an env var).
 - **Provider row ID**: `FP-TWELVE` (env-overridable via `TWELVE_FEED_PROVIDER_ID`). This is the canonical row.
-- **Legacy row still in prod**: `FP-TWELVEDATA`. Same `providerKey=twelve-data`, BUT `credentialRef=NULL` (verified 2026-05-26 via `inspect-feed-providers.ts`). This is why BRK-1001's smoke test fails with "Credential reference is not configured for provider twelve-data". Migration script `scripts/rebind-brk1001-to-fp-twelve.ts` was written 2026-05-26 to rebind BRK-1001 from FP-TWELVEDATA → FP-TWELVE. After that runs, FP-TWELVEDATA stays in the DB (audit/history) but has no active tenant binding.
-- **API key env var**: `TWELVE_DATA_API_KEY` (env-guard hard-requires it in prod).
-- **Plan minimum**: Grow (free tier 8 req/min chokes). Need WS slots ≥ 3 for sub-minute ticks.
-- **Strict prod hard-lock**: only `twelve-data` is permitted. MT5 connector, FastForex, IQFeed, and the internal simulated provider are gated behind `SystemConfig` flags that default to false.
+- **Legacy row still in prod**: `FP-TWELVEDATA`. Same `providerKey=twelve-data`, but its TenantFeedBinding to BRK-1001 was disabled 2026-05-26 with reason `migrated-to-FP-TWELVE-2026-05-26`. Row kept for audit/history; no active tenant binding.
+- **API key env var**: `TWELVE_DATA_API_KEY` (env-guard hard-requires it in prod). NOTE: `vercel env pull` strips this value (known CLI bug for keys containing special chars — pulls as `=""`). When the key is needed locally, copy it from the Vercel dashboard.
+- **Current plan**: basic (free, 8 req/min). Confirmed 2026-05-26 via `inspect-twelve-data-plan.ts`. `last_quote_at` IS returned but is **minute-aligned** (rounded down to the minute boundary). Max apparent age of a quote is ~60s.
+- **Plan upgrade target**: Grow tier — gives sub-minute ticks + WS slots ≥ 3. When upgrading, drop `FP-TWELVE.runtimeConfig.staleAfterMs` back to 15_000–30_000 from current 90_000 (see freshness config below).
+- **Strict prod hard-lock**: only `twelve-data` is permitted. MT5 connector, FastForex, IQFeed, and the internal simulated provider are gated behind `SystemConfig` flags that default to false (`mt5_connector_prod_eligible`, `fastforex_prod_eligible`, `iqfeed_prod_eligible`).
+- **`FP-TWELVE.runtimeConfig.staleAfterMs = 90_000`** (set 2026-05-26 by `set-fp-twelve-stale-after-ms.ts`). Code default in `src/lib/market-data/types.ts:106` is `15_000`. The override is necessary because basic-tier Twelve Data returns minute-aligned timestamps and OHLC `lastTs` is 1-2 min behind by definition. With 90s threshold: fresh ≤ 90s, stale 90–180s, expired > 180s. Revert when upgrading to Grow tier.
+- **FX `updatedAt` source order** (after fix shipped in commit `cc7885b`): `last_quote_at` → `timestamp` → `datetime`. Original code preferred `datetime` first, which for FX is a date-only string ("2026-05-26") that collapses to midnight UTC and made every quote look 9-24h stale. See `src/lib/market-data/providers/twelve-data.ts` for the three-way fallback.
 
 ## Single-key unified architecture (the design Gaurav explicitly asked for)
 
@@ -162,10 +165,10 @@ All five paths flow through `resolveConfiguredMarketDataRuntime({ tenantId, allo
   - [x] 2.4 qa-tenant-bootstrap REAL run — created BRK-QA-001 with FP-TWELVE + LP-01 bindings, lifecycle=QA_REVIEW, primaryDomain=qa.rahmahbox.com
   - [x] 2.5 Seeded three QA users (2026-05-26). Realm/email/password mapping stored in Gaurav's password manager. TOTP secrets exist in DB but not enrolled — QA tenant is the fallback only, primary testing uses BRK-1001.
   - [x] 2.6 Symbol coverage verified — EURUSD/GBPUSD/XAUUSD/BTCUSD all ACTIVE in SymbolMaster, lot bounds populated via `set-qa-symbol-lot-bounds.ts`. BTCUSD.health=DELAYED (freshness threshold may be too aggressive for crypto — re-check after feed runs 1h).
-- [~] Gate 3 — Deploy verification. Smoke-test endpoint already deployed at /api/internal/smoke-test (Bearer-gated by INTERNAL_SMOKE_TEST_TOKEN). About to be hit.
-- [ ] Gate 4 — Feed pipeline sanity
-- [ ] Gate 5 — Trade execution sanity
-- [ ] Gate 6 — Failure-mode safety net
+- [x] **Gate 3** — Deploy verification. Closed 2026-05-26. Smoke-test endpoint at `/api/internal/smoke-test` (Bearer-gated by `INTERNAL_SMOKE_TEST_TOKEN`) returns HTTP 200 with all 5 steps `ok: true`. Both `market.quote.EURUSD` and `market.ohlc.EURUSD.1m` report `freshness: "fresh"`. Required fixes: (a) Twelve Data `updatedAt` source order fix (commit `cc7885b`), (b) commit smoke-test route which had been untracked (commit `33d680b`), (c) widen `FP-TWELVE.runtimeConfig.staleAfterMs` to 90_000 (script + commit `600e1fc`).
+- [ ] Gate 4 — Feed pipeline sanity (broker + client portal UI exercise)
+- [ ] Gate 5 — Trade execution sanity (BRK-1001 micro lot, Phase C-Test client)
+- [ ] Gate 6 — Failure-mode safety net (revoke key, observe degradation, restore)
 
 ## Live-tenant users (BRK-1001 / Toyota) — verified 2026-05-26 via `show-brk1001-users.ts`
 
