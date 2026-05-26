@@ -1,0 +1,29 @@
+diff --git a/src/lib/market-data/providers/twelve-data.ts b/src/lib/market-data/providers/twelve-data.ts
+--- a/src/lib/market-data/providers/twelve-data.ts
++++ b/src/lib/market-data/providers/twelve-data.ts
+@@ -17,6 +17,7 @@ type TwelveQuoteResponse = {
+   exchange?: string;
+   currency?: string;
+   datetime?: string;
+   timestamp?: number | string;
++  last_quote_at?: number | string;
+   open?: string;
+   high?: string;
+   low?: string;
+@@ -239,7 +240,16 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
+       const spread = data.bid && data.ask
+         ? Math.max(0, toFiniteNumber(data.ask) - toFiniteNumber(data.bid))
+         : deriveSpread(last, config.derivedSpreadBps);
+-      const updatedAt = data.datetime ? toIsoTimestamp(data.datetime) : toIsoTimestamp(data.timestamp ?? null);
++      // Prefer last_quote_at (live tick epoch). Fall back to timestamp (session
++      // open epoch), and only use datetime as a last resort - for FX, Twelve
++      // Data returns datetime as a date-only string ("2026-05-26") which
++      // collapses to midnight UTC and looks 9-24h stale.
++      const updatedAt = data.last_quote_at
++        ? toIsoTimestamp(data.last_quote_at)
++        : data.timestamp
++          ? toIsoTimestamp(data.timestamp)
++          : toIsoTimestamp(data.datetime ?? null);
+       return {
+         latencyMs,
+         quote: normalizeQuoteSnapshot({
