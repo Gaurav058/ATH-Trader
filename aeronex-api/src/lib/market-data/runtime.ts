@@ -5,6 +5,7 @@ import { InternalSimulatedMarketDataAdapter } from "@/lib/market-data/providers/
 import { TwelveDataMarketDataAdapter } from "@/lib/market-data/providers/twelve-data";
 import { Mt5ConnectorMarketDataAdapter, MT5_CONNECTOR_PROVIDER_KEY } from "@/lib/market-data/providers/mt5-connector";
 import { FastForexMarketDataAdapter, FASTFOREX_MD_PROVIDER_KEY } from "@/lib/market-data/providers/fastforex";
+import { IqFeedMarketDataAdapter, IQFEED_PROVIDER_KEY } from "@/lib/market-data/providers/iqfeed";
 import type { MarketDataProviderAdapter, MarketDataProviderRuntimeContext, RuntimeEnvironment } from "@/lib/market-data/adapter";
 import { isProdStrict, TWELVE_ONLY_PROVIDER_KEY, isProviderAllowedInProd } from "@/lib/runtime-mode";
 import { decryptCredential } from "@/lib/crypto/credential-cipher";
@@ -71,6 +72,13 @@ export function ensureMarketDataRegistry() {
   // registries because execution and quoting use different surfaces.
   if (!hasMarketDataProvider(FASTFOREX_MD_PROVIDER_KEY)) {
     registerMarketDataProvider(new FastForexMarketDataAdapter());
+  }
+  // IQFeed (DTN) MD adapter — FX-only trial feed via a Windows-host bridge.
+  // The bridge wraps IQConnect.exe's localhost TCP sockets and exposes the
+  // contract documented in docs/IQFEED_BRIDGE_CONTRACT.md. Scope is restricted
+  // to FX symbols at both the bridge (HTTP 422) and the adapter (allow-list).
+  if (!hasMarketDataProvider(IQFEED_PROVIDER_KEY)) {
+    registerMarketDataProvider(new IqFeedMarketDataAdapter());
   }
   registryInitialized = true;
 }
@@ -292,7 +300,8 @@ export async function resolveConfiguredMarketDataRuntime(args: {
   const providerKey = runtime.providerKey;
 
   // HARD LOCK: in strict production, the only permitted runtime providers are
-  // Twelve Data and (when its switch is ON) the MT5 Connector.
+  // Twelve Data (always), and the MT5 Connector / FastForex / IQFeed adapters
+  // when their respective SystemConfig switches are ON.
   if (prodStrict && !(await isProviderAllowedInProd(providerKey))) {
     throw new ProviderNotAllowedInProdError(providerKey, "non-twelve-provider");
   }

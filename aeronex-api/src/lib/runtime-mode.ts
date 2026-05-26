@@ -20,17 +20,19 @@ export function isProdStrict(): boolean {
 export const TWELVE_ONLY_PROVIDER_KEY = "twelve-data";
 export const MT5_CONNECTOR_PROVIDER_KEY = "mt5-connector";
 export const FASTFOREX_PROVIDER_KEY = "fastforex";
+export const IQFEED_PROVIDER_KEY = "iqfeed";
 
 /**
  * In strict production, the permitted live market-data providerKeys are:
  *   - `twelve-data`: always allowed (primary feed).
  *   - `mt5-connector`: gated behind `mt5_connector_prod_eligible` SystemConfig.
  *   - `fastforex`: gated behind `fastforex_prod_eligible` SystemConfig.
+ *   - `iqfeed`: gated behind `iqfeed_prod_eligible` SystemConfig (FX-only trial).
  *
  * Any other provider — including `internal-simulated` — is rejected.
  *
- * NOTE: this function is async because the MT5/FastForex gates are DB-backed.
- * Callers must `await` accordingly.
+ * NOTE: this function is async because the MT5/FastForex/IQFeed gates are
+ * DB-backed. Callers must `await` accordingly.
  */
 export async function isProviderAllowedInProd(
   providerKey: string | null | undefined,
@@ -44,6 +46,10 @@ export async function isProviderAllowedInProd(
   if (providerKey === FASTFOREX_PROVIDER_KEY) {
     const { getSystemConfigBool } = await import("@/lib/system-config");
     return getSystemConfigBool("fastforex_prod_eligible", false);
+  }
+  if (providerKey === IQFEED_PROVIDER_KEY) {
+    const { getSystemConfigBool } = await import("@/lib/system-config");
+    return getSystemConfigBool("iqfeed_prod_eligible", false);
   }
   return false;
 }

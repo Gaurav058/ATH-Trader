@@ -45,6 +45,132 @@ async function main() {
     skipDuplicates: true,
   });
 
+  // ── MT5 Client Terminal connector (FP-MT5-01) ─────────────────
+  // Same-server bridge into a Windows MT5 terminal. Provides quotes,
+  // OHLC bars, and symbol metadata ONLY — no order routing, no positions,
+  // no balances. Default posture: enabled=false, mode=STANDBY. Operators
+  // flip these via InfraOS once the bridge host + env vars are configured.
+  //
+  // Runtime resolution (see lib/market-data/providers/mt5-connector.ts):
+  //   baseUrl: runtimeConfig.baseUrl ?? process.env.MT5_CONNECTOR_BASE_URL
+  //   token:   credentialSecret (decrypted) → credentialRef → process.env.MT5_CONNECTOR_TOKEN
+  //
+  // Prod gate: getSystemConfigBool("mt5_connector_prod_eligible", false).
+  // The row's mere existence does NOT enable production consumption.
+  //
+  // Upsert semantics: on re-seed we only refresh providerKey + capabilityFlags
+  // (the contract the adapter relies on). We leave runtimeConfig, credentialRef,
+  // enabled, mode, and state alone so that operator-applied changes survive
+  // a re-run of `prisma db seed`.
+  await prisma.feedProvider.upsert({
+    where: { id: "FP-MT5-01" },
+    update: {
+      providerKey: "mt5-connector",
+      capabilityFlags: {
+        quotes: true,
+        ohlc: true,
+        symbolLookup: true,
+        healthCheck: true,
+        streaming: false,
+      },
+    },
+    create: {
+      id: "FP-MT5-01",
+      name: "MT5 Client Terminal (same-server bridge)",
+      providerKey: "mt5-connector",
+      credentialRef: process.env.MT5_CONNECTOR_TOKEN_REF ?? "env:MT5_CONNECTOR_TOKEN",
+      runtimeConfig: {
+        baseUrl: process.env.MT5_CONNECTOR_BASE_URL ?? null,
+        requestTimeoutMs: 4000,
+        staleAfterMs: 5000,
+        probeSymbol: "EURUSD",
+      },
+      capabilityFlags: {
+        quotes: true,
+        ohlc: true,
+        symbolLookup: true,
+        healthCheck: true,
+        streaming: false,
+      },
+      enabled: false,
+      mode: "STANDBY",
+      state: "UNKNOWN",
+      latencyMs: 0,
+      uptimePct: 0,
+      tickDelayMs: 0,
+      symbols: 0,
+      qualityScore: 0,
+    },
+  });
+
+  // ── IQFeed (DTN) bridge — FX-only trial (FP-IQF-01) ───────────
+  // Windows-host bridge wrapping IQConnect.exe's localhost TCP sockets and
+  // exposing the REST contract documented in docs/IQFEED_BRIDGE_CONTRACT.md.
+  // Scope is restricted to FX symbols (incl. spot metals XAU/XAG) at BOTH
+  // layers: the bridge returns HTTP 422 for non-FX symbols, and the adapter
+  // enforces a hard-coded FX allow-list. Default posture: enabled=false,
+  // mode=STANDBY. Operators flip these via InfraOS → Feed Bridge once the
+  // bridge host + env vars are configured.
+  //
+  // Runtime resolution (see lib/market-data/providers/iqfeed.ts):
+  //   baseUrl: runtimeConfig.baseUrl ?? process.env.IQFEED_BRIDGE_BASE_URL
+  //   token:   credentialSecret (decrypted) → credentialRef → process.env.IQFEED_BRIDGE_TOKEN
+  //
+  // Prod gate: getSystemConfigBool("iqfeed_prod_eligible", false).
+  // The row's mere existence does NOT enable production consumption — the
+  // runtime registry's HARD LOCK (lib/market-data/runtime.ts) blocks the
+  // provider until the SystemConfig flag is "true".
+  //
+  // runtimeConfig.scope = "FX_ONLY" is a tripwire marker: the bridge MUST
+  // return scope === "FX_ONLY" in /health and /symbols; any mismatch surfaces
+  // as DEGRADED via evaluateProviderHealth so operators can spot a trial
+  // expansion or misconfiguration without redeploying.
+  //
+  // Upsert semantics: on re-seed we refresh providerKey + capabilityFlags only,
+  // leaving runtimeConfig, credentialRef, enabled, mode, and state alone so
+  // operator-applied changes survive a re-run of `prisma db seed`.
+  await prisma.feedProvider.upsert({
+    where: { id: "FP-IQF-01" },
+    update: {
+      providerKey: "iqfeed",
+      capabilityFlags: {
+        quotes: true,
+        ohlc: true,
+        symbolLookup: true,
+        healthCheck: true,
+        streaming: false,
+      },
+    },
+    create: {
+      id: "FP-IQF-01",
+      name: "IQFeed (DTN) — FX trial bridge",
+      providerKey: "iqfeed",
+      credentialRef: process.env.IQFEED_BRIDGE_TOKEN_REF ?? "env:IQFEED_BRIDGE_TOKEN",
+      runtimeConfig: {
+        baseUrl: process.env.IQFEED_BRIDGE_BASE_URL ?? null,
+        requestTimeoutMs: 4000,
+        staleAfterMs: 5000,
+        probeSymbol: "EURUSD",
+        scope: "FX_ONLY",
+      },
+      capabilityFlags: {
+        quotes: true,
+        ohlc: true,
+        symbolLookup: true,
+        healthCheck: true,
+        streaming: false,
+      },
+      enabled: false,
+      mode: "STANDBY",
+      state: "UNKNOWN",
+      latencyMs: 0,
+      uptimePct: 0,
+      tickDelayMs: 0,
+      symbols: 0,
+      qualityScore: 0,
+    },
+  });
+
   // ── LPs ─────────────────────────────────────────────────────
   await prisma.liquidityProvider.createMany({
     data: [
