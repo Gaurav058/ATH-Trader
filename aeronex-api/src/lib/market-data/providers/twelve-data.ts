@@ -11,7 +11,7 @@ import { evaluateProviderHealth } from "@/lib/market-data/health";
 import { normalizeOHLCSeries, normalizeQuoteSnapshot, normalizeSymbolResolution } from "@/lib/market-data/normalize";
 import { DEFAULT_STALE_AFTER_MS, SUPPORTED_MARKET_DATA_INTERVALS } from "@/lib/market-data/types";
 import { getOrFetch, defaultTtl, peek, put } from "@/lib/market-data/cache";
-import { recordTwelveDataCall } from "@/lib/market-data/credit-budget";
+import { isCreditBudgetExhausted, recordTwelveDataCall } from "@/lib/market-data/credit-budget";
 
 type TwelveQuoteResponse = {
   symbol?: string;
@@ -329,13 +329,41 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
       // Batched upstream call: one HTTP request for all cache-missed symbols.
       const missingProviderSymbols = missing.map((c) => symbolMap.get(c)!);
 
-      try {
-        const { data: raw, latencyMs } = await this.fetchJson<unknown>(
-          input.runtime,
-          "quote",
-          { symbol: missingProviderSymbols.join(",") },
-        );
-        batchLatencyMs = latencyMs;
+      // Check if credit budget is exhausted. If so, fall back to stale cache.
+      if (await isCreditBudgetExhausted()) {
+        console.warn("[twelve-data] credit budget exhausted; serving stale cache", {
+          kind: "quote",
+          missingSymbols: missing.join(","),
+          tenantId: input.runtime.tenantId ?? "-",
+        });
+
+        // Try to serve stale-cached entries for missing symbols.
+        for (const canonical of missing) {
+          const provider = symbolMap.get(canonical)!;
+          const staleHit = peek<TwelveQuoteResponse>({
+            tenantId: input.runtime.tenantId ?? null,
+            providerKey: this.key,
+            kind: "quote",
+            key: provider,
+          });
+          if (staleHit) {
+            cachedQuotes.set(canonical, this.normalizeQuoteResponse({
+              symbol: canonical,
+              data: staleHit.value,
+              config,
+            }));
+          } else {
+            rejectedSymbols.push(canonical);
+          }
+        }
+      } else {
+        try {
+          const { data: raw, latencyMs } = await this.fetchJson<unknown>(
+            input.runtime,
+            "quote",
+            { symbol: missingProviderSymbols.join(",") },
+          );
+          batchLatencyMs = latencyMs;
 
         // Twelve Data returns one of two shapes:
         //   • single symbol → flat TwelveQuoteResponse
@@ -366,8 +394,9 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
           );
           cachedQuotes.set(canonical, this.normalizeQuoteResponse({ symbol: canonical, data, config }));
         }
-      } catch {
-        for (const canonical of missing) rejectedSymbols.push(canonical);
+        } catch {
+          for (const canonical of missing) rejectedSymbols.push(canonical);
+        }
       }
     }
 
@@ -399,7 +428,10 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
     const providerSymbol = canonicalToTwelveSymbol(input.symbol, input.runtime);
     const cacheKey = `${providerSymbol}:${input.interval}:${input.limit}`;
 
-    const { value, cached } = await getOrFetch<{ data: TwelveTimeSeriesResponse; latencyMs: number; staleAfterMs: number }>(
+    // Check credit budget before initiating fetch. If exhausted, rely on cache.
+    const budgetExhausted = await isCreditBudgetExhausted();
+
+    const { value, cached, stale } = await getOrFetch<{ data: TwelveTimeSeriesResponse; latencyMs: number; staleAfterMs: number }>(
       {
         tenantId: input.runtime.tenantId ?? null,
         providerKey: this.key,
@@ -408,6 +440,28 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
       },
       defaultTtl("ohlc", input.interval),
       async () => {
+        if (budgetExhausted) {
+          // Budget exhausted. Try to return stale cache; if none exists, throw error.
+          const staleHit = peek<{ data: TwelveTimeSeriesResponse; latencyMs: number; staleAfterMs: number }>({
+            tenantId: input.runtime.tenantId ?? null,
+            providerKey: this.key,
+            kind: "ohlc",
+            key: cacheKey,
+          });
+          if (staleHit?.value) {
+            console.warn("[twelve-data] credit budget exhausted; serving stale OHLC cache", {
+              kind: "ohlc",
+              symbol: input.symbol,
+              interval: input.interval,
+              tenantId: input.runtime.tenantId ?? "-",
+            });
+            return staleHit.value;
+          }
+          throw new Error(
+            `Twelve Data credit budget exhausted and no cached OHLC available for ${input.symbol} ${input.interval}`,
+          );
+        }
+
         const { data, latencyMs, staleAfterMs } = await this.fetchJson<TwelveTimeSeriesResponse>(
           input.runtime,
           "time_series",
@@ -449,7 +503,7 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
       }),
       health: evaluateProviderHealth({
         providerKey: this.key,
-        latencyMs: cached ? 0 : latencyMs,
+        latencyMs: cached || stale ? 0 : latencyMs,
         staleAfterMs,
       }),
     };
@@ -507,7 +561,11 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
     // Symbol-lookup TTL is 1h — symbol metadata barely changes, and search
     // endpoints are billed per-call. Keying by (normalized query, limit).
     const lookupCacheKey = `${query.toLowerCase()}:${config.searchLimit}`;
-    const { value: lookupValue, cached: lookupCached } = await getOrFetch<{ data: TwelveSymbolSearchResponse; latencyMs: number; staleAfterMs: number }>(
+
+    // Check credit budget before initiating fetch. If exhausted, rely on cache.
+    const budgetExhausted = await isCreditBudgetExhausted();
+
+    const { value: lookupValue, cached: lookupCached, stale: lookupStale } = await getOrFetch<{ data: TwelveSymbolSearchResponse; latencyMs: number; staleAfterMs: number }>(
       {
         tenantId: input.runtime.tenantId ?? null,
         providerKey: this.key,
@@ -516,6 +574,27 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
       },
       defaultTtl("symbol"),
       async () => {
+        if (budgetExhausted) {
+          // Budget exhausted. Try to return stale cache; if none exists, throw error.
+          const staleHit = peek<{ data: TwelveSymbolSearchResponse; latencyMs: number; staleAfterMs: number }>({
+            tenantId: input.runtime.tenantId ?? null,
+            providerKey: this.key,
+            kind: "symbol",
+            key: lookupCacheKey,
+          });
+          if (staleHit?.value) {
+            console.warn("[twelve-data] credit budget exhausted; serving stale symbol search cache", {
+              kind: "symbol",
+              query,
+              tenantId: input.runtime.tenantId ?? "-",
+            });
+            return staleHit.value;
+          }
+          throw new Error(
+            `Twelve Data credit budget exhausted and no cached symbol search available for "${query}"`,
+          );
+        }
+
         const out = await this.fetchJson<TwelveSymbolSearchResponse>(input.runtime, "symbol_search", {
           symbol: query,
           outputsize: config.searchLimit,
@@ -524,7 +603,7 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
       },
     );
     const { data, staleAfterMs } = lookupValue;
-    const latencyMs = lookupCached ? 0 : lookupValue.latencyMs;
+    const latencyMs = lookupCached || lookupStale ? 0 : lookupValue.latencyMs;
 
     const candidateCodes = (data.data ?? [])
       .map((entry) => toCanonicalSymbol(entry.symbol))

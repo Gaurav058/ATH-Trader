@@ -28,8 +28,9 @@
  *   • runtimeConfig.probeSymbol = "EUR/USD"
  *       Already the default in code, but pinning explicitly for clarity.
  *
- * Idempotent — merges with the existing runtimeConfig (does NOT clobber
- * staleAfterMs or anything else already set). Re-runs are safe.
+ * Idempotent for symbol aliases; resets maxHz and probeSymbol to target
+ * values on every run. Merges symbol aliases with existing runtimeConfig
+ * (does NOT clobber staleAfterMs or other fields). Re-runs are safe.
  *
  * Usage:
  *   npx tsx scripts/set-fp-twelve-symbol-aliases.ts          # apply
