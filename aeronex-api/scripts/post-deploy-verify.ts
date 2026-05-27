@@ -212,12 +212,14 @@ async function main() {
     });
 
     const brk1001Active =
-      brk1001.lifecycle === "ONBOARDING" || brk1001.lifecycle === "ACTIVE";
+      brk1001.lifecycle === "ONBOARDING" ||
+      brk1001.lifecycle === "READY" ||
+      brk1001.lifecycle === "LIVE";
     logCheck({
       level: brk1001Active ? "info" : "error",
       check: "brk1001_lifecycle",
       ok: brk1001Active,
-      expected: "ONBOARDING or ACTIVE",
+      expected: "ONBOARDING, READY, or LIVE",
       actual: brk1001.lifecycle,
       reason:
         brk1001.lifecycle === "SUSPENDED"
