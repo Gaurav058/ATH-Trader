@@ -73,7 +73,7 @@ export default function SymbolsPage() {
           {toast.msg}
         </div>
       )}
-      <PageHeader crumbs={["Risk & Monitoring", "Symbols"]} title="Symbol Risk Parameters" />
+      <PageHeader crumbs={["Risk & Monitoring", "Symbols"]} title="Symbol Watch" />
       <Card>
         <CardHeader title="Symbols" subtitle={`${symbols.length} symbols`} />
         <CardBody className="p-0">

@@ -312,7 +312,7 @@ export default function ReportsPage() {
       )}
       <PageHeader
         crumbs={["Reports", "Advanced Reports"]}
-        title="Advanced Reports Hub"
+        title="Advanced Reports"
         actions={
           <>
             <Button variant="outline" onClick={exportCSV}>

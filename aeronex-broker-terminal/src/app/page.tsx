@@ -71,7 +71,7 @@ export default function Dashboard() {
     <div className="space-y-4">
       <PageHeader
         crumbs={["Command Center", "Dashboard"]}
-        title="Operations Dashboard"
+        title="Dashboard"
         actions={
           <>
             <Button variant="outline" onClick={() => window.print()} title="Prints current dashboard view">Export</Button>

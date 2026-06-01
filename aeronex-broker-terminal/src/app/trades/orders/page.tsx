@@ -45,7 +45,7 @@ export default function Page() {
 
   return (
     <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Trades", "Orders"]} title="Pending Orders" actions={<Badge tone="neutral">{tradeData.length} pending</Badge>} />
+      <PageHeader crumbs={["Trades", "Orders"]} title="Orders" actions={<Badge tone="neutral">{tradeData.length} pending</Badge>} />
       {err && <div className="rounded border border-bad/40 bg-bad/10 p-2 text-bad text-xs">{err}</div>}
       {apiError && <div className="rounded border border-bad/40 bg-bad/10 p-2 text-bad text-xs">API error: {apiError.message}</div>}
 

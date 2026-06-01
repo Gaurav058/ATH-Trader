@@ -39,8 +39,8 @@ export default function RiskAnomaliesPage() {
   return (
     <div className="space-y-3">
       <PageHeader
-        crumbs={["Risk", "Audit Anomalies"]}
-        title="AI Anomaly Detection"
+        crumbs={["Risk & Monitoring", "AI Anomaly Detect"]}
+        title="AI Anomaly Detect"
         actions={
           <div className="flex gap-1">
             {(["1h", "6h", "24h", "7d"] as const).map(w => (

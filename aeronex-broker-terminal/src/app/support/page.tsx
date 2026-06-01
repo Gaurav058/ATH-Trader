@@ -110,7 +110,7 @@ export default function Page() {
   return (
     <div className="space-y-3">
       {toast && <div className="fixed bottom-4 right-4 z-[200] rounded border border-line bg-ink-700 px-4 py-2 text-xs text-fg shadow-xl">{toast}</div>}
-      <PageHeader crumbs={["Support", "Tickets"]} title="Support Tickets"
+      <PageHeader crumbs={["Support", "Support Tickets"]} title="Support Tickets"
         actions={
           <div className="flex items-center gap-2">
             {pendingAccountRequests > 0 && (

@@ -48,7 +48,7 @@ export default function Page() {
 
   return (
     <div className="space-y-3 p-4">
-      <PageHeader crumbs={["Money", "Credit / Bonus"]} title="Credit / Bonus Adjustments" actions={<Badge tone="bad">CRIT audit · 2-sign policy</Badge>} />
+      <PageHeader crumbs={["Money", "Credit / Bonus"]} title="Credit / Bonus" actions={<Badge tone="bad">CRIT audit · 2-sign policy</Badge>} />
       {err && <div className="rounded border border-bad/40 bg-bad/10 p-2 text-bad text-xs">{err}</div>}
 
       <Card>
