@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/shell/page-header";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiGet, apiPost, ApiError, getCsrfToken } from "@/lib/api-client";
 
 type Doc = { kind: string; filename: string; sizeKb?: number; file?: File };
 type Submission = {
@@ -56,7 +56,7 @@ export default function KycPage() {
           const res = await fetch("/api/uploads", {
             method: "POST",
             credentials: "include",
-            headers: { "x-csrf-token": "1" },
+            headers: { "x-csrf-token": getCsrfToken() ?? "" },
             body: formData,
           });
           if (!res.ok) throw new Error(`Upload failed for ${d.file.name}: ${res.statusText}`);

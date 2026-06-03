@@ -93,14 +93,17 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
   // Resolve the real accountId — shell context holds the display ID (e.g. "100234"),
   // but we need the Prisma UUID. Fetch accounts once and match.
   const [accountId, setAccountId] = React.useState<string>("");
+  const [accountLoading, setAccountLoading] = React.useState<boolean>(true);
   React.useEffect(() => {
+    setAccountLoading(true);
     apiGet<ApiAccount[]>("/api/accounts")
       .then((accts) => {
         // Try to match by the shell's account string (could be id or code)
         const match = accts.find((a) => a.id === account || a.id.includes(account));
         setAccountId(match?.id ?? accts[0]?.id ?? "");
       })
-      .catch(() => { /* offline — will error on submit */ });
+      .catch(() => { /* offline — surfaces at submit */ })
+      .finally(() => setAccountLoading(false));
   }, [account]);
 
   async function submit() {
@@ -109,7 +112,16 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
     try {
       const vol = parseFloat(volume);
       if (isNaN(vol) || vol <= 0) throw new Error("Invalid volume");
-      if (!accountId) throw new Error("No trading account available — open an account first");
+      if (accountLoading) {
+        setState("error");
+        setErrorMsg("Loading your account… try again in a moment.");
+        return;
+      }
+      if (!accountId) {
+        setState("error");
+        setErrorMsg("No trading account on file. Open an account from Profile → Accounts.");
+        return;
+      }
 
       // Build payload matching the API's Zod schema:
       // { accountId, symbol, side, volume, openPrice?, sl?, tp? }
@@ -239,10 +251,14 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
                 variant={side === "BUY" ? "brand" : "danger"}
                 size="md"
                 onClick={submit}
-                disabled={state === "submitting" || cooldownSec > 0}
+                disabled={state === "submitting" || cooldownSec > 0 || accountLoading || !accountId}
               >
                 {state === "submitting"
                   ? "Placing…"
+                  : accountLoading
+                  ? "Loading account…"
+                  : !accountId
+                  ? "No account"
                   : cooldownSec > 0
                   ? `Wait ${cooldownSec}s`
                   : `${side} ${volume} ${symbol}`}

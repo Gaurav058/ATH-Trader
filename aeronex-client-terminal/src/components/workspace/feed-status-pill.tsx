@@ -25,7 +25,7 @@ import * as React from "react";
 // Server-side constant; duplicated here so we don't import a server module
 // into a client component. If the server bumps the stale-after window,
 // update this value in lockstep.
-const STALE_AFTER_MS = 15_000;
+const STALE_AFTER_MS = 90_000;
 const LAGGING_AFTER_MS = 5_000;
 const POLL_MS = 5_000;
 const PROBE_SYMBOL = "EURUSD";
