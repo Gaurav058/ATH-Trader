@@ -27,7 +27,7 @@ import * as React from "react";
 // update this value in lockstep.
 const STALE_AFTER_MS = 90_000;
 const LAGGING_AFTER_MS = 5_000;
-const POLL_MS = 5_000;
+const POLL_MS = 30_000;
 const PROBE_SYMBOL = "EURUSD";
 
 type QuoteRow = { symbol: string; updatedAt: string };
