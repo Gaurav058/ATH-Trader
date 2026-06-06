@@ -2,24 +2,26 @@ import { authorize, json, json400, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isC
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import * as crypto from "crypto";
-import * as fs from "fs";
-import * as path from "path";
-
-// Upload directory — in production, replace with S3/R2 presigned URL flow
-const UPLOAD_DIR = process.env.UPLOAD_DIR ?? path.join(process.cwd(), "uploads");
-
-// Ensure upload directory exists
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
+import { put } from "@vercel/blob";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 
 /**
  * POST /api/uploads
- * Accepts multipart form data with a single file + metadata fields.
- * Returns { url, filename, size, contentType }
+ *
+ * Accepts multipart form data with a single file + metadata fields and
+ * stores it in Vercel Blob. Vercel's serverless filesystem is read-only,
+ * so the previous fs.writeFileSync approach was guaranteed to fail with
+ * EROFS in production — see incident 2026-06-04.
+ *
+ * Returns { url, filename, size, contentType } where `url` is an auth-
+ * protected proxy URL (/api/uploads/{id}). The raw Blob URL is never
+ * sent to clients — @vercel/blob only supports access:"public" (URLs
+ * are random but publicly fetchable by anyone holding the URL). KYC
+ * documents and deposit proofs are PII under our compliance posture,
+ * so viewing is gated through the proxy at /api/uploads/[id] which
+ * enforces session auth + tenant scope before streaming bytes back.
  */
 export async function POST(req: Request) {
   const ctx = await authorize(req, {
@@ -43,23 +45,44 @@ export async function POST(req: Request) {
     return json400(`File type not allowed. Accepted: ${ALLOWED_TYPES.join(", ")}`);
   }
 
-  // Generate safe filename: tenantId/uuid.ext
+  // Fail fast if Vercel Blob isn't provisioned — clearer than letting
+  // put() throw with an opaque message.
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    return json(
+      { error: "Upload backend not configured (BLOB_READ_WRITE_TOKEN missing)" },
+      { status: 500 },
+    );
+  }
+
+  // Generate safe blob path: tenants/{tenantId}/{uuid}.{ext}
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "bin";
   const safeExt = ["jpg", "jpeg", "png", "webp", "pdf"].includes(ext) ? ext : "bin";
   const fileId = crypto.randomUUID();
-  const tenantDir = path.join(UPLOAD_DIR, ctx.tenantId!);
-  if (!fs.existsSync(tenantDir)) {
-    fs.mkdirSync(tenantDir, { recursive: true });
+  const blobPath = `tenants/${ctx.tenantId}/${fileId}.${safeExt}`;
+
+  // Upload to Vercel Blob. We catch and surface failures explicitly so
+  // the client sees a usable 502 instead of a generic 500.
+  let blob;
+  try {
+    const buffer = Buffer.from(await file.arrayBuffer());
+    blob = await put(blobPath, buffer, {
+      access: "public",
+      contentType: file.type,
+      addRandomSuffix: false,
+      token: process.env.BLOB_READ_WRITE_TOKEN,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return json(
+      { error: "Blob upload failed", detail: message },
+      { status: 502 },
+    );
   }
-  const filename = `${fileId}.${safeExt}`;
-  const filePath = path.join(tenantDir, filename);
 
-  // Write file to disk
-  const buffer = Buffer.from(await file.arrayBuffer());
-  fs.writeFileSync(filePath, buffer);
-
-  // Relative URL for storage in DB
-  const url = `/uploads/${ctx.tenantId}/${filename}`;
+  // Public-facing URL is the auth proxy, not the raw blob URL.
+  // The raw blob URL is recorded in the audit payload below and only
+  // resolved when the proxy serves a GET with valid session + tenant scope.
+  const url = `/api/uploads/${fileId}`;
 
   // Optionally link to a deposit if depositId provided
   const depositId = formData.get("depositId") as string | null;
@@ -82,8 +105,18 @@ export async function POST(req: Request) {
     targetId: fileId,
     tenantId: ctx.tenantId!,
     severity: "INFO",
-    payload: { filename, contentType: file.type, size: file.size, depositId },
+    payload: {
+      filename: file.name,
+      blobPath,
+      blobUrl: blob.url,
+      contentType: file.type,
+      size: file.size,
+      depositId,
+    },
   });
 
-  return json({ url, filename, size: file.size, contentType: file.type }, { status: 201 });
+  return json(
+    { url, filename: file.name, size: file.size, contentType: file.type },
+    { status: 201 },
+  );
 }
