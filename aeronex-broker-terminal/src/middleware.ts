@@ -139,6 +139,36 @@ export async function middleware(req: NextRequest) {
     url.pathname.startsWith(`${expectedPrefix}/`);
 
   if (!isMatch) {
+    // RSC prefetch fallback: Next.js Link components in this codebase
+    // hardcode slug-less paths like <Link href="/accounts/{id}">, so the
+    // background RSC prefetch arrives here with no slug. If the request
+    // is an RSC prefetch AND the Referer is a same-slug page, rewrite the
+    // path to include the slug instead of returning 404. Hard-refresh of
+    // a slug-less URL still 404s (we don't know which tenant it belongs
+    // to without context) — that case is a real linking bug to fix later
+    // with a SlugLink helper.
+    const isRSC =
+      url.searchParams.has("_rsc") ||
+      req.headers.get("rsc") === "1" ||
+      req.headers.get("next-router-state-tree") !== null;
+    if (isRSC) {
+      const referer = req.headers.get("referer");
+      if (referer) {
+        try {
+          const refererPathSlug = new URL(referer).pathname.split("/")[1];
+          if (refererPathSlug === pathSlug) {
+            const clonedUrl = req.nextUrl.clone();
+            clonedUrl.pathname = `/${pathSlug}${url.pathname}`;
+            const rewriteHeaders = new Headers(req.headers);
+            if (host) rewriteHeaders.set("x-tenant-host", host);
+            rewriteHeaders.set("x-tenant-path-slug", pathSlug);
+            return NextResponse.rewrite(clonedUrl, { request: { headers: rewriteHeaders } });
+          }
+        } catch {
+          // Malformed Referer → fall through to 404 below.
+        }
+      }
+    }
     // Return a real 404, not a redirect — we don't want the slug-guesser
     // to learn that THIS host exists and just has a different slug.
     return new NextResponse("Not Found", { status: 404, headers: { "Cache-Control": "no-store, must-revalidate" } });
