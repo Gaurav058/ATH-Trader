@@ -1,5 +1,17 @@
 "use client";
 import * as React from "react";
+
+// Mirror of the feature provider's helper — keep in sync. The shell's
+// account/positionMode fetches should not fire on public routes for the
+// same reasons (401 noise, no functional benefit).
+function isPublicRoute(pathname: string): boolean {
+  return (
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/forgot-password" ||
+    pathname.startsWith("/reset-password")
+  );
+}
 import { apiGet } from "@/lib/api-client";
 
 export type NavMode = "collapsed" | "compact" | "standard" | "wide";
@@ -83,6 +95,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
 
   // Resolve an initial valid account from API list to avoid stale/hardcoded IDs.
   React.useEffect(() => {
+    if (typeof window !== "undefined" && isPublicRoute(window.location.pathname)) return;
     apiGet<Array<{ id: string }>>("/api/accounts")
       .then((rows) => {
         if (!Array.isArray(rows) || rows.length === 0) return;
@@ -99,6 +112,7 @@ export function ShellProvider({ children }: { children: React.ReactNode }) {
   // Fetch positionMode from the selected account's broker configuration
   React.useEffect(() => {
     if (!account) return;
+    if (typeof window !== "undefined" && isPublicRoute(window.location.pathname)) return;
     apiGet<{ positionMode?: "NETTING" | "HEDGING" }>(`/api/accounts/${account}`)
       .then((data) => {
         if (data?.positionMode === "NETTING" || data?.positionMode === "HEDGING") {
