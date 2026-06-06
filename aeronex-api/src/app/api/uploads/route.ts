@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
     blob = await put(blobPath, buffer, {
-      access: "public",
+      access: "private",
       contentType: file.type,
       addRandomSuffix: false,
     });
