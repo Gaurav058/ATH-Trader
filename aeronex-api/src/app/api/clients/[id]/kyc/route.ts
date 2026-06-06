@@ -26,7 +26,7 @@ const VALID_TARGET_TIERS: KycTier[] = ["BASIC", "FULL"];
 
 async function clientForCtx(id: string, ctx: Awaited<ReturnType<typeof authorize>>) {
   if (!isCtx(ctx)) return { err: ctx as never };
-  const client = await prisma.client.findUnique({ where: { id } });
+  const client = await prisma.client.findFirst({ where: { OR: [{ id }, { code: id }] } });
   if (!client) return { err: json404("client not found") };
 
   // Tenant isolation.

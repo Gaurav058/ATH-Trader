@@ -11,8 +11,8 @@ export async function GET(req: Request, ctxParams: { params: Promise<{ id: strin
     requireTenant: true,
   });
   if (!isCtx(ctx)) return ctx;
-  const client = await prisma.client.findUnique({
-    where: { id },
+  const client = await prisma.client.findFirst({
+    where: { OR: [{ id }, { code: id }] },
     include: { accounts: true },
   });
   if (!client) return json404("Client not found");
@@ -40,11 +40,11 @@ export async function PATCH(req: Request, ctxParams: { params: Promise<{ id: str
   if (!parsed.success) return json400(parsed.error.issues[0]?.message ?? "Invalid body");
   const { reason, ...patch } = parsed.data;
 
-  const prev = await prisma.client.findUnique({ where: { id } });
+  const prev = await prisma.client.findFirst({ where: { OR: [{ id }, { code: id }] } });
   if (!prev) return json404("Client not found");
   if (prev.tenantId !== ctx.tenantId) return json403("Out of tenant scope");
 
-  const next = await prisma.client.update({ where: { id }, data: patch });
+  const next = await prisma.client.update({ where: { id: prev.id }, data: patch });
 
   const sev = patch.status === "FROZEN" || patch.status === "CLOSED" ? "CRIT" : "INFO";
   await audit({
