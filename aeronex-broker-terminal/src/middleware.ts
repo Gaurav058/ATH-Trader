@@ -65,10 +65,23 @@ const SLUG_BYPASS_PREFIXES = [
   "/api",
   "/favicon.ico",
   "/__health",
+  "/aeronex-logo.svg",
+  "/apple-touch-icon.png",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/manifest.webmanifest",
+  "/robots.txt",
+  "/sitemap.xml",
 ];
 
+// Common static-asset extensions that should always bypass slug enforcement,
+// so any new logo/icon/font added under /public works without a middleware
+// patch.
+const STATIC_ASSET_EXTENSION_RE = /\.(svg|png|jpe?g|gif|webp|ico|webmanifest|txt|xml|woff2?|ttf|otf)$/i;
+
 function shouldBypass(pathname: string): boolean {
-  return SLUG_BYPASS_PREFIXES.some((p) => pathname.startsWith(p));
+  return SLUG_BYPASS_PREFIXES.some((p) => pathname.startsWith(p)) ||
+    STATIC_ASSET_EXTENSION_RE.test(pathname);
 }
 
 export async function middleware(req: NextRequest) {
