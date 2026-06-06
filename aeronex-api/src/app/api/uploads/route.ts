@@ -44,16 +44,6 @@ export async function POST(req: Request) {
   if (!ALLOWED_TYPES.includes(file.type)) {
     return json400(`File type not allowed. Accepted: ${ALLOWED_TYPES.join(", ")}`);
   }
-
-  // Fail fast if Vercel Blob isn't provisioned — clearer than letting
-  // put() throw with an opaque message.
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    return json(
-      { error: "Upload backend not configured (BLOB_READ_WRITE_TOKEN missing)" },
-      { status: 500 },
-    );
-  }
-
   // Generate safe blob path: tenants/{tenantId}/{uuid}.{ext}
   const ext = file.name.split(".").pop()?.toLowerCase() ?? "bin";
   const safeExt = ["jpg", "jpeg", "png", "webp", "pdf"].includes(ext) ? ext : "bin";
@@ -69,7 +59,6 @@ export async function POST(req: Request) {
       access: "public",
       contentType: file.type,
       addRandomSuffix: false,
-      token: process.env.BLOB_READ_WRITE_TOKEN,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
