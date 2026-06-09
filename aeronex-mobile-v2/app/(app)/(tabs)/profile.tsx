@@ -136,27 +136,21 @@ export default function ProfileScreen() {
           <Divider />
           <Row leadingIcon="lock-closed-outline" title="Two-factor authentication" subtitle="Disabled" showChevron onPress={() => router.push("/(app)/settings/two-factor" as never)} />
           <Divider />
-          <Row leadingIcon="phone-portrait-outline" title="Active devices" subtitle="This device" showChevron onPress={() => {}} />
+          <Row leadingIcon="phone-portrait-outline" title="Active devices" subtitle="This device" showChevron onPress={() => router.push("/(app)/settings/devices" as never)} />
         </Card>
 
         <SectionHeader>Preferences</SectionHeader>
         <Card padded={false}>
-          <Row leadingIcon="notifications-outline" title="Notifications" subtitle="Order fills, price alerts, news" showChevron onPress={() => {}} />
+          <Row leadingIcon="notifications-outline" title="Notifications" subtitle="Order fills, price alerts, news" showChevron onPress={() => router.push("/(app)/settings/notifications" as never)} />
           <Divider />
-          <Row leadingIcon="language-outline" title="Language" subtitle="English" showChevron onPress={() => {}} />
+          <Row leadingIcon="newspaper-outline" title="News & announcements" showChevron onPress={() => router.push("/(app)/news" as never)} />
           <Divider />
-          <Row leadingIcon="moon-outline" title="Appearance" subtitle="Dark" showChevron onPress={() => {}} />
+          <Row leadingIcon="moon-outline" title="Appearance" subtitle="Dark" onPress={() => {}} />
         </Card>
 
         <SectionHeader>Support</SectionHeader>
         <Card padded={false}>
-          <Row leadingIcon="help-circle-outline" title="Help center" showChevron onPress={() => {}} />
-          <Divider />
-          <Row leadingIcon="chatbubble-outline" title="Contact support" showChevron onPress={() => {}} />
-          <Divider />
-          <Row leadingIcon="document-text-outline" title="Terms & privacy" showChevron onPress={() => {}} />
-          <Divider />
-          <Row leadingIcon="information-circle-outline" title="About AeroNex Trader" subtitle="v0.2.0 (preview)" onPress={() => {}} />
+          <Row leadingIcon="information-circle-outline" title="About AeroNex Trader" subtitle="v0.3.0 (preview)" showChevron onPress={() => router.push("/(app)/about" as never)} />
         </Card>
 
         <View style={{ height: theme.spacing.lg }} />

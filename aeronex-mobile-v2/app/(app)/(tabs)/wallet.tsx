@@ -65,7 +65,7 @@ export default function WalletScreen() {
         >
           <ActionTile icon="arrow-down" label="Deposit" tone={theme.palette.buy[500]} onPress={() => router.push("/(app)/wallet/deposit" as never)} />
           <ActionTile icon="arrow-up" label="Withdraw" tone={theme.palette.brand[500]} onPress={() => router.push("/(app)/wallet/withdraw" as never)} />
-          <ActionTile icon="swap-horizontal" label="Transfer" tone={theme.palette.status.info} onPress={() => {}} />
+          <ActionTile icon="swap-horizontal" label="Transfer" tone={theme.palette.status.info} onPress={() => router.push("/(app)/wallet/transfer" as never)} />
         </View>
 
         <Text

@@ -14,8 +14,21 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
+import * as Sentry from "@sentry/react-native";
 import { ThemeProvider } from "@/theme/ThemeProvider";
 import { SessionProvider } from "@/lib/session";
+
+// Crash reporting. Only initializes when EXPO_PUBLIC_SENTRY_DSN is set,
+// so dev / preview builds without a DSN stay quiet.
+const SENTRY_DSN = process.env.EXPO_PUBLIC_SENTRY_DSN;
+if (SENTRY_DSN) {
+  Sentry.init({
+    dsn: SENTRY_DSN,
+    environment: process.env.EXPO_PUBLIC_API_URL?.includes("aeronexsoftsolutions") ? "production" : "preview",
+    enableAutoSessionTracking: true,
+    tracesSampleRate: 0.2,
+  });
+}
 
 void SplashScreen.preventAutoHideAsync();
 

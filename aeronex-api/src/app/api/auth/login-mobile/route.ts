@@ -12,8 +12,39 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyAndMaybeRehash } from "@/lib/password-hash";
 import { verifyTotp } from "@/lib/totp";
+import { audit } from "@/lib/audit";
+import { createRateLimiter } from "@/lib/rate-limit";
 import { z } from "zod";
 import { issueMobileSession, CORS_HEADERS } from "@/lib/mobile-auth";
+
+// Per-IP rate limit: 5 attempts / minute.
+const ipLimiter = createRateLimiter({ windowMs: 60_000, max: 5 });
+// Per-email rate limit: 3 attempts / minute (additional layer).
+const emailLimiter = createRateLimiter({ windowMs: 60_000, max: 3 });
+
+/**
+ * Fire-and-forget audit entry. Never throws.
+ */
+function safeAudit(args: {
+  action: string;
+  targetId: string;
+  tenantId: string | null;
+  actorUserId?: string | null;
+  payload?: unknown;
+}): Promise<void> {
+  return audit({
+    action: args.action,
+    targetType: "auth.login_mobile",
+    targetId: args.targetId,
+    tenantId: args.tenantId,
+    actorUserId: args.actorUserId ?? null,
+    actorLabel: "mobile-client",
+    role: "TRADER",
+    payload: args.payload,
+  }).catch(() => {
+    // never propagate audit failures
+  });
+}
 
 const Body = z.object({
   email: z.string().email().max(200),
@@ -48,6 +79,21 @@ export async function POST(req: NextRequest) {
 
   const { email, password, totpCode } = parsed.data;
   const normalizedEmail = email.trim().toLowerCase();
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+
+  // Rate limit: IP + email.
+  if (!ipLimiter.check(`login-mobile:ip:${ip}`)) {
+    return NextResponse.json(
+      { error: "too_many_attempts" },
+      { status: 429, headers: CORS_HEADERS },
+    );
+  }
+  if (!emailLimiter.check(`login-mobile:email:${normalizedEmail}`)) {
+    return NextResponse.json(
+      { error: "too_many_attempts" },
+      { status: 429, headers: CORS_HEADERS },
+    );
+  }
 
   // CLIENT realm only for mobile.
   const user = await prisma.user.findFirst({
@@ -57,6 +103,12 @@ export async function POST(req: NextRequest) {
   });
 
   if (!user || !user.tenant) {
+    void safeAudit({
+      action: "auth.login_mobile.unknown_email",
+      targetId: normalizedEmail,
+      tenantId: null,
+      payload: { ip },
+    });
     return NextResponse.json(
       { error: "invalid_credentials" },
       { status: 401, headers: CORS_HEADERS },
@@ -76,6 +128,13 @@ export async function POST(req: NextRequest) {
   }
 
   if (!verify.ok) {
+    void safeAudit({
+      action: "auth.login_mobile.bad_password",
+      targetId: user.id,
+      tenantId: user.tenant.id,
+      actorUserId: user.id,
+      payload: { ip, email: normalizedEmail },
+    });
     return NextResponse.json(
       { error: "invalid_credentials" },
       { status: 401, headers: CORS_HEADERS },
@@ -104,6 +163,13 @@ export async function POST(req: NextRequest) {
     }
     const totpOk = verifyTotp(user.twoFactorSecret, totpCode);
     if (!totpOk) {
+      void safeAudit({
+        action: "auth.login_mobile.bad_totp",
+        targetId: user.id,
+        tenantId: user.tenant.id,
+        actorUserId: user.id,
+        payload: { ip },
+      });
       return NextResponse.json(
         { error: "invalid_credentials" },
         { status: 401, headers: CORS_HEADERS },
@@ -112,7 +178,6 @@ export async function POST(req: NextRequest) {
   }
 
   // Record login on user row (mirrors web auth behavior).
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   const userAgent = req.headers.get("user-agent") ?? null;
 
   try {
@@ -133,6 +198,14 @@ export async function POST(req: NextRequest) {
     userId: user.id,
     ip,
     userAgent,
+  });
+
+  void safeAudit({
+    action: "auth.login_mobile.success",
+    targetId: user.id,
+    tenantId: user.tenant.id,
+    actorUserId: user.id,
+    payload: { ip, userAgent },
   });
 
   return NextResponse.json(

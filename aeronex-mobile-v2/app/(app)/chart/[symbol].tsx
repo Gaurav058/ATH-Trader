@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { PriceText } from "@/components/ui/PriceText";
 import { useTheme } from "@/theme/ThemeProvider";
 import { MOCK_WATCHLIST } from "@/lib/mock-data";
+import { useOhlc, useQuote } from "@/hooks/use-quotes";
 
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
 type TF = (typeof TIMEFRAMES)[number];
@@ -34,12 +35,18 @@ export default function ChartScreen() {
   const [loading, setLoading] = React.useState(true);
 
   const row = MOCK_WATCHLIST.find((r) => r.symbol.symbol === sym);
-  const bid = row?.quote.bid ?? 0;
-  const ask = row?.quote.ask ?? 0;
+  const liveQuoteQ = useQuote(sym);
+  const ohlcQ = useOhlc(sym, tf);
+
+  const bid = liveQuoteQ.data?.bid ?? row?.quote.bid ?? 0;
+  const ask = liveQuoteQ.data?.ask ?? row?.quote.ask ?? 0;
   const digits = row?.symbol.digits ?? 5;
   const description = row?.symbol.description ?? "";
 
-  const html = React.useMemo(() => buildChartHtml({ symbol: sym, theme: theme.palette, tf }), [sym, theme, tf]);
+  const html = React.useMemo(
+    () => buildChartHtml({ symbol: sym, theme: theme.palette, tf, candles: ohlcQ.data ?? null }),
+    [sym, theme, tf, ohlcQ.data],
+  );
 
   return (
     <SafeScreen>
@@ -216,11 +223,27 @@ function buildChartHtml({
   symbol,
   theme,
   tf,
+  candles,
 }: {
   symbol: string;
   theme: ReturnType<typeof useTheme>["palette"];
   tf: TF;
+  candles: import("@/lib/api-types").Candle[] | null;
 }): string {
+  // Use real candles when available; otherwise fall back to a synthetic walk
+  // so the chart isn't blank while OHLC loads or if it errors.
+  const dataLiteral =
+    candles && candles.length > 0
+      ? JSON.stringify(
+          candles.map((c) => ({
+            time: typeof c.ts === "number" && c.ts > 1e10 ? Math.floor(c.ts / 1000) : c.ts,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+          })),
+        )
+      : "null";
   return `<!doctype html>
 <html>
 <head>
@@ -256,18 +279,23 @@ function buildChartHtml({
     wickUpColor: '${theme.buy[500]}',
     wickDownColor: '${theme.sell[500]}',
   });
-  // Demo candles. Replace with /api/ohlc fetch in Phase 1.
-  const base = 1.0875;
-  const data = [];
-  let t = Math.floor(Date.now()/1000) - 60*100;
-  let p = base;
-  for (let i = 0; i < 100; i++) {
-    const o = p;
-    const c = p + (Math.random() - 0.5) * 0.001;
-    const h = Math.max(o, c) + Math.random() * 0.0008;
-    const l = Math.min(o, c) - Math.random() * 0.0008;
-    data.push({ time: t, open: o, high: h, low: l, close: c });
-    p = c; t += 60;
+  // Server-supplied candles via /api/ohlc, with a synthetic fallback so
+  // the chart never blanks. Real data wins when available.
+  const real = ${dataLiteral};
+  let data = real;
+  if (!data) {
+    data = [];
+    const base = 1.0875;
+    let t = Math.floor(Date.now()/1000) - 60*100;
+    let p = base;
+    for (let i = 0; i < 100; i++) {
+      const o = p;
+      const c = p + (Math.random() - 0.5) * 0.001;
+      const h = Math.max(o, c) + Math.random() * 0.0008;
+      const l = Math.min(o, c) - Math.random() * 0.0008;
+      data.push({ time: t, open: o, high: h, low: l, close: c });
+      p = c; t += 60;
+    }
   }
   series.setData(data);
 </script>

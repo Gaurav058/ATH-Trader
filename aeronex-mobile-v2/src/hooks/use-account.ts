@@ -49,7 +49,8 @@ export function useAccount(accountId?: string) {
         return null;
       }
     },
-    staleTime: 30_000,
+    staleTime: 15_000,
+    refetchInterval: 30_000, // keep equity + margin fresh
   });
 }
 
