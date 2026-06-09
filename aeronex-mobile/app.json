@@ -1,0 +1,147 @@
+{
+  "expo": {
+    "name": "AeroNex Trader",
+    "slug": "ath-client-trader",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "aeronextrader",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#0a0a0c"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.aeronextech.client",
+      "buildNumber": "1",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "AeroNex Trader uses Face ID to securely unlock your account.",
+        "NSCameraUsageDescription": "AeroNex Trader uses the camera to capture KYC documents and profile photos.",
+        "NSPhotoLibraryUsageDescription": "AeroNex Trader needs access to your photo library to upload KYC documents.",
+        "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": [
+          "remote-notification",
+          "remote-notification"
+        ]
+      },
+      "associatedDomains": [
+        "applinks:app.rahmahbox.com",
+        "applinks:brokermy.rahmahbox.com"
+      ]
+    },
+    "android": {
+      "package": "com.aeronextech.client",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0a0a0c"
+      },
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.VIBRATE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.VIBRATE",
+        "android.permission.RECORD_AUDIO"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "app.rahmahbox.com"
+            },
+            {
+              "scheme": "https",
+              "host": "brokermy.rahmahbox.com"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "AeroNex Trader uses Face ID to securely unlock your account."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "AeroNex Trader needs access to your photo library to upload KYC documents.",
+          "cameraPermission": "AeroNex Trader uses the camera to capture KYC documents."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#e02020",
+          "sounds": [
+            "./assets/sounds/order-filled.wav",
+            "./assets/sounds/price-alert.wav"
+          ]
+        }
+      ],
+      "expo-secure-store",
+      "expo-localization",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "15.1"
+          },
+          "android": {
+            "minSdkVersion": 24,
+            "compileSdkVersion": 34,
+            "targetSdkVersion": 34
+          }
+        }
+      ],
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "d81a42d1-3219-43f0-837c-cc41446166fc"
+      }
+    },
+    "owner": "athbusinesss-organization",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/d81a42d1-3219-43f0-837c-cc41446166fc"
+    }
+  }
+}

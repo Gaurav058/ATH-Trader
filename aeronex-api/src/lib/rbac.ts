@@ -1,6 +1,7 @@
 import type { Realm, Role } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 
 export type AuthCtx = {
   userId: string;
@@ -47,7 +48,46 @@ function demoCtxFor(guard: Guard, req: Request): AuthCtx | null {
   return null;
 }
 
+/**
+ * Mobile Bearer auth: if Authorization: Bearer <sessionToken> is present and
+ * resolves to a Session row in the DB that is not expired, build an AuthCtx
+ * from the linked user. Returns null if no Bearer token / invalid / expired.
+ *
+ * The mobile app (aeronex-mobile-v2) uses this path; web uses NextAuth cookies
+ * via auth() below. Both paths converge on the same AuthCtx shape so every
+ * existing route handler works untouched.
+ */
+async function authorizeBearer(req: Request): Promise<AuthCtx | null> {
+  const auth = req.headers.get("authorization");
+  if (!auth?.startsWith("Bearer ")) return null;
+  const token = auth.slice(7).trim();
+  if (!token) return null;
+  const session = await prisma.session.findUnique({
+    where: { sessionToken: token },
+    include: { user: true },
+  });
+  if (!session || session.expires < new Date() || !session.user) return null;
+  return {
+    userId: session.user.id,
+    email: session.user.email,
+    realm: session.user.realm,
+    role: session.user.role,
+    tenantId: session.user.tenantId,
+  };
+}
+
 export async function authorize(req: Request, guard: Guard = {}): Promise<AuthCtx | NextResponse> {
+  // 1. Try Bearer token (mobile clients). This is checked FIRST so mobile
+  //    requests don't accidentally pick up a stray web session cookie.
+  const bearer = await authorizeBearer(req);
+  if (bearer) {
+    if (guard.realms && !guard.realms.includes(bearer.realm)) return json403("Realm not permitted");
+    if (guard.roles && !guard.roles.includes(bearer.role)) return json403("Role not permitted");
+    if (guard.requireTenant && !bearer.tenantId) return json400("Tenant scope required");
+    return bearer;
+  }
+
+  // 2. Fall back to NextAuth cookie-based session (web).
   const session = await auth();
   if (!session?.user) {
     // In demo mode, return a synthetic context so UI actions work without a real session.

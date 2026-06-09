@@ -1,0 +1,241 @@
+/**
+ * Profile tab — account header + settings rows.
+ *
+ * Reference: KuCoin Profile, Capital.com Account.
+ */
+import * as React from "react";
+import { View, Text, Alert, Switch } from "react-native";
+import { router } from "expo-router";
+import { useSession } from "@/lib/session";
+import { SafeScreen } from "@/components/ui/SafeScreen";
+import { ScreenHeader } from "@/components/ui/ScreenHeader";
+import { Card } from "@/components/ui/Card";
+import { Pill } from "@/components/ui/Pill";
+import { Row } from "@/components/ui/Row";
+import { useTheme } from "@/theme/ThemeProvider";
+import { MOCK_ACCOUNT, MOCK_KYC_STATUS } from "@/lib/mock-data";
+
+export default function ProfileScreen() {
+  const theme = useTheme();
+  const session = useSession();
+  const [biometricEnabled, setBiometricEnabled] = React.useState(false);
+
+  const userEmail = session.state.kind === "authenticated" ? session.state.user.email : "you@example.com";
+  const userName =
+    session.state.kind === "authenticated"
+      ? session.state.user.name
+      : userEmail.split("@")[0];
+
+  const initials = (userName ?? "U")
+    .split(" ")
+    .map((p: string) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+  const onLogout = () => {
+    Alert.alert("Sign out?", "You'll need to enter your password to sign in again.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Sign out",
+        style: "destructive",
+        onPress: () => {
+          void session.logout?.();
+        },
+      },
+    ]);
+  };
+
+  const onBiometricToggle = async (next: boolean) => {
+    setBiometricEnabled(next);
+    try {
+      await session.setBiometricRequired?.(next);
+    } catch {
+      setBiometricEnabled(!next);
+    }
+  };
+
+  return (
+    <SafeScreen scroll>
+      <ScreenHeader title="Profile" />
+
+      <View style={{ padding: theme.spacing.lg }}>
+        <Card padded>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: theme.spacing.md }}>
+            <View
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 26,
+                backgroundColor: theme.palette.brand[500],
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ color: "#ffffff", fontSize: theme.typography.size.lg, fontWeight: "700" }}>
+                {initials}
+              </Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text
+                style={{
+                  color: theme.palette.fg.primary,
+                  fontSize: theme.typography.size.md,
+                  fontWeight: theme.typography.weight.semibold,
+                }}
+                numberOfLines={1}
+              >
+                {userName}
+              </Text>
+              <Text
+                style={{
+                  color: theme.palette.fg.secondary,
+                  fontSize: theme.typography.size.sm,
+                  marginTop: 2,
+                }}
+                numberOfLines={1}
+              >
+                {userEmail}
+              </Text>
+              <View style={{ flexDirection: "row", marginTop: theme.spacing.xs, gap: theme.spacing.xs }}>
+                <Pill label={MOCK_ACCOUNT.code} tone="muted" />
+                <Pill label={MOCK_ACCOUNT.type} tone="brand" />
+              </View>
+            </View>
+          </View>
+        </Card>
+
+        <SectionHeader>Verification</SectionHeader>
+        <Card padded={false}>
+          <Row
+            leadingIcon="shield-checkmark-outline"
+            title="KYC verification"
+            subtitle={kycSubtitle(MOCK_KYC_STATUS)}
+            trailing={<Pill label={MOCK_KYC_STATUS} tone={kycTone(MOCK_KYC_STATUS)} />}
+            showChevron
+            onPress={() => router.push("/(app)/settings/kyc" as never)}
+          />
+        </Card>
+
+        <SectionHeader>Security</SectionHeader>
+        <Card padded={false}>
+          <Row
+            leadingIcon="finger-print-outline"
+            title="Biometric unlock"
+            subtitle="Use Face ID or Touch ID to unlock the app after 5 min in the background"
+            trailing={
+              <Switch
+                value={biometricEnabled}
+                onValueChange={onBiometricToggle}
+                trackColor={{ true: theme.palette.brand[500], false: theme.palette.ink[600] }}
+              />
+            }
+          />
+          <Divider />
+          <Row leadingIcon="key-outline" title="Change password" showChevron onPress={() => router.push("/(app)/settings/change-password" as never)} />
+          <Divider />
+          <Row leadingIcon="lock-closed-outline" title="Two-factor authentication" subtitle="Disabled" showChevron onPress={() => router.push("/(app)/settings/two-factor" as never)} />
+          <Divider />
+          <Row leadingIcon="phone-portrait-outline" title="Active devices" subtitle="This device" showChevron onPress={() => {}} />
+        </Card>
+
+        <SectionHeader>Preferences</SectionHeader>
+        <Card padded={false}>
+          <Row leadingIcon="notifications-outline" title="Notifications" subtitle="Order fills, price alerts, news" showChevron onPress={() => {}} />
+          <Divider />
+          <Row leadingIcon="language-outline" title="Language" subtitle="English" showChevron onPress={() => {}} />
+          <Divider />
+          <Row leadingIcon="moon-outline" title="Appearance" subtitle="Dark" showChevron onPress={() => {}} />
+        </Card>
+
+        <SectionHeader>Support</SectionHeader>
+        <Card padded={false}>
+          <Row leadingIcon="help-circle-outline" title="Help center" showChevron onPress={() => {}} />
+          <Divider />
+          <Row leadingIcon="chatbubble-outline" title="Contact support" showChevron onPress={() => {}} />
+          <Divider />
+          <Row leadingIcon="document-text-outline" title="Terms & privacy" showChevron onPress={() => {}} />
+          <Divider />
+          <Row leadingIcon="information-circle-outline" title="About AeroNex Trader" subtitle="v0.2.0 (preview)" onPress={() => {}} />
+        </Card>
+
+        <View style={{ height: theme.spacing.lg }} />
+        <Card padded={false}>
+          <Row leadingIcon="log-out-outline" title="Sign out" destructive onPress={onLogout} />
+        </Card>
+
+        <Text
+          style={{
+            color: theme.palette.fg.dim,
+            fontSize: theme.typography.size.xs,
+            textAlign: "center",
+            marginTop: theme.spacing.xl,
+          }}
+        >
+          AeroNex Trader — Rahmah Box
+        </Text>
+      </View>
+    </SafeScreen>
+  );
+}
+
+function SectionHeader({ children }: { children: string }) {
+  const theme = useTheme();
+  return (
+    <Text
+      style={{
+        color: theme.palette.fg.dim,
+        fontSize: theme.typography.size["2xs"],
+        fontWeight: theme.typography.weight.semibold,
+        letterSpacing: 0.6,
+        textTransform: "uppercase",
+        marginTop: theme.spacing.xl,
+        marginBottom: theme.spacing.sm,
+        marginLeft: theme.spacing.sm,
+      }}
+    >
+      {children}
+    </Text>
+  );
+}
+
+function Divider() {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        height: 1,
+        backgroundColor: theme.palette.line.soft,
+        marginLeft: theme.spacing.lg + 32 + theme.spacing.md,
+      }}
+    />
+  );
+}
+
+function kycSubtitle(status: typeof MOCK_KYC_STATUS): string {
+  switch (status) {
+    case "NONE":
+      return "Tap to begin verification";
+    case "PENDING":
+      return "Documents under review";
+    case "BASIC":
+      return "Basic verification complete — upgrade for higher limits";
+    case "FULL":
+      return "Full verification complete";
+    case "REJECTED":
+      return "Verification rejected — tap for details";
+  }
+}
+
+function kycTone(status: typeof MOCK_KYC_STATUS): "good" | "warn" | "bad" | "muted" {
+  switch (status) {
+    case "NONE":
+    case "PENDING":
+      return "warn";
+    case "BASIC":
+    case "FULL":
+      return "good";
+    case "REJECTED":
+      return "bad";
+  }
+}

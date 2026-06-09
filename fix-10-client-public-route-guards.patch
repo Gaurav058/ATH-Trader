@@ -1,0 +1,74 @@
+diff --git a/aeronex-client-terminal/src/lib/features.tsx b/aeronex-client-terminal/src/lib/features.tsx
+--- a/aeronex-client-terminal/src/lib/features.tsx
++++ b/aeronex-client-terminal/src/lib/features.tsx
+@@ -2,6 +2,18 @@
+ import * as React from "react";
+ import { apiGet, ApiError } from "@/lib/api-client";
+ 
++// Public/unauthenticated client-portal routes. The shell + feature flag
++// providers should not call /api/me* when the user is on these pages —
++// they'll 401 noisily without any functional benefit.
++function isPublicRoute(pathname: string): boolean {
++  return (
++    pathname === "/login" ||
++    pathname === "/register" ||
++    pathname === "/forgot-password" ||
++    pathname.startsWith("/reset-password")
++  );
++}
++
+ export type FeatureState = "ENABLED" | "DISABLED" | "RESTRICTED" | "HIDDEN";
+ export type FeatureMap = Record<string, FeatureState>;
+ 
+@@ -12,6 +24,14 @@
+   const [loading, setLoading] = React.useState(true);
+   const [error, setError] = React.useState<string | null>(null);
+   React.useEffect(() => {
++    // Skip the fetch on public/unauthenticated routes — calling /api/me/*
++    // before the user has a session would 401 noisily in console without
++    // any functional benefit. The provider safely renders an empty map
++    // until the user authenticates and navigates into a private route.
++    if (typeof window !== "undefined" && isPublicRoute(window.location.pathname)) {
++      setLoading(false);
++      return;
++    }
+     apiGet<FeatureMap>("/api/me/features")
+       .then((m) => { setMap(m); setLoading(false); })
+       .catch((e) => { setError(e instanceof ApiError ? e.message : "Load failed"); setLoading(false); });
+diff --git a/aeronex-client-terminal/src/components/shell/shell-context.tsx b/aeronex-client-terminal/src/components/shell/shell-context.tsx
+--- a/aeronex-client-terminal/src/components/shell/shell-context.tsx
++++ b/aeronex-client-terminal/src/components/shell/shell-context.tsx
+@@ -1,5 +1,17 @@
+ "use client";
+ import * as React from "react";
++
++// Mirror of the feature provider's helper — keep in sync. The shell's
++// account/positionMode fetches should not fire on public routes for the
++// same reasons (401 noise, no functional benefit).
++function isPublicRoute(pathname: string): boolean {
++  return (
++    pathname === "/login" ||
++    pathname === "/register" ||
++    pathname === "/forgot-password" ||
++    pathname.startsWith("/reset-password")
++  );
++}
+ import { apiGet } from "@/lib/api-client";
+ 
+ export type NavMode = "collapsed" | "compact" | "standard" | "wide";
+@@ -83,6 +95,7 @@
+ 
+   // Resolve an initial valid account from API list to avoid stale/hardcoded IDs.
+   React.useEffect(() => {
++    if (typeof window !== "undefined" && isPublicRoute(window.location.pathname)) return;
+     apiGet<Array<{ id: string }>>("/api/accounts")
+       .then((rows) => {
+         if (!Array.isArray(rows) || rows.length === 0) return;
+@@ -99,6 +112,7 @@
+   // Fetch positionMode from the selected account's broker configuration
+   React.useEffect(() => {
+     if (!account) return;
++    if (typeof window !== "undefined" && isPublicRoute(window.location.pathname)) return;
+     apiGet<{ positionMode?: "NETTING" | "HEDGING" }>(`/api/accounts/${account}`)
+       .then((data) => {
+         if (data?.positionMode === "NETTING" || data?.positionMode === "HEDGING") {
