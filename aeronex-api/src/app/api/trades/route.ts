@@ -19,7 +19,6 @@ import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { getCanonicalQuotes } from "@/lib/market-data/service";
 import { synthesizeQuotes } from "@/lib/market-data/synthesize";
-import { DEFAULT_STALE_AFTER_MS } from "@/lib/market-data/types";
 import { getBucketLimiter, RULES } from "@/lib/rate-limit-bucket";
 import { assertNotSandbox, SandboxError } from "@/lib/sandbox-guard";
 import { z } from "zod";
@@ -379,7 +378,6 @@ export async function POST(req: Request) {
       let live = envelope.quotes?.find(
         (q) => q.symbol.toUpperCase() === body.symbol.toUpperCase(),
       );
-      let usedSynth = false;
       if (!live || !Number.isFinite(live.bid) || !Number.isFinite(live.ask)) {
         // Canonical adapter empty or failed → fall back to the seeded
         // walker so paper-trading flows continue to work even when the
@@ -396,7 +394,6 @@ export async function POST(req: Request) {
             updatedAt: s.updatedAt,
             providerKey: "synthesized",
           };
-          usedSynth = true;
         }
       }
       if (!live || !Number.isFinite(live.bid) || !Number.isFinite(live.ask)) {
@@ -406,20 +403,17 @@ export async function POST(req: Request) {
       // semantics of pricing.ts:marketPriceFor for close legs.
       openPrice = body.side === "BUY" ? Number(live.ask) : Number(live.bid);
 
-      // Staleness check only against canonical snapshots. Synth quotes are
-      // always "fresh by construction" (generated at request time), so they
-      // bypass this gate.
-      if (!usedSynth) {
-        const ageMs = Date.now() - new Date(live.updatedAt).getTime();
-        const MAX_AGE_MS = DEFAULT_STALE_AFTER_MS * 6; // 90s for FP-TWELVE basic tier
-        if (ageMs > MAX_AGE_MS) {
-          return gate({
-            code: "STALE_QUOTE",
-            message: "Quote is stale; refresh and retry",
-            detail: { ageMs, staleAfterMs: MAX_AGE_MS, observedAt: live.updatedAt },
-          }, 422);
-        }
-      }
+      // NOTE: no route-level staleness gate. The canonical adapter's
+      // internal freshness handling (FP-TWELVE.runtimeConfig.staleAfterMs)
+      // is the single source of truth. If the adapter returned a quote, it
+      // judged the quote usable — anything we add on top here would either
+      // duplicate that decision or be a false-positive gate.
+      //
+      // Twelve Data basic tier returns minute-aligned `last_quote_at`, so a
+      // freshly-fetched quote can be up to 60s "old" the moment it arrives.
+      // Add a route-level 90s ceiling on top of the 30s server-side cache
+      // and you'll hit STALE_QUOTE every other tick. The provider config
+      // (90s adapter ceiling) is the right place to tune this — not here.
     }
   } else {
     if (openPrice == null) return json400("Pending order requires price");
