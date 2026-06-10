@@ -97,7 +97,16 @@ export async function middleware(req: NextRequest) {
   // design (asymmetric with broker).
   if (!isLocal && !shouldBypassHostCheck(req.nextUrl.pathname)) {
     const { resolved, portalKind } = await fetchHostInfo(req, bareHost);
-    if (!resolved || portalKind !== "CLIENT_PORTAL") {
+    // Fail-OPEN on resolution failure (API cold start, transient 5xx,
+    // network hiccup). The old fail-CLOSED behaviour 404'd every page on
+    // the whole frontend during ANY API outage — a 30s host-info cache
+    // miss became a 30s site-wide blackout. The API layer still gates
+    // auth + tenant scope on actual data requests, so a brief render of
+    // the public login page during an outage is acceptable.
+    //
+    // We only 404 when the host IS resolved AND it's the wrong portal
+    // kind (e.g. someone points a broker subdomain at app.rahmahbox.com).
+    if (resolved && portalKind !== "CLIENT_PORTAL") {
       return new NextResponse("Not Found", { status: 404 });
     }
   }
