@@ -12,20 +12,24 @@ import { apiGet } from "@/lib/api-client";
 import type { Quote, Candle } from "@/lib/api-types";
 
 /**
- * Poll cadence math (updated 2026-06-10 after adding TWELVE_DATA_API_KEY_2):
+ * Poll cadence math (updated 2026-06-10):
  *
- *   Mobile poll every 5s  →  12 calls/min from the client.
- *   Server cache TTL 30s  →  only every 6th poll misses cache and hits Twelve.
+ *   Mobile poll every 3s  →  20 calls/min from the client (matches web).
+ *   Server cache TTL 30s  →  only every 10th poll misses cache and hits Twelve.
  *   Upstream rate          →  ~2 calls/min per active terminal.
  *   Daily budget (2 keys)  →  ~1600 credits/day combined.
  *   Headroom               →  ~13 active terminal-hours/day with no other load.
  *
- * If the budget heats up later, raise this back to 10_000 or 15_000. Twelve
- * Data basic timestamps are minute-aligned anyway — polling faster than the
- * server cache TTL doesn't return fresher data, it only burns credits.
+ * IMPORTANT — synth tick cadence:
+ *   When the canonical adapter is exhausted, /api/quotes synthesizes the
+ *   response on every call (no caching of synth). The synth seed advances
+ *   every second, so a 3s mobile poll yields a visibly-moving bid/ask
+ *   stream during exhaustion. Raising the interval would make the UI
+ *   appear "frozen" between updates without saving any credits (synth
+ *   doesn't touch the upstream).
  */
-const QUOTE_POLL_MS = 5_000;
-const OHLC_POLL_MS = 30_000;
+const QUOTE_POLL_MS = 3_000;
+const OHLC_POLL_MS = 15_000;
 
 export function useQuotes(symbols: string[]) {
   const symbolKey = symbols.slice().sort().join(",");

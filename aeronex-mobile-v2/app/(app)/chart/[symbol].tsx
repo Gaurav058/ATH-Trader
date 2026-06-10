@@ -279,24 +279,19 @@ function buildChartHtml({
     wickUpColor: '${theme.buy[500]}',
     wickDownColor: '${theme.sell[500]}',
   });
-  // Server-supplied candles via /api/ohlc with a synthetic walk fallback
-  // so the chart never blanks (empty response, 401, network error).
+  // Server-supplied candles via /api/ohlc.
+  //
+  // We no longer maintain an in-WebView "fallback walker". The backend
+  // /api/ohlc route now synthesizes candles per-symbol using the proper
+  // price anchor (XAUUSD ~ 2384, BTCUSD ~ 67000, etc.) whenever the live
+  // canonical adapter is empty. The previous in-WebView walker started at
+  // base=1.0875 (EURUSD range) for every symbol — that's why an XAUUSD or
+  // BTCUSD chart would visibly render with a "1.09" price axis instead of
+  // the symbol's true range. Keep the chart blank for the brief moment
+  // before the first /api/ohlc response lands rather than paint wrong
+  // numbers.
   const real = ${dataLiteral};
-  let data = (Array.isArray(real) && real.length > 0) ? real : null;
-  if (!data) {
-    data = [];
-    const base = 1.0875;
-    let t = Math.floor(Date.now()/1000) - 60*100;
-    let p = base;
-    for (let i = 0; i < 100; i++) {
-      const o = p;
-      const c = p + (Math.random() - 0.5) * 0.001;
-      const h = Math.max(o, c) + Math.random() * 0.0008;
-      const l = Math.min(o, c) - Math.random() * 0.0008;
-      data.push({ time: t, open: o, high: h, low: l, close: c });
-      p = c; t += 60;
-    }
-  }
+  let data = (Array.isArray(real) && real.length > 0) ? real : [];
   // Defensive: sort + dedupe by time, lightweight-charts errors on
   // unsorted / duplicate timestamps.
   data.sort(function(a,b){ return a.time - b.time; });
