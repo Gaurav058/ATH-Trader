@@ -30,11 +30,24 @@ const LAGGING_AFTER_MS = 5_000;
 const POLL_MS = 30_000;
 const PROBE_SYMBOL = "EURUSD";
 
-type QuoteRow = { symbol: string; updatedAt: string };
+type QuoteRow = {
+  symbol: string;
+  updatedAt: string;
+  /**
+   * Backend tags each quote with its source of truth:
+   *   "live"      = real Twelve Data response (or any future real provider)
+   *   "simulated" = synthesize() fallback because canonical adapter returned
+   *                 empty (typically: daily credit budget exhausted on every
+   *                 key in the pool). UI MUST surface this so the trader
+   *                 doesn't think they're trading on real market levels.
+   */
+  provenance?: "live" | "simulated";
+};
 
 type State =
   | { kind: "unknown" }
   | { kind: "live"; ageMs: number }
+  | { kind: "simulated"; ageMs: number }
   | { kind: "lagging"; ageMs: number }
   | { kind: "stale"; ageMs: number }
   | { kind: "down" }; // network error / endpoint 4xx/5xx
@@ -60,7 +73,11 @@ export function FeedStatusPill() {
           return;
         }
         const ageMs = Date.now() - new Date(row.updatedAt).getTime();
-        if (ageMs > STALE_AFTER_MS) setState({ kind: "stale", ageMs });
+        // Provenance takes precedence over age — a fresh synthesized quote
+        // is still not real market data; users need to know they're seeing
+        // the deterministic walker, not Twelve Data.
+        if (row.provenance === "simulated") setState({ kind: "simulated", ageMs });
+        else if (ageMs > STALE_AFTER_MS) setState({ kind: "stale", ageMs });
         else if (ageMs > LAGGING_AFTER_MS) setState({ kind: "lagging", ageMs });
         else setState({ kind: "live", ageMs });
       } catch {
@@ -115,6 +132,7 @@ function label(s: State): string {
   switch (s.kind) {
     case "unknown": return "Feed …";
     case "live": return "Feed Live";
+    case "simulated": return "Feed Simulated";
     case "lagging": return `Feed Lag ${Math.round(s.ageMs / 1000)}s`;
     case "stale": return `Feed Stale ${Math.round(s.ageMs / 1000)}s`;
     case "down": return "Feed Down";
@@ -123,32 +141,36 @@ function label(s: State): string {
 
 function describe(s: State): string {
   switch (s.kind) {
-    case "live":    return `Quote freshness OK (${Math.round(s.ageMs / 1000)}s old)`;
-    case "lagging": return `Feed lagging: last quote ${Math.round(s.ageMs / 1000)}s ago — trade-open still allowed`;
-    case "stale":   return `Feed STALE: last quote ${Math.round(s.ageMs / 1000)}s ago — server will reject MARKET orders until refreshed`;
-    case "down":    return "Could not reach the quote endpoint";
-    case "unknown": return "Checking feed status…";
+    case "live":      return `Quote freshness OK (${Math.round(s.ageMs / 1000)}s old)`;
+    case "simulated": return "Simulated feed: upstream provider unavailable — prices are deterministic walkers, not real market data";
+    case "lagging":   return `Feed lagging: last quote ${Math.round(s.ageMs / 1000)}s ago — trade-open still allowed`;
+    case "stale":     return `Feed STALE: last quote ${Math.round(s.ageMs / 1000)}s ago — server will reject MARKET orders until refreshed`;
+    case "down":      return "Could not reach the quote endpoint";
+    case "unknown":   return "Checking feed status…";
   }
 }
 
 function fg(s: State): string {
-  return s.kind === "live"    ? "rgb(74, 222, 128)"  // green-400
-       : s.kind === "lagging" ? "rgb(251, 191, 36)"  // amber-400
-       : s.kind === "stale"   ? "rgb(248, 113, 113)" // red-400
-       : s.kind === "down"    ? "rgb(248, 113, 113)"
-       :                         "rgb(148, 163, 184)"; // slate-400 for unknown
+  return s.kind === "live"      ? "rgb(74, 222, 128)"   // green-400
+       : s.kind === "simulated" ? "rgb(251, 191, 36)"   // amber-400 (warn — not real data)
+       : s.kind === "lagging"   ? "rgb(251, 191, 36)"   // amber-400
+       : s.kind === "stale"     ? "rgb(248, 113, 113)"  // red-400
+       : s.kind === "down"      ? "rgb(248, 113, 113)"
+       :                          "rgb(148, 163, 184)"; // slate-400 for unknown
 }
 function bg(s: State): string {
-  return s.kind === "live"    ? "rgba(74, 222, 128, 0.12)"
-       : s.kind === "lagging" ? "rgba(251, 191, 36, 0.14)"
-       : s.kind === "stale"   ? "rgba(248, 113, 113, 0.16)"
-       : s.kind === "down"    ? "rgba(248, 113, 113, 0.16)"
-       :                         "rgba(148, 163, 184, 0.10)";
+  return s.kind === "live"      ? "rgba(74, 222, 128, 0.12)"
+       : s.kind === "simulated" ? "rgba(251, 191, 36, 0.14)"
+       : s.kind === "lagging"   ? "rgba(251, 191, 36, 0.14)"
+       : s.kind === "stale"     ? "rgba(248, 113, 113, 0.16)"
+       : s.kind === "down"      ? "rgba(248, 113, 113, 0.16)"
+       :                          "rgba(148, 163, 184, 0.10)";
 }
 function border(s: State): string {
-  return s.kind === "live"    ? "rgba(74, 222, 128, 0.40)"
-       : s.kind === "lagging" ? "rgba(251, 191, 36, 0.40)"
-       : s.kind === "stale"   ? "rgba(248, 113, 113, 0.40)"
-       : s.kind === "down"    ? "rgba(248, 113, 113, 0.40)"
-       :                         "rgba(148, 163, 184, 0.30)";
+  return s.kind === "live"      ? "rgba(74, 222, 128, 0.40)"
+       : s.kind === "simulated" ? "rgba(251, 191, 36, 0.40)"
+       : s.kind === "lagging"   ? "rgba(251, 191, 36, 0.40)"
+       : s.kind === "stale"     ? "rgba(248, 113, 113, 0.40)"
+       : s.kind === "down"      ? "rgba(248, 113, 113, 0.40)"
+       :                          "rgba(148, 163, 184, 0.30)";
 }

@@ -71,15 +71,41 @@ export function TradeTicket({ symbol, onClose, initialSide }: { symbol: string; 
     return () => clearTimeout(t);
   }, [cooldownSec]);
 
-  // Fetch live quote for this symbol on mount and when symbol changes
+  // Fetch live quote and KEEP IT FRESH on a 3s tick.
+  //
+  // The previous one-shot fetch left the displayed bid/ask frozen at the
+  // value captured when the ticket opened. For MARKET orders that's fine
+  // because the backend re-prices server-side at fill time, but the trader
+  // still expects the ticket UI to reflect current market levels (and the
+  // price field for limit/stop orders is seeded from the live snapshot).
+  // 3s cadence matches MarketWatch (`QUOTE_POLL_MS = 3000` in
+  // market-watch.tsx) so both panels move in lockstep.
   React.useEffect(() => {
-    apiGet<QuoteRow[]>(`/api/quotes?symbols=${symbol}`)
-      .then((rows) => {
-        const q = rows.find((r) => r.symbol === symbol) ?? rows[0] ?? null;
-        setQuote(q);
-        if (q) setPrice(initialSide === "SELL" ? q.bid.toString() : q.ask.toString());
-      })
-      .catch(() => { /* offline — price stays blank */ });
+    let alive = true;
+    const tick = () => {
+      apiGet<QuoteRow[]>(`/api/quotes?symbols=${symbol}`)
+        .then((rows) => {
+          if (!alive) return;
+          const q = rows.find((r) => r.symbol === symbol) ?? rows[0] ?? null;
+          setQuote(q);
+          // Only seed the price input the very first time. Once the trader
+          // has touched the field (or initialSide changed), respect their
+          // input — overwriting on every poll would make the price field
+          // un-editable.
+          setPrice((prev) => {
+            if (prev) return prev;
+            if (!q) return prev;
+            return initialSide === "SELL" ? q.bid.toString() : q.ask.toString();
+          });
+        })
+        .catch(() => { /* network blip — next tick retries */ });
+    };
+    tick();
+    const id = setInterval(tick, 3000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
   }, [symbol, initialSide]);
 
   React.useEffect(() => {

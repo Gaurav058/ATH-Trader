@@ -55,19 +55,52 @@ export function ChartPanel() {
   const [annotationsBySymbol, setAnnotationsBySymbol] = React.useState<Record<string, ChartAnnotation[]>>({});
   const [hoverPoint, setHoverPoint] = React.useState<ChartPoint | null>(null);
   const [draftAnnotation, setDraftAnnotation] = React.useState<ChartAnnotation | null>(null);
-  // Fetch OHLC candles from API — re-fetches when symbol or timeframe changes
+  // Fetch OHLC candles from API.
+  //
+  // Why we DON'T use `useApi` for this anymore:
+  //   useApi is one-shot — it only re-fires when its `path` argument changes.
+  //   That means the chart loads on mount and then never updates, even though
+  //   the underlying market is moving every second. We now run an explicit
+  //   poll every CHART_REFRESH_MS so the last bar advances live and the
+  //   "Loading chart data…" placeholder also has a chance to recover after a
+  //   transient 503 (which used to leave the chart stuck until the user
+  //   manually changed symbol/timeframe).
+  //
+  // 30s cadence matches the mobile `useOhlc` hook (aeronex-mobile-v2/
+  // src/hooks/use-quotes.ts: OHLC_POLL_MS = 30_000) and is consistent with
+  // Twelve Data basic-tier's 1-minute bar cadence — polling faster would
+  // just burn credits without returning a new candle.
   const apiTf = TF_MAP[timeframe] ?? "1h";
-  const { data: ohlcData } = useApi<{ symbol: string; tf: string; bars: Candle[] }>(
-    `/api/ohlc?symbol=${canonicalSymbol}&tf=${apiTf}&limit=200`
-  );
+  const CHART_REFRESH_MS = 30_000;
   const [candles, setCandles] = React.useState<Candle[]>([]);
-  // Clear candles immediately when symbol or timeframe changes so stale data is not shown
+
+  // Clear candles immediately when symbol or timeframe changes so stale data
+  // is not shown while the next fetch is in flight.
   React.useEffect(() => {
     setCandles([]);
   }, [canonicalSymbol, apiTf]);
+
   React.useEffect(() => {
-    if (ohlcData?.bars?.length) setCandles(ohlcData.bars);
-  }, [ohlcData]);
+    let alive = true;
+    const url = `/api/ohlc?symbol=${canonicalSymbol}&tf=${apiTf}&limit=200`;
+    const fetchOnce = async () => {
+      try {
+        const r = await fetch(url, { cache: "no-store", credentials: "include" });
+        if (!alive) return;
+        if (!r.ok) return;
+        const body = (await r.json()) as { symbol: string; tf: string; bars: Candle[] };
+        if (alive && body?.bars?.length) setCandles(body.bars);
+      } catch {
+        /* network blip — next tick will retry */
+      }
+    };
+    fetchOnce();
+    const id = setInterval(fetchOnce, CHART_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [canonicalSymbol, apiTf]);
 
   React.useEffect(() => {
     setTickets((t) => (t.includes(activeSymbol) ? t : [...t, activeSymbol]));
