@@ -4,6 +4,7 @@
 import * as React from "react";
 import { View, Text, Linking, Pressable } from "react-native";
 import Constants from "expo-constants";
+import { router } from "expo-router";
 import { SafeScreen } from "@/components/ui/SafeScreen";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Card } from "@/components/ui/Card";
@@ -43,6 +44,8 @@ export default function AboutScreen() {
           <Row leadingIcon="help-circle-outline" title="Help center" showChevron onPress={() => Linking.openURL(HELP_URL)} />
           <Divider />
           <Row leadingIcon="mail-outline" title="Contact support" subtitle={SUPPORT_EMAIL} showChevron onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} />
+          <Divider />
+          <Row leadingIcon="bug-outline" title="Debug API connectivity" subtitle="Test every backend endpoint" showChevron onPress={() => router.push("/(app)/debug-api" as never)} />
         </Card>
 
         <Text

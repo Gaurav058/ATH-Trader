@@ -55,6 +55,12 @@ export type Quote = {
   high?: number;
   low?: number;
   changePct?: number;
+  /**
+   * Where the tick came from. `live` = real provider feed (Twelve Data etc).
+   * `simulated` = backend synthesized fallback walker (provider exhausted or
+   * symbol unmapped). UI MUST flag simulated rows so traders aren't misled.
+   */
+  provenance?: "live" | "simulated";
 };
 
 export type Candle = {

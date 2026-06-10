@@ -32,6 +32,22 @@ export const MOCK_ACCOUNT: Account = {
 
 export const MOCK_KYC_STATUS: KycStatus = "BASIC";
 
+/**
+ * Watchlist trimmed to 8 symbols that map cleanly to Twelve Data's basic-tier
+ * symbol catalog (so we can fit inside the 800-credits/day budget when
+ * polling every ~90 seconds). Adjust here if you upgrade the plan or add a
+ * different provider with bigger coverage.
+ *
+ * Symbol → Twelve Data mapping (set in FP-TWELVE.runtimeConfig.symbolAliases):
+ *   EURUSD → EUR/USD
+ *   GBPUSD → GBP/USD
+ *   USDJPY → USD/JPY
+ *   AUDUSD → AUD/USD
+ *   XAUUSD → XAU/USD     (alias)
+ *   BTCUSD → BTC/USD     (alias)
+ *   ETHUSD → ETH/USD     (alias)
+ *   US30   → DJI         (alias)
+ */
 export const MOCK_WATCHLIST: Array<{
   symbol: Symbol;
   quote: Quote;
@@ -53,14 +69,14 @@ export const MOCK_WATCHLIST: Array<{
     changePct: +0.32,
   },
   {
+    symbol: makeSymbol("AUDUSD", "AUD vs USD", "FX", 5, 0.00001),
+    quote: makeQuote("AUDUSD", 0.66124, 0.66128, 0.66089, +0.21),
+    changePct: +0.21,
+  },
+  {
     symbol: makeSymbol("XAUUSD", "Gold spot vs USD", "METAL", 2, 0.01),
     quote: makeQuote("XAUUSD", 2384.21, 2384.5, 2381.05, +0.45),
     changePct: +0.45,
-  },
-  {
-    symbol: makeSymbol("XAGUSD", "Silver spot vs USD", "METAL", 3, 0.001),
-    quote: makeQuote("XAGUSD", 29.512, 29.524, 29.598, -0.74),
-    changePct: -0.74,
   },
   {
     symbol: makeSymbol("BTCUSD", "Bitcoin", "CRYPTO", 2, 0.01),
@@ -73,19 +89,9 @@ export const MOCK_WATCHLIST: Array<{
     changePct: +2.45,
   },
   {
-    symbol: makeSymbol("US30", "Dow Jones", "INDEX", 1, 0.1),
+    symbol: makeSymbol("US30", "Dow Jones (DJI)", "INDEX", 1, 0.1),
     quote: makeQuote("US30", 39_142.5, 39_145.0, 39_088.0, +0.31),
     changePct: +0.31,
-  },
-  {
-    symbol: makeSymbol("NAS100", "Nasdaq 100", "INDEX", 1, 0.1),
-    quote: makeQuote("NAS100", 18_124.8, 18_127.0, 18_028.0, +0.84),
-    changePct: +0.84,
-  },
-  {
-    symbol: makeSymbol("USOIL", "WTI Crude", "ENERGY", 2, 0.01),
-    quote: makeQuote("USOIL", 80.45, 80.49, 80.95, -0.62),
-    changePct: -0.62,
   },
 ];
 

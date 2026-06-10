@@ -23,10 +23,13 @@ import { AccountStrip } from "@/components/AccountStrip";
 import { PriceText } from "@/components/ui/PriceText";
 import { ErrorView } from "@/components/ui/ErrorView";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Pill } from "@/components/ui/Pill";
 import { useTheme } from "@/theme/ThemeProvider";
 import { MOCK_ACCOUNT, MOCK_WATCHLIST } from "@/lib/mock-data";
 import { useAccount } from "@/hooks/use-account";
 import { useQuotes } from "@/hooks/use-quotes";
+import { quoteStream } from "@/lib/quotes";
+import { useQueryClient } from "@tanstack/react-query";
 
 const CATEGORIES = ["All", "FX", "Metals", "Crypto", "Indices", "Energy"] as const;
 type Category = (typeof CATEGORIES)[number];
@@ -38,19 +41,39 @@ export default function TradeScreen() {
 
   const accountQ = useAccount();
   const account = accountQ.data ?? MOCK_ACCOUNT;
+  const queryClient = useQueryClient();
 
   // Build watchlist from MOCK symbol metadata (lotMin/digits/etc.) overlaid
   // with live /api/quotes responses. When backend has SymbolMaster.list, we
   // swap MOCK_WATCHLIST for /api/symbols/watchlist.
   const symbols = MOCK_WATCHLIST.map((r) => r.symbol.symbol);
   const quotesQ = useQuotes(symbols);
+
+  // Hook up the SSE stream so prices tick live between REST polls.
+  React.useEffect(() => {
+    quoteStream.attachQueryClient(queryClient);
+    const unsubs = symbols.map((s) => quoteStream.subscribe(s));
+    return () => unsubs.forEach((u) => u());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryClient, symbols.join(",")]);
+
+  // Merge REST snapshot + cache entries written by SSE dispatcher.
   const quoteMap = React.useMemo(() => {
-    const m = new Map<string, { bid: number; ask: number; changePct?: number }>();
+    const m = new Map<string, { bid: number; ask: number; changePct?: number; source: "live" | "rest" | null; provenance?: "live" | "simulated" }>();
     for (const q of quotesQ.data ?? []) {
-      m.set(q.symbol, { bid: q.bid, ask: q.ask, changePct: q.changePct });
+      m.set(q.symbol, { bid: q.bid, ask: q.ask, changePct: q.changePct, source: "rest", provenance: q.provenance });
+    }
+    // Read SSE-written cache entries on top.
+    for (const s of symbols) {
+      const live = queryClient.getQueryData<{ bid: number; ask: number; changePct?: number; provenance?: "live" | "simulated" }>(["quote", s]);
+      if (live) m.set(s, { ...live, source: "live", provenance: live.provenance });
     }
     return m;
-  }, [quotesQ.data]);
+  }, [quotesQ.data, queryClient, symbols.join(",")]);
+
+  const liveCount = Array.from(quoteMap.values()).filter((q) => q.source === "live" && q.provenance !== "simulated").length;
+  const restCount = Array.from(quoteMap.values()).filter((q) => q.source === "rest" && q.provenance !== "simulated").length;
+  const simulatedCount = Array.from(quoteMap.values()).filter((q) => q.provenance === "simulated").length;
 
   const liveWatchlist = MOCK_WATCHLIST.map((row) => {
     const live = quoteMap.get(row.symbol.symbol);
@@ -88,6 +111,39 @@ export default function TradeScreen() {
         account={account}
         freshness={quotesQ.isError ? "down" : quotesQ.isFetching ? "stale" : "fresh"}
       />
+
+      {/* Feed status banner — gives a clear single-line answer to "is data live?" */}
+      <View
+        style={{
+          paddingHorizontal: theme.spacing.lg,
+          paddingVertical: theme.spacing.xs + 2,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing.sm,
+          backgroundColor: theme.palette.ink[800],
+          borderBottomWidth: 1,
+          borderBottomColor: theme.palette.line.soft,
+        }}
+      >
+        {quotesQ.isLoading ? (
+          <Pill label="Connecting" tone="warn" dot />
+        ) : quotesQ.isError ? (
+          <Pill label="Feed offline" tone="bad" dot />
+        ) : liveCount > 0 ? (
+          <Pill label={`Live ${liveCount}/${symbols.length}`} tone="good" dot />
+        ) : restCount > 0 ? (
+          <Pill label={`Polled ${restCount}/${symbols.length}`} tone="info" dot />
+        ) : simulatedCount > 0 ? (
+          <Pill label={`Simulated ${simulatedCount}/${symbols.length}`} tone="warn" dot />
+        ) : (
+          <Pill label="No data — showing reference" tone="muted" dot />
+        )}
+        <Text style={{ color: theme.palette.fg.dim, fontSize: theme.typography.size.xs }}>
+          {quotesQ.dataUpdatedAt
+            ? `updated ${Math.max(0, Math.floor((Date.now() - quotesQ.dataUpdatedAt) / 1000))}s ago`
+            : "—"}
+        </Text>
+      </View>
 
       <View
         style={{

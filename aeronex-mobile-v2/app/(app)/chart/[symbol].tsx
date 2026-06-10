@@ -261,7 +261,7 @@ function buildChartHtml({
 <body>
 <div class="label">${symbol} • ${tf}</div>
 <div id="chart"></div>
-<script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
   const chart = LightweightCharts.createChart(document.getElementById('chart'), {
     layout: { background: { color: '${theme.ink[800]}' }, textColor: '${theme.fg.secondary}' },
@@ -279,10 +279,10 @@ function buildChartHtml({
     wickUpColor: '${theme.buy[500]}',
     wickDownColor: '${theme.sell[500]}',
   });
-  // Server-supplied candles via /api/ohlc, with a synthetic fallback so
-  // the chart never blanks. Real data wins when available.
+  // Server-supplied candles via /api/ohlc with a synthetic walk fallback
+  // so the chart never blanks (empty response, 401, network error).
   const real = ${dataLiteral};
-  let data = real;
+  let data = (Array.isArray(real) && real.length > 0) ? real : null;
   if (!data) {
     data = [];
     const base = 1.0875;
@@ -297,7 +297,13 @@ function buildChartHtml({
       p = c; t += 60;
     }
   }
+  // Defensive: sort + dedupe by time, lightweight-charts errors on
+  // unsorted / duplicate timestamps.
+  data.sort(function(a,b){ return a.time - b.time; });
+  var seen = new Set();
+  data = data.filter(function(c){ if(seen.has(c.time)) return false; seen.add(c.time); return true; });
   series.setData(data);
+  chart.timeScale().fitContent();
 </script>
 </body>
 </html>`;

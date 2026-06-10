@@ -18,8 +18,14 @@ export function useQuotes(symbols: string[]) {
     enabled: symbols.length > 0,
     queryFn: () =>
       apiGet<Quote[]>(`/api/quotes?symbols=${encodeURIComponent(symbols.join(","))}`),
-    staleTime: 5_000,
-    refetchInterval: 30_000, // SSE handles live; REST is a safety net
+    staleTime: 30_000,
+    // 90s REST poll = ~960 calls/day @ continuous use, which sits under
+    // Twelve Data basic's 800/day credit budget IF SSE handles between-polls
+    // updates. Bump down to 30s when you upgrade the plan; bump to 5min if
+    // running on a single tester without SSE.
+    refetchInterval: 90_000,
+    // Don't poll in background — saves credits while app is closed.
+    refetchIntervalInBackground: false,
   });
 }
 

@@ -220,18 +220,36 @@ export default function TicketScreen() {
             >
               <Ionicons name="remove" size={22} color={theme.palette.fg.primary} />
             </Pressable>
-            <View style={{ flex: 1, alignItems: "center" }}>
-              <Text
-                style={{
-                  color: theme.palette.fg.primary,
-                  fontSize: theme.typography.size.xl,
-                  fontFamily: theme.typography.family.monoBold,
-                  fontVariant: ["tabular-nums"],
-                }}
-              >
-                {volume.toFixed(2)}
-              </Text>
-            </View>
+            <TextInput
+              value={volume.toFixed(2)}
+              onChangeText={(t) => {
+                const cleaned = t.replace(/[^0-9.]/g, "");
+                const n = parseFloat(cleaned);
+                if (!Number.isFinite(n)) return;
+                // Clamp on blur/submit; allow free entry during typing so the
+                // user can type "0.15" without it snapping back.
+                setVolume(n);
+              }}
+              onEndEditing={() => {
+                // Final clamp to lotMin/lotMax/lotStep on blur.
+                const clamped = Math.max(lotMin, Math.min(lotMax, volume));
+                const snapped = Math.round(clamped / lotStep) * lotStep;
+                setVolume(Math.round(snapped * 100) / 100);
+              }}
+              keyboardType="decimal-pad"
+              returnKeyType="done"
+              selectTextOnFocus
+              accessibilityLabel="Lot size"
+              style={{
+                flex: 1,
+                textAlign: "center",
+                color: theme.palette.fg.primary,
+                fontSize: theme.typography.size.xl,
+                fontFamily: theme.typography.family.monoBold,
+                fontVariant: ["tabular-nums"],
+                paddingVertical: 0,
+              }}
+            />
             <Pressable
               onPress={() => stepVolume(1)}
               style={{ width: 52, height: 52, alignItems: "center", justifyContent: "center" }}
