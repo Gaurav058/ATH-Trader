@@ -220,6 +220,25 @@ function isCsrfExempt(pathname: string): boolean {
   return pathname.startsWith("/api/auth/") || pathname === "/api/csrf-token";
 }
 
+/**
+ * Bearer-authenticated requests are inherently CSRF-safe.
+ *
+ * CSRF (Cross-Site Request Forgery) only works when the browser auto-attaches
+ * a cookie to a request triggered from a malicious site. Mobile clients
+ * authenticate via `Authorization: Bearer <token>` (stored in Keychain /
+ * Keystore via expo-secure-store), and that header is NEVER auto-attached
+ * by the browser — the attacker would need to read it from the victim's
+ * device, at which point CSRF is moot. So we exempt Bearer-authed requests
+ * from the double-submit-cookie check.
+ *
+ * This must be evaluated AFTER `isCsrfExempt` (path-based) because some auth
+ * endpoints accept Bearer too but should still bypass via path.
+ */
+function isBearerAuthed(req: NextRequest): boolean {
+  const auth = req.headers.get("authorization") ?? "";
+  return /^Bearer\s+\S/i.test(auth);
+}
+
 function generateToken(): string {
   // crypto.randomUUID is available in Edge Runtime
   return crypto.randomUUID() + "-" + crypto.randomUUID();
@@ -318,7 +337,7 @@ export async function middleware(req: NextRequest) {
   //   2. api-client.ts reads that cookie and sends X-CSRF-Token header.
   //   3. This middleware validates header PRESENCE (non-empty, well-formed).
   // In production, a reverse proxy should forward the cookie for comparison.
-  if (STATE_CHANGING.has(method) && !isCsrfExempt(pathname)) {
+  if (STATE_CHANGING.has(method) && !isCsrfExempt(pathname) && !isBearerAuthed(req)) {
     const csrfHeader = req.headers.get(CSRF_HEADER);
 
     if (!csrfHeader || csrfHeader.length < 10) {
