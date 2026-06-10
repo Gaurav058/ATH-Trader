@@ -64,9 +64,22 @@ export default function TradeScreen() {
       m.set(q.symbol, { bid: q.bid, ask: q.ask, changePct: q.changePct, source: "rest", provenance: q.provenance });
     }
     // Read SSE-written cache entries on top.
+    //
+    // We read from `["quote-stream", s]` (the dedicated SSE key, written by
+    // `quoteStream.dispatch` in src/lib/quotes.ts) — NOT `["quote", s]`,
+    // which is owned by the `useQuote(symbol)` hook on the ticket screen
+    // and stores a `Quote[]` because /api/quotes returns an array. Sharing
+    // that key caused merged values to read `arr.bid === undefined` and
+    // blank out any symbol the user had opened a ticket for (the visible
+    // "EURUSD/GBPUSD/XAUUSD show —" symptom).
+    //
+    // Defence-in-depth: also guard against any future writer leaving a
+    // shape with non-finite bid/ask in this key.
     for (const s of symbols) {
-      const live = queryClient.getQueryData<{ bid: number; ask: number; changePct?: number; provenance?: "live" | "simulated" }>(["quote", s]);
-      if (live) m.set(s, { ...live, source: "live", provenance: live.provenance });
+      const live = queryClient.getQueryData<{ bid: number; ask: number; changePct?: number; provenance?: "live" | "simulated" }>(["quote-stream", s]);
+      if (live && Number.isFinite(live.bid) && Number.isFinite(live.ask)) {
+        m.set(s, { ...live, source: "live", provenance: live.provenance });
+      }
     }
     return m;
   }, [quotesQ.data, queryClient, symbols.join(",")]);

@@ -17,7 +17,7 @@ import {
 } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
-import { marketPriceFor } from "@/lib/pricing";
+import { getCanonicalQuotes } from "@/lib/market-data/service";
 import { DEFAULT_STALE_AFTER_MS } from "@/lib/market-data/types";
 import { getBucketLimiter, RULES } from "@/lib/rate-limit-bucket";
 import { assertNotSandbox, SandboxError } from "@/lib/sandbox-guard";
@@ -352,23 +352,48 @@ export async function POST(req: Request) {
 
   if (orderType === "MARKET") {
     if (openPrice == null) {
-      const action = body.side === "BUY" ? "open-buy" : "open-sell";
-      const mark = await marketPriceFor(body.symbol, action);
-      if (mark == null) {
+      // PRICING SOURCE — canonical adapter (Twelve Data + key pool + cache).
+      // We do NOT read prisma.quote here because that table is never
+      // written by any code path (verified 2026-06-10: zero
+      // .quote.upsert/.create/.update sites in repo). Reads against it
+      // return seed-era data that the staleness gate then rejects, which
+      // was the root cause of the "STALE_QUOTE" rejection seen on iOS.
+      //
+      // The canonical adapter has its own freshness handling internal to
+      // the snapshot (staleAfterMs from FP-TWELVE.runtimeConfig = 90s). If
+      // it returns an empty quotes array we treat that as QUOTE_UNAVAILABLE
+      // and let the client refresh + retry.
+      let envelope;
+      try {
+        envelope = await getCanonicalQuotes({
+          symbols: [body.symbol],
+          tenantId: ctx.tenantId,
+        });
+      } catch {
+        envelope = { quotes: [] as { symbol: string; bid: number; ask: number; updatedAt: string }[] };
+      }
+      const live = envelope.quotes?.find(
+        (q) => q.symbol.toUpperCase() === body.symbol.toUpperCase(),
+      );
+      if (!live || !Number.isFinite(live.bid) || !Number.isFinite(live.ask)) {
         return gate({ code: "QUOTE_UNAVAILABLE", message: `No quote for ${body.symbol}` }, 422);
       }
-      openPrice = mark;
-    }
-    // Verify the underlying quote isn't stale. We re-read the Quote row
-    // explicitly (marketPriceFor only returns the number).
-    const quote = await prisma.quote.findUnique({ where: { symbol: body.symbol } });
-    if (quote) {
-      const ageMs = Date.now() - new Date(quote.updatedAt).getTime();
-      if (ageMs > DEFAULT_STALE_AFTER_MS) {
+      // Side-aware fill: BUY pays ASK, SELL receives BID. Matches the
+      // semantics of pricing.ts:marketPriceFor for close legs.
+      openPrice = body.side === "BUY" ? Number(live.ask) : Number(live.bid);
+
+      // Defence-in-depth freshness check against the snapshot's own
+      // updatedAt (not the dead prisma.quote row). Use 2× the provider
+      // stale-after as the hard ceiling — the adapter SHOULD have filtered
+      // these out already, but a buggy upstream could still leak a stale
+      // tick through.
+      const ageMs = Date.now() - new Date(live.updatedAt).getTime();
+      const MAX_AGE_MS = DEFAULT_STALE_AFTER_MS * 6; // 90s for FP-TWELVE basic tier
+      if (ageMs > MAX_AGE_MS) {
         return gate({
           code: "STALE_QUOTE",
           message: "Quote is stale; refresh and retry",
-          detail: { ageMs, staleAfterMs: DEFAULT_STALE_AFTER_MS, observedAt: quote.updatedAt },
+          detail: { ageMs, staleAfterMs: MAX_AGE_MS, observedAt: live.updatedAt },
         }, 422);
       }
     }

@@ -101,7 +101,14 @@ class QuoteStream {
 
   private dispatch(q: Quote) {
     if (this.queryClient) {
-      this.queryClient.setQueryData(["quote", q.symbol], q);
+      // IMPORTANT: write to a DEDICATED key, not the one `useQuote(symbol)`
+      // uses. `useQuote` writes a `Quote[]` shape (the /api/quotes endpoint
+      // returns an array even with `single=1`). Sharing the cache key with
+      // an SSE-dispatched single `Quote` object caused readers in trade.tsx
+      // to find `undefined` on `.bid`/`.ask` whenever a ticket screen had
+      // populated the array first — visibly blanking out the row.
+      // Single-source-of-truth for SSE ticks lives under `["quote-stream", s]`.
+      this.queryClient.setQueryData(["quote-stream", q.symbol], q);
     }
     this.listeners.forEach((l) => {
       try { l(q); } catch { /* ignore listener errors */ }

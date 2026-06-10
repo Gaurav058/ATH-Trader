@@ -31,12 +31,43 @@ export async function GET(req: Request) {
   if (!user) return json403("User not found");
 
   // Resolve primary account.
+  //
+  // Hard requirement (verified 2026-06-10 against /api/trades POST):
+  // the returned account MUST belong to the authenticated user's Client
+  // record (matched by email, case-insensitive). The trade endpoint
+  // re-checks this and 400s with "Account does not belong to the
+  // authenticated client" if the request lands with a foreign accountId.
+  // Without the email filter, the fallback `findFirst({ tenantId, ACTIVE })`
+  // returns the oldest active account in the tenant — which on multi-client
+  // tenants (BRK-1001 has both Gaurav's live account and historical demo
+  // accounts) is frequently NOT the caller's account.
   let account = user.clientAccountId
     ? await prisma.account.findUnique({ where: { id: user.clientAccountId } })
     : null;
-  if (!account && user.tenantId) {
+  // Defence-in-depth: even when clientAccountId IS set, verify it points at
+  // an account whose client.email matches user.email. A stale clientAccountId
+  // (e.g. inherited from a demo signup that was later reassigned) would
+  // otherwise sail through.
+  if (account) {
+    const clientRow = await prisma.client.findUnique({
+      where: { id: account.clientId },
+      select: { email: true },
+    });
+    if (
+      !clientRow ||
+      clientRow.email.toLowerCase() !== (user.email ?? "").toLowerCase()
+    ) {
+      account = null;
+    }
+  }
+  if (!account && user.tenantId && user.email) {
     account = await prisma.account.findFirst({
-      where: { tenantId: user.tenantId, status: "ACTIVE" },
+      where: {
+        tenantId: user.tenantId,
+        status: "ACTIVE",
+        // Postgres: collation-insensitive match via Prisma's `mode: "insensitive"`.
+        client: { email: { equals: user.email, mode: "insensitive" } },
+      },
       orderBy: { createdAt: "asc" },
     });
   }
