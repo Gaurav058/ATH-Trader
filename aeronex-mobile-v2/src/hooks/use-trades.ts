@@ -22,9 +22,18 @@ export function usePlaceOrder() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (args: {
+      /** REQUIRED. The Prisma `Account.id` (NOT the human "code"). Pulled from
+       *  useAccount().data.id on the caller. Backend NewTrade schema rejects
+       *  the request with "Required" if this is missing. */
+      accountId: string;
       symbol: string;
       side: OrderSide;
+      /** Defaults to MARKET on the backend if omitted; pass explicitly for
+       *  LIMIT/STOP so the matching `price` field is required. */
+      type?: "MARKET" | "LIMIT" | "STOP";
       volume: number;
+      /** Limit / stop price. Required when `type` is LIMIT or STOP. */
+      price?: number;
       sl?: number;
       tp?: number;
     }) => apiPost<{ id: string }>("/api/trades", args),

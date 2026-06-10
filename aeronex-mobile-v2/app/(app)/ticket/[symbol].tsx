@@ -23,6 +23,7 @@ import { PriceText } from "@/components/ui/PriceText";
 import { useTheme } from "@/theme/ThemeProvider";
 import { MOCK_WATCHLIST } from "@/lib/mock-data";
 import { usePlaceOrder } from "@/hooks/use-trades";
+import { useAccount } from "@/hooks/use-account";
 import { ApiError } from "@/lib/api-client";
 import type { OrderSide, OrderType } from "@/lib/api-types";
 
@@ -44,6 +45,12 @@ export default function TicketScreen() {
   const [tp, setTP] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const placeMut = usePlaceOrder();
+  // The active LIVE/DEMO account. Backend's NewTrade Zod schema requires
+  // `accountId` (Prisma Account.id), so we MUST wait for this to load
+  // before enabling the submit button — otherwise the request lands at
+  // /api/trades with no accountId and Zod rejects with "Required".
+  const accountQ = useAccount();
+  const accountId = accountQ.data?.id;
 
   if (!row) {
     return (
@@ -67,6 +74,26 @@ export default function TicketScreen() {
   };
 
   const onSubmit = () => {
+    // Guard: account row hasn't loaded yet. Backend will return Zod
+    // "Required" if accountId is null, so block submission with a
+    // friendly inline error instead.
+    if (!accountId) {
+      Alert.alert(
+        "Account not ready",
+        "Your trading account is still loading. Please try again in a moment.",
+      );
+      return;
+    }
+    // Guard: LIMIT / STOP orders need an explicit price; MARKET uses backend
+    // mid-quote. Avoids sending a malformed pending-order payload.
+    if (orderType !== "MARKET") {
+      const parsedLimit = parseFloat(limitPrice);
+      if (!parsedLimit || parsedLimit <= 0) {
+        Alert.alert("Price required", `Enter a positive ${orderType} price.`);
+        return;
+      }
+    }
+
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     Alert.alert(
       `${side === "BUY" ? "Buy" : "Sell"} ${sym}?`,
@@ -79,9 +106,22 @@ export default function TicketScreen() {
             setBusy(true);
             try {
               await placeMut.mutateAsync({
+                accountId,
                 symbol: sym,
                 side,
+                // The UI only exposes MARKET/LIMIT/STOP (ORDER_TYPES above);
+                // STOP_LIMIT is in the OrderType union for symmetry with the
+                // backend Trade model but never enters here. Cast narrows it
+                // to the placeOrder mutation's accepted subset.
+                type: orderType as "MARKET" | "LIMIT" | "STOP",
                 volume,
+                // Backend treats `price` as the limit/stop trigger price.
+                // Sent only for non-MARKET orders. For MARKET it stays
+                // undefined and the backend pulls the live mid-quote.
+                price:
+                  orderType !== "MARKET"
+                    ? Number(parseFloat(limitPrice).toFixed(digits))
+                    : undefined,
                 sl: sl ? Number(sl) : undefined,
                 tp: tp ? Number(tp) : undefined,
               });
