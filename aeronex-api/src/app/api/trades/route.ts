@@ -423,11 +423,48 @@ export async function POST(req: Request) {
   // ── 6. Leverage cap gate ───────────────────────────────────
   // Notional exposure for this open = volume * contractSize * openPrice.
   // Required margin = notional / leverage. Reject if required margin > freeMargin.
-  // We pull contractSize live from SymbolMaster since pricing.ts caches it.
+  //
+  // Free margin is computed LIVE from
+  //   equity − Σ(open-trade required margins)
+  // rather than read from the denormalized `Account.freeMargin` column,
+  // because that column is not maintained by any code path (verified
+  // 2026-06-10) and is typically 0 at account-creation time. Reading it
+  // blindly rejected every trade with "Insufficient free margin" even on
+  // accounts with positive balance and no open positions.
+  //
+  // `equity` itself defaults to `balance` when not yet populated (e.g.
+  // freshly-seeded accounts with no realised PnL yet).
   const leverage = parseLeverage(acct.leverage);
-  const notional = body.volume * sym.contractSize * openPrice!;
+  const notional = body.volume * Number(sym.contractSize) * openPrice!;
   const requiredMargin = notional / leverage;
-  const freeMargin = Number(acct.freeMargin);
+
+  const balance = Number(acct.balance);
+  const equity = Number(acct.equity ?? acct.balance) || balance;
+
+  // Sum margin commitments of OPEN trades on this account. Each open trade
+  // consumed (volume * contractSize * openPrice) / leverage at fill time.
+  // For mid-trade accuracy we should use floating PnL, but the leverage
+  // gate only needs to verify free margin can cover the NEW order — using
+  // a slightly conservative open-margin total is the safer side to err on.
+  const openTrades = await prisma.trade.findMany({
+    where: { accountId: acct.id, status: "OPEN" },
+    select: { volume: true, openPrice: true, symbol: true },
+  });
+  let usedMargin = 0;
+  if (openTrades.length > 0) {
+    const openSymbolCodes = [...new Set(openTrades.map((t) => t.symbol))];
+    const openSyms = await prisma.symbolMaster.findMany({
+      where: { code: { in: openSymbolCodes } },
+      select: { code: true, contractSize: true },
+    });
+    const cMap = new Map(openSyms.map((s) => [s.code, Number(s.contractSize)]));
+    for (const t of openTrades) {
+      const cs = cMap.get(t.symbol) ?? 100_000; // FX-safe default
+      usedMargin += (Number(t.volume) * cs * Number(t.openPrice)) / leverage;
+    }
+  }
+  const freeMargin = Math.max(0, equity - usedMargin);
+
   if (requiredMargin > freeMargin + 0.005 /* float tolerance */) {
     return gate({
       code: "LEVERAGE_CAP_EXCEEDED",
@@ -437,6 +474,9 @@ export async function POST(req: Request) {
         notional: Number(notional.toFixed(2)),
         requiredMargin: Number(requiredMargin.toFixed(2)),
         freeMargin: Number(freeMargin.toFixed(2)),
+        equity: Number(equity.toFixed(2)),
+        usedMargin: Number(usedMargin.toFixed(2)),
+        balance: Number(balance.toFixed(2)),
       },
     }, 422);
   }
