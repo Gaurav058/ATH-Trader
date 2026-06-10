@@ -181,6 +181,91 @@ function deriveSpread(last: number, bps: number) {
   return Math.max(last * (bps / 10_000), 0.00001);
 }
 
+/**
+ * Multi-key support for Twelve Data.
+ *
+ * Twelve Data's free / basic tiers cap at 800 credits per day per account.
+ * When one account hits its cap, all subsequent requests return either
+ * HTTP 429 or HTTP 200 with `{ status: "error", message: "...credit...exhausted" }`.
+ * We keep a module-level set of "blown" keys so that once a key is known to
+ * be exhausted, we skip it for the rest of the UTC day and walk on to the
+ * next key in the pool. The set is implicitly cleared by `isKeyBlownToday`
+ * whenever it sees a stale (different-UTC-day) entry — Twelve Data resets
+ * credit counters at UTC midnight, so a key that was blown yesterday is
+ * usable again today.
+ *
+ * Pool order (first-tried-first):
+ *   1. `primary` — the credential stored on `FP-TWELVE.runtimeConfig`
+ *      (or the encrypted credential blob — whatever the runtime resolves to
+ *      `runtime.credentialValue` upstream).
+ *   2. `TWELVE_DATA_API_KEY` env — usually the same as (1) on Vercel.
+ *   3. `TWELVE_DATA_API_KEY_2` env — a second free-tier key from a separate
+ *      Twelve Data account. Lets us roughly double the daily credit ceiling
+ *      without paying for the Grow plan.
+ *   4. `TWELVE_DATA_API_KEY_3` env — optional third for further headroom.
+ *
+ * The pool is de-duplicated (preserving first occurrence) because (1) and
+ * (2) are commonly the same value.
+ */
+type BlownEntry = { date: string; reason: string; at: number };
+const BLOWN_KEYS = new Map<string, BlownEntry>();
+
+function utcDateKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function buildKeyPool(primary: string | null | undefined): string[] {
+  const env1 = (process.env.TWELVE_DATA_API_KEY ?? "").trim();
+  const env2 = (process.env.TWELVE_DATA_API_KEY_2 ?? "").trim();
+  const env3 = (process.env.TWELVE_DATA_API_KEY_3 ?? "").trim();
+  const primaryTrim = (primary ?? "").trim();
+  const raw = [primaryTrim, env1, env2, env3].filter((k): k is string => Boolean(k));
+
+  const seen = new Set<string>();
+  const pool: string[] = [];
+  for (const k of raw) {
+    if (!seen.has(k)) {
+      seen.add(k);
+      pool.push(k);
+    }
+  }
+  return pool;
+}
+
+function isKeyBlownToday(key: string): boolean {
+  const entry = BLOWN_KEYS.get(key);
+  if (!entry) return false;
+  if (entry.date !== utcDateKey()) {
+    // Stale: a previous UTC day. Twelve Data has reset its counter by now;
+    // clear the blown flag so the loop can try this key again.
+    BLOWN_KEYS.delete(key);
+    return false;
+  }
+  return true;
+}
+
+function markKeyBlown(key: string, reason: string): void {
+  BLOWN_KEYS.set(key, { date: utcDateKey(), reason, at: Date.now() });
+}
+
+/**
+ * Diagnostic snapshot used by /api/debug/feed-status to show which keys are
+ * currently blown without exposing the raw key value.
+ */
+export function _twelveDataKeyPoolSnapshot(): {
+  blown: Array<{ keyTail: string; date: string; reason: string; ageMs: number }>;
+} {
+  const now = Date.now();
+  return {
+    blown: Array.from(BLOWN_KEYS.entries()).map(([key, entry]) => ({
+      keyTail: key.slice(-4),
+      date: entry.date,
+      reason: entry.reason,
+      ageMs: now - entry.at,
+    })),
+  };
+}
+
 export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
   readonly key = "twelve-data";
 
@@ -203,43 +288,94 @@ export class TwelveDataMarketDataAdapter implements MarketDataProviderAdapter {
       throw new Error("Twelve Data credential reference is not configured");
     }
 
-    const url = new URL(path, config.baseUrl.endsWith("/") ? config.baseUrl : `${config.baseUrl}/`);
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== "") {
-        url.searchParams.set(key, String(value));
+    // Key pool: primary = runtime.credentialValue (from FP-TWELVE row),
+    // secondaries = TWELVE_DATA_API_KEY_2, TWELVE_DATA_API_KEY_3 from env.
+    // The pool gives us automatic failover when one account hits the daily
+    // credit cap (the basic plan blows at 800 credits/day, free tier at
+    // 800/day too). When the primary returns a credit-limit error, we mark
+    // it "blown for today" in module state and retry with the next.
+    const pool = buildKeyPool(runtime.credentialValue);
+    let lastError: unknown = null;
+
+    for (let i = 0; i < pool.length; i++) {
+      const apikey = pool[i];
+      if (isKeyBlownToday(apikey)) continue;
+
+      const url = new URL(path, config.baseUrl.endsWith("/") ? config.baseUrl : `${config.baseUrl}/`);
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== "") {
+          url.searchParams.set(key, String(value));
+        }
+      });
+      url.searchParams.set("apikey", apikey);
+
+      const startedAt = Date.now();
+      let response: Response;
+      try {
+        response = await fetch(url.toString(), {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+          signal: AbortSignal.timeout(config.requestTimeoutMs),
+        });
+      } catch (e) {
+        // Network / timeout error. Don't blow the key; let the loop try the
+        // next one (it might be a transient regional outage on one key).
+        lastError = e;
+        continue;
       }
-    });
-    url.searchParams.set("apikey", runtime.credentialValue);
+      const latencyMs = Date.now() - startedAt;
 
-    const startedAt = Date.now();
-    const response = await fetch(url.toString(), {
-      method: "GET",
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-      signal: AbortSignal.timeout(config.requestTimeoutMs),
-    });
-    const latencyMs = Date.now() - startedAt;
+      // Credit accounting per key (used + slot).
+      void recordTwelveDataCall({
+        tenantId: runtime.tenantId ?? null,
+        endpoint: path,
+        ok: response.ok,
+      });
 
-    // Credit accounting: count one Twelve Data credit per HTTP request,
-    // independent of how many symbols were batched into the query string.
-    // (Twelve Data's billing model treats one /quote call as 1 credit
-    // regardless of comma-separated symbol count.)
-    void recordTwelveDataCall({
-      tenantId: runtime.tenantId ?? null,
-      endpoint: path,
-      ok: response.ok,
-    });
+      // Twelve Data returns 429 on rate limit and 200 with body.status="error"
+      // on credit-cap exhaustion. Both should fail us over.
+      if (response.status === 429) {
+        markKeyBlown(apikey, "rate_limit_429");
+        lastError = new Error(`Twelve Data 429 rate limit on key ***${apikey.slice(-4)}`);
+        console.warn("[twelve-data] key blown 429, failing over", { keyTail: apikey.slice(-4), poolSize: pool.length });
+        continue;
+      }
+      if (!response.ok) {
+        // Generic non-2xx. Try the next key; if all blown the caller decides.
+        lastError = new Error(`Twelve Data request failed with HTTP ${response.status} on key ***${apikey.slice(-4)}`);
+        continue;
+      }
 
-    if (!response.ok) {
-      throw new Error(`Twelve Data request failed with HTTP ${response.status}`);
+      const data = await response.json() as T & { status?: string; message?: string; code?: number };
+      if (data && typeof data === "object" && "status" in data && data.status === "error") {
+        const msg = String(data.message ?? "").toLowerCase();
+        const code = data.code;
+        // Credit-cap / plan-limit errors → blow the key and fail over.
+        if (
+          code === 429 ||
+          msg.includes("api credit") ||
+          msg.includes("run out") ||
+          msg.includes("credit limit") ||
+          msg.includes("rate limit") ||
+          msg.includes("symbols you can access")
+        ) {
+          markKeyBlown(apikey, msg || `error_code_${code ?? "?"}`);
+          lastError = new Error(`Twelve Data credit-cap on key ***${apikey.slice(-4)}: ${data.message}`);
+          console.warn("[twelve-data] key blown credit-cap, failing over", { keyTail: apikey.slice(-4), reason: msg });
+          continue;
+        }
+        // Other Twelve Data errors are not key-related; propagate.
+        throw new Error(data.message ?? "Twelve Data returned an error");
+      }
+
+      return { data, latencyMs, staleAfterMs: config.staleAfterMs };
     }
 
-    const data = await response.json() as T & { status?: string; message?: string };
-    if (data && typeof data === "object" && "status" in data && data.status === "error") {
-      throw new Error(data.message ?? "Twelve Data returned an error");
-    }
-
-    return { data, latencyMs, staleAfterMs: config.staleAfterMs };
+    // All keys exhausted.
+    throw lastError instanceof Error
+      ? new Error(`Twelve Data key pool exhausted (${pool.length} key(s) tried). Last: ${lastError.message}`)
+      : new Error(`Twelve Data key pool exhausted (${pool.length} key(s) tried)`);
   }
 
   /**

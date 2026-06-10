@@ -30,6 +30,7 @@ const PROBES_INIT: Probe[] = [
   { label: "Auth — /api/me", path: "/api/me", status: "idle" },
   { label: "Account — /api/accounts/me", path: "/api/accounts/me", status: "idle" },
   { label: "Live quotes — /api/quotes?symbols=EURUSD", path: "/api/quotes?symbols=EURUSD", status: "idle" },
+  { label: "Feed diagnostics — /api/debug/feed-status", path: "/api/debug/feed-status", status: "idle" },
   { label: "OHLC — /api/ohlc?symbol=EURUSD&tf=1h", path: "/api/ohlc?symbol=EURUSD&tf=1h", status: "idle" },
   { label: "Positions — /api/positions", path: "/api/positions", status: "idle" },
   { label: "Symbols lookup — /api/symbols/lookup?q=EUR", path: "/api/symbols/lookup?q=EUR", status: "idle" },
