@@ -1,6 +1,6 @@
 import { authorize, json, json400, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
 import { getCanonicalOHLC, ProviderNotAllowedInProdError } from "@/lib/market-data/service";
-import { marketDataDegradedResponse } from "@/lib/market-data/response";
+import { synthesizeOHLC } from "@/lib/market-data/synthesize";
 import { SUPPORTED_MARKET_DATA_INTERVALS, type MarketDataInterval } from "@/lib/market-data/types";
 
 /**
@@ -32,12 +32,35 @@ export async function GET(req: Request) {
 
   try {
     const envelope = await getCanonicalOHLC({ symbol, interval: tf as MarketDataInterval, limit, tenantId: ctx.tenantId });
+    if (!envelope.series.bars.length) throw new Error(`No OHLC bars returned for ${symbol}`);
     return json({ symbol: envelope.series.symbol, tf, bars: envelope.series.bars });
   } catch (error) {
-    if (error instanceof ProviderNotAllowedInProdError) return marketDataDegradedResponse(error);
-    // v1.1.0 live-only: any adapter failure (no FP bound, bad credential,
-    // upstream HTTP error) is surfaced as 503 degraded so the chart UI can
-    // render an empty "no live feed" state instead of breaking the request.
-    return marketDataDegradedResponse(error, error instanceof Error ? error.message : `unknown symbol ${symbol}`);
+    // Mirror /api/quotes and /api/trades policy: when the canonical adapter
+    // is exhausted (Twelve Data daily credit cap on every key in the pool)
+    // or the configured provider isn't allowed in prod, fall back to the
+    // deterministic synth walker so the chart keeps painting candles
+    // instead of staying stuck on "Loading chart data…".
+    //
+    // We surface provenance via the `provenance` field + a response header,
+    // so the client can downgrade the FeedStatusPill to "Simulated" exactly
+    // the same way /api/quotes does.
+    const reason = error instanceof ProviderNotAllowedInProdError
+      ? `provider-not-allowed:${error.reason}`
+      : error instanceof Error
+        ? error.message
+        : "unknown";
+    const bars = synthesizeOHLC(symbol, tf, limit);
+    return new Response(
+      JSON.stringify({ symbol, tf, bars, provenance: "simulated" }),
+      {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          "X-Provider-Provenance": "simulated",
+          "X-Provider-Fallback-Reason": reason.slice(0, 200),
+          "Cache-Control": "no-store",
+        },
+      },
+    );
   }
 }

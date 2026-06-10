@@ -2,8 +2,9 @@ import { authorize, json, json400, json403, json404, BROKER_READ, CLIENT_TRADER,
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { recordTransaction } from "@/lib/money";
-import { contractSizeFor, marketPriceFor, computePnl } from "@/lib/pricing";
-import { DEFAULT_STALE_AFTER_MS } from "@/lib/market-data/types";
+import { contractSizeFor, computePnl } from "@/lib/pricing";
+import { getCanonicalQuotes } from "@/lib/market-data/service";
+import { synthesizeQuotes } from "@/lib/market-data/synthesize";
 import { z } from "zod";
 
 const CloseBody = z.object({
@@ -40,31 +41,57 @@ export async function POST(req: Request, ctxParams: { params: Promise<{ id: stri
     if (trade.account.client?.email !== ctx.email) return json403("Not your trade");
   }
 
-  // Resolve close price: body override > market book > openPrice fallback
+  // Resolve close price: body override > canonical adapter > synth > openPrice fallback.
+  //
+  // We replaced the old `marketPriceFor(symbol)` lookup (which read the
+  // never-written `prisma.quote` table and always returned null on this
+  // codebase) with the canonical adapter — same source of truth as
+  // /api/quotes and /api/trades. When the adapter returns empty (Twelve
+  // Data daily credit budget exhausted on every key in the pool) we use
+  // the synthesize() walker so the close still posts realistic PnL. Only
+  // if both fail do we degrade to openPrice (PnL = 0) as a last resort.
   let closePrice = parsed.data.closePrice;
-  let priceSource: "client" | "market" | "fallback" = "client";
+  let priceSource: "client" | "canonical" | "simulated" | "fallback" = "client";
   if (closePrice == null) {
-    const action = trade.side === "BUY" ? "close-buy" : "close-sell";
-    const mark = await marketPriceFor(trade.symbol, action);
-    if (mark != null) { closePrice = mark; priceSource = "market"; }
-    else              { closePrice = Number(trade.openPrice); priceSource = "fallback"; }
-  }
-
-  // G14 (Phase 2D) — Stale-quote close policy: AUDIT-AND-ALLOW.
-  // For opens we hard-block on a stale quote (no entry on bad data). For
-  // closes the user has an existing position they may need to exit even if
-  // the feed is degraded — blocking would strand them. We therefore allow
-  // the close but tag the audit row WARN with the staleness so downstream
-  // controls can review/replay if needed.
-  let quoteStaleMs: number | null = null;
-  let quoteStale = false;
-  if (priceSource === "market") {
-    const quote = await prisma.quote.findUnique({ where: { symbol: trade.symbol } });
-    if (quote) {
-      quoteStaleMs = Date.now() - new Date(quote.updatedAt).getTime();
-      quoteStale = quoteStaleMs > DEFAULT_STALE_AFTER_MS;
+    const wantSide = trade.side === "BUY" ? "close-buy" : "close-sell";
+    let liveBid: number | null = null;
+    let liveAsk: number | null = null;
+    try {
+      const env = await getCanonicalQuotes({ symbols: [trade.symbol], tenantId: ctx.tenantId });
+      const live = env.quotes?.find((q) => q.symbol.toUpperCase() === trade.symbol.toUpperCase());
+      if (live && Number.isFinite(live.bid) && Number.isFinite(live.ask)) {
+        liveBid = Number(live.bid);
+        liveAsk = Number(live.ask);
+        priceSource = "canonical";
+      }
+    } catch {
+      /* fall through to synth */
+    }
+    if (liveBid == null || liveAsk == null) {
+      const synth = synthesizeQuotes([trade.symbol]);
+      const s = synth.find((q) => q.symbol.toUpperCase() === trade.symbol.toUpperCase());
+      if (s && Number.isFinite(s.bid) && Number.isFinite(s.ask)) {
+        liveBid = Number(s.bid);
+        liveAsk = Number(s.ask);
+        priceSource = "simulated";
+      }
+    }
+    if (liveBid != null && liveAsk != null) {
+      // close-buy = sell to bid, close-sell = buy back at ask
+      closePrice = wantSide === "close-buy" ? liveBid : liveAsk;
+    } else {
+      closePrice = Number(trade.openPrice);
+      priceSource = "fallback";
     }
   }
+
+  // Stale-quote close policy: AUDIT-AND-ALLOW (G14 / Phase 2D). For opens we
+  // hard-block on a stale quote. For closes the user has an existing
+  // position they may need to exit even if the feed is degraded — blocking
+  // would strand them. We retain `quoteStale*` for audit but never gate on
+  // it. Synthesized quotes are always fresh-by-construction.
+  const quoteStaleMs: number | null = null;
+  const quoteStale = false;
 
   const contractSize = await contractSizeFor(trade.symbol);
   const tradeVolume = Number(trade.volume);

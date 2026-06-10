@@ -93,3 +93,74 @@ function synthesizeOne(symbol: string, now: number): CanonicalQuoteSnapshot {
 export function synthesizeQuotes(symbols: string[], now = Date.now()): CanonicalQuoteSnapshot[] {
   return symbols.map((s) => synthesizeOne(s.toUpperCase(), now));
 }
+
+/**
+ * Deterministic OHLC walker used by /api/ohlc when the canonical adapter
+ * returns empty (typically: Twelve Data daily credit budget exhausted on
+ * every key in the pool). The shape matches `normalizeOHLCSeries` output:
+ *
+ *   { t: <epoch ms>, o, h, l, c, v }
+ *
+ * Sort order is ASC (oldest first) to match the live adapter (which calls
+ * Twelve Data with `order=ASC`). The chart panel (`CandlestickChart`)
+ * assumes ASC ordering and renders the right-most bar as "now".
+ *
+ * Same seeding scheme as `synthesizeOne` — the result is stable across
+ * calls within a bar window, so consecutive client polls don't see the
+ * historical series jitter. Only the right-most (current) bar moves.
+ */
+const INTERVAL_SEC: Record<string, number> = {
+  "1m": 60,
+  "5m": 300,
+  "15m": 900,
+  "1h": 3600,
+  "4h": 14400,
+  "1d": 86400,
+  "1w": 604800,
+};
+
+export function synthesizeOHLC(
+  symbol: string,
+  interval: string,
+  limit: number,
+  now = Date.now(),
+): Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> {
+  const upper = symbol.toUpperCase();
+  const anchor = ANCHORS[upper] ?? { mid: 1.0, digits: 5, spread: 0.0001, vol: 0.001 };
+  const stepSec = INTERVAL_SEC[interval] ?? 3600;
+  const cap = Math.max(1, Math.min(2000, Math.floor(limit) || 200));
+
+  // Snap "now" down to the bar boundary so all callers within the same bar
+  // see the same right-edge timestamp.
+  const nowBarStartSec = Math.floor(now / 1000 / stepSec) * stepSec;
+  const firstBarStartSec = nowBarStartSec - (cap - 1) * stepSec;
+
+  // Seed prev close deterministically per (symbol, first-bar) so the series
+  // doesn't drift when limit changes between requests.
+  let prevClose = +(anchor.mid + seededRand(upper, firstBarStartSec) * anchor.vol).toFixed(anchor.digits);
+
+  const bars: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }> = [];
+  for (let i = 0; i < cap; i++) {
+    const barStartSec = firstBarStartSec + i * stepSec;
+    const o = prevClose;
+    // Multi-walk inside the bar keeps high/low realistically wider than
+    // |open - close|, matching how real candles look.
+    const w1 = seededRand(upper, barStartSec + 1) * anchor.vol;
+    const w2 = seededRand(upper, barStartSec + 2) * anchor.vol;
+    const w3 = seededRand(upper, barStartSec + 3) * anchor.vol;
+    const c = +(o + w1 + w2 * 0.5).toFixed(anchor.digits);
+    const h = +(Math.max(o, c) + Math.abs(w3) * 1.5).toFixed(anchor.digits);
+    const l = +(Math.min(o, c) - Math.abs(w3) * 1.5).toFixed(anchor.digits);
+    const v = Math.floor(1000 + Math.abs(w1) * 1_000_000);
+    bars.push({
+      t: barStartSec * 1000, // epoch ms
+      o: +o.toFixed(anchor.digits),
+      h,
+      l,
+      c,
+      v,
+    });
+    prevClose = c;
+  }
+  return bars;
+}
