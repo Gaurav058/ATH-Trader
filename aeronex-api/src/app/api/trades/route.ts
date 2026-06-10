@@ -19,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { getCanonicalQuotes } from "@/lib/market-data/service";
 import { synthesizeQuotes } from "@/lib/market-data/synthesize";
+import { floatingPnl } from "@/lib/pricing";
 import { getBucketLimiter, RULES } from "@/lib/rate-limit-bucket";
 import { assertNotSandbox, SandboxError } from "@/lib/sandbox-guard";
 import { z } from "zod";
@@ -76,6 +77,65 @@ export async function GET(req: Request) {
         ...t,
         swap,
         grossPnl: +(pnl - swap).toFixed(4),
+      };
+    });
+    return json(enriched);
+  }
+
+  // OPEN trades — mirror the CLOSED enrichment with LIVE values:
+  //   • currentPrice — side-aware market mark from canonical adapter
+  //                    (with synth fallback when keys exhausted)
+  //   • pnl          — floating P/L vs current mark (NOT the DB column,
+  //                    which is 0 for OPEN trades and only populated at
+  //                    close-time)
+  //   • swap         — accumulated overnight-financing applied so far
+  //
+  // Why we don't just trust the raw t.pnl column: it's only written by the
+  // close route. Reading it for OPEN trades makes the Positions table show
+  // +$0.00 forever, which mismatches the AccountStrip's Open P&L number
+  // and looks broken to the trader.
+  if (status === "OPEN" && trades.length > 0) {
+    const ids = trades.map((t) => t.id);
+
+    // Live marks + floating PnL.
+    const marks = await floatingPnl(
+      trades.map((t) => ({
+        id: t.id,
+        symbol: t.symbol,
+        side: t.side as "BUY" | "SELL",
+        volume: t.volume,
+        openPrice: t.openPrice,
+      })),
+      { tenantId: ctx.tenantId },
+    );
+
+    // Accumulated swap per trade.
+    const swapRows = await prisma.swapApplication.groupBy({
+      by: ["tradeId"],
+      where: { tradeId: { in: ids } },
+      _sum: { swapAmt: true },
+    });
+    const swapByTrade = new Map<string, number>();
+    for (const r of swapRows) {
+      swapByTrade.set(r.tradeId, Number(r._sum.swapAmt ?? 0));
+    }
+
+    const enriched = trades.map((t) => {
+      const m = marks[t.id];
+      const currentPrice = m?.mark ?? Number(t.openPrice);
+      // Live PnL when we have a real mark; otherwise leave at 0 and let
+      // the UI render a neutral state. Don't fall back to the stale
+      // t.pnl column — that's always 0 for OPEN trades.
+      const livePnl = m?.marked ? m.pnl : 0;
+      const swap = swapByTrade.get(t.id) ?? 0;
+      return {
+        ...t,
+        currentPrice,
+        // Overwrite the DB t.pnl with the live computed value so the
+        // Positions table renders the right number without a frontend
+        // change. The DB column itself is untouched — only this response.
+        pnl: livePnl,
+        swap,
       };
     });
     return json(enriched);
