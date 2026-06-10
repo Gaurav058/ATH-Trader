@@ -279,26 +279,67 @@ function buildChartHtml({
     wickUpColor: '${theme.buy[500]}',
     wickDownColor: '${theme.sell[500]}',
   });
-  // Server-supplied candles via /api/ohlc.
+  // Server-supplied candles via /api/ohlc, with a per-symbol fallback so
+  // the chart never blanks during the brief loading window.
   //
-  // We no longer maintain an in-WebView "fallback walker". The backend
-  // /api/ohlc route now synthesizes candles per-symbol using the proper
-  // price anchor (XAUUSD ~ 2384, BTCUSD ~ 67000, etc.) whenever the live
-  // canonical adapter is empty. The previous in-WebView walker started at
-  // base=1.0875 (EURUSD range) for every symbol — that's why an XAUUSD or
-  // BTCUSD chart would visibly render with a "1.09" price axis instead of
-  // the symbol's true range. Keep the chart blank for the brief moment
-  // before the first /api/ohlc response lands rather than paint wrong
-  // numbers.
+  // PREVIOUS BUG (fixed 2026-06-10):
+  // The fallback used base = 1.0875 (EURUSD) regardless of which symbol
+  // was on screen, so XAUUSD/BTCUSD/USDJPY etc. visibly rendered with a
+  // wrong price axis ("1.09"). The mapping below mirrors the server-side
+  // ANCHORS table in aeronex-api/src/lib/market-data/synthesize.ts — keep
+  // them in lockstep when adding new symbols.
+  const ANCHORS = {
+    EURUSD: { mid: 1.0875, digits: 5, vol: 0.0008 },
+    GBPUSD: { mid: 1.2745, digits: 5, vol: 0.0010 },
+    USDJPY: { mid: 157.28, digits: 3, vol: 0.05 },
+    AUDUSD: { mid: 0.6612, digits: 5, vol: 0.0008 },
+    USDCAD: { mid: 1.3645, digits: 5, vol: 0.0008 },
+    USDCHF: { mid: 0.8895, digits: 5, vol: 0.0008 },
+    EURGBP: { mid: 0.8534, digits: 5, vol: 0.0006 },
+    XAUUSD: { mid: 2384.0, digits: 2, vol: 5.0 },
+    XAGUSD: { mid: 29.5,   digits: 3, vol: 0.2 },
+    BTCUSD: { mid: 67240,  digits: 2, vol: 350 },
+    ETHUSD: { mid: 3525,   digits: 2, vol: 28 },
+    XRPUSD: { mid: 0.52,   digits: 5, vol: 0.012 },
+    LTCUSD: { mid: 78.5,   digits: 2, vol: 1.5 },
+    US30:   { mid: 39142,  digits: 1, vol: 60 },
+    NAS100: { mid: 18124,  digits: 1, vol: 70 },
+    SPX500: { mid: 5276,   digits: 1, vol: 16 },
+    USOIL:  { mid: 80.45,  digits: 2, vol: 0.7 },
+    WTI:    { mid: 80.45,  digits: 2, vol: 0.7 },
+    BRENT:  { mid: 84.2,   digits: 2, vol: 0.7 },
+    UKOIL:  { mid: 84.2,   digits: 2, vol: 0.7 },
+  };
+  const SYMBOL = '${symbol}';
+  const anchor = ANCHORS[SYMBOL] || { mid: 1.0, digits: 5, vol: 0.001 };
+
   const real = ${dataLiteral};
-  let data = (Array.isArray(real) && real.length > 0) ? real : [];
+  let data = (Array.isArray(real) && real.length > 0) ? real : null;
+  if (!data) {
+    // Build 100 bars walking around the per-symbol anchor. Used ONLY
+    // while the first /api/ohlc response is in flight — replaced as
+    // soon as real (or backend-synth) data arrives.
+    data = [];
+    var t = Math.floor(Date.now()/1000) - 60*100;
+    var p = anchor.mid;
+    for (var i = 0; i < 100; i++) {
+      var o = p;
+      var c = p + (Math.random() - 0.5) * anchor.vol;
+      var h = Math.max(o, c) + Math.random() * anchor.vol * 0.6;
+      var l = Math.min(o, c) - Math.random() * anchor.vol * 0.6;
+      data.push({ time: t, open: o, high: h, low: l, close: c });
+      p = c; t += 60;
+    }
+  }
   // Defensive: sort + dedupe by time, lightweight-charts errors on
   // unsorted / duplicate timestamps.
   data.sort(function(a,b){ return a.time - b.time; });
   var seen = new Set();
   data = data.filter(function(c){ if(seen.has(c.time)) return false; seen.add(c.time); return true; });
-  series.setData(data);
-  chart.timeScale().fitContent();
+  if (data.length > 0) {
+    series.setData(data);
+    chart.timeScale().fitContent();
+  }
 </script>
 </body>
 </html>`;
