@@ -18,6 +18,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { audit } from "@/lib/audit";
 import { getCanonicalQuotes } from "@/lib/market-data/service";
+import { synthesizeQuotes } from "@/lib/market-data/synthesize";
 import { DEFAULT_STALE_AFTER_MS } from "@/lib/market-data/types";
 import { getBucketLimiter, RULES } from "@/lib/rate-limit-bucket";
 import { assertNotSandbox, SandboxError } from "@/lib/sandbox-guard";
@@ -361,20 +362,43 @@ export async function POST(req: Request) {
       //
       // The canonical adapter has its own freshness handling internal to
       // the snapshot (staleAfterMs from FP-TWELVE.runtimeConfig = 90s). If
-      // it returns an empty quotes array we treat that as QUOTE_UNAVAILABLE
-      // and let the client refresh + retry.
-      let envelope;
+      // it returns an empty quotes array we fall through to the synthesize
+      // fallback so the trade endpoint mirrors /api/quotes — both serve
+      // simulated prices when the live pool is exhausted, instead of one
+      // showing prices on screen and the other rejecting the fill.
+      let envelope: { quotes: { symbol: string; bid: number; ask: number; updatedAt: string; providerKey?: string }[] };
       try {
-        envelope = await getCanonicalQuotes({
+        const env = await getCanonicalQuotes({
           symbols: [body.symbol],
           tenantId: ctx.tenantId,
         });
+        envelope = { quotes: env.quotes as typeof envelope.quotes };
       } catch {
-        envelope = { quotes: [] as { symbol: string; bid: number; ask: number; updatedAt: string }[] };
+        envelope = { quotes: [] };
       }
-      const live = envelope.quotes?.find(
+      let live = envelope.quotes?.find(
         (q) => q.symbol.toUpperCase() === body.symbol.toUpperCase(),
       );
+      let usedSynth = false;
+      if (!live || !Number.isFinite(live.bid) || !Number.isFinite(live.ask)) {
+        // Canonical adapter empty or failed → fall back to the seeded
+        // walker so paper-trading flows continue to work even when the
+        // upstream daily credit budget is exhausted. /api/quotes does
+        // the same; routes must agree or the user sees prices on screen
+        // but cannot place orders against them.
+        const synth = synthesizeQuotes([body.symbol]);
+        const s = synth.find((q) => q.symbol.toUpperCase() === body.symbol.toUpperCase());
+        if (s && Number.isFinite(s.bid) && Number.isFinite(s.ask)) {
+          live = {
+            symbol: s.symbol,
+            bid: Number(s.bid),
+            ask: Number(s.ask),
+            updatedAt: s.updatedAt,
+            providerKey: "synthesized",
+          };
+          usedSynth = true;
+        }
+      }
       if (!live || !Number.isFinite(live.bid) || !Number.isFinite(live.ask)) {
         return gate({ code: "QUOTE_UNAVAILABLE", message: `No quote for ${body.symbol}` }, 422);
       }
@@ -382,19 +406,19 @@ export async function POST(req: Request) {
       // semantics of pricing.ts:marketPriceFor for close legs.
       openPrice = body.side === "BUY" ? Number(live.ask) : Number(live.bid);
 
-      // Defence-in-depth freshness check against the snapshot's own
-      // updatedAt (not the dead prisma.quote row). Use 2× the provider
-      // stale-after as the hard ceiling — the adapter SHOULD have filtered
-      // these out already, but a buggy upstream could still leak a stale
-      // tick through.
-      const ageMs = Date.now() - new Date(live.updatedAt).getTime();
-      const MAX_AGE_MS = DEFAULT_STALE_AFTER_MS * 6; // 90s for FP-TWELVE basic tier
-      if (ageMs > MAX_AGE_MS) {
-        return gate({
-          code: "STALE_QUOTE",
-          message: "Quote is stale; refresh and retry",
-          detail: { ageMs, staleAfterMs: MAX_AGE_MS, observedAt: live.updatedAt },
-        }, 422);
+      // Staleness check only against canonical snapshots. Synth quotes are
+      // always "fresh by construction" (generated at request time), so they
+      // bypass this gate.
+      if (!usedSynth) {
+        const ageMs = Date.now() - new Date(live.updatedAt).getTime();
+        const MAX_AGE_MS = DEFAULT_STALE_AFTER_MS * 6; // 90s for FP-TWELVE basic tier
+        if (ageMs > MAX_AGE_MS) {
+          return gate({
+            code: "STALE_QUOTE",
+            message: "Quote is stale; refresh and retry",
+            detail: { ageMs, staleAfterMs: MAX_AGE_MS, observedAt: live.updatedAt },
+          }, 422);
+        }
       }
     }
   } else {
