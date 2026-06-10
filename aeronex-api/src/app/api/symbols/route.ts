@@ -6,20 +6,38 @@ import { marketDataDegradedResponse } from "@/lib/market-data/response";
 import { z } from "zod";
 
 async function getCanonicalSymbolUniverse(tenantId: string | null) {
-  const envelope = await getCanonicalQuotes({ symbols: null, tenantId });
+  // Preferred: ask the live adapter what it can currently quote.
+  let envelope: { quotes: Array<{ symbol: string }> } = { quotes: [] };
+  try {
+    const env = await getCanonicalQuotes({ symbols: null, tenantId });
+    envelope = { quotes: env.quotes };
+  } catch {
+    /* fall through to SymbolMaster catalog */
+  }
   const canonicalCodes = Array.from(new Set(envelope.quotes.map((quote) => quote.symbol.toUpperCase())));
 
-  if (canonicalCodes.length === 0) return [];
+  if (canonicalCodes.length > 0) {
+    const symbolRows = await prisma.symbolMaster.findMany({
+      where: { code: { in: canonicalCodes } },
+      orderBy: { code: "asc" },
+    });
+    const byCode = new Map(symbolRows.map((row) => [row.code.toUpperCase(), row]));
+    return canonicalCodes
+      .map((code) => byCode.get(code))
+      .filter((row): row is NonNullable<typeof row> => Boolean(row));
+  }
 
-  const symbolRows = await prisma.symbolMaster.findMany({
-    where: { code: { in: canonicalCodes } },
+  // Fallback: adapter returned no symbols (Twelve Data daily credit budget
+  // exhausted on every key in the pool, or provider misconfigured). The
+  // Market Watch / symbol picker should still show the catalog so traders
+  // can pick a symbol — combined with synth-fallback quotes downstream, the
+  // entire trading flow remains usable.
+  //
+  // Restrict to ACTIVE rows so disabled / archived symbols stay hidden.
+  return prisma.symbolMaster.findMany({
+    where: { status: "ACTIVE" },
     orderBy: { code: "asc" },
   });
-  const byCode = new Map(symbolRows.map((row) => [row.code.toUpperCase(), row]));
-
-  return canonicalCodes
-    .map((code) => byCode.get(code))
-    .filter((row): row is NonNullable<typeof row> => Boolean(row));
 }
 
 export async function GET(req: Request) {

@@ -1,5 +1,7 @@
 import { authorize, INFRAOS_READ, BROKER_READ, CLIENT_TRADER, isCtx } from "@/lib/rbac";
 import { applySyntheticQuoteMovement, getCanonicalQuotes } from "@/lib/market-data/service";
+import { synthesizeQuotes } from "@/lib/market-data/synthesize";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -51,20 +53,83 @@ export async function GET(req: Request) {
 
       send("hello", { ok: true, hz, symbols });
 
+      // Resolve the symbol list the synth fallback should use when canonical
+      // is empty. If the caller passed `?symbols=A,B,C` we use those; if not,
+      // we fall back to ACTIVE SymbolMaster codes so the stream keeps
+      // pushing something useful instead of an empty array. The SymbolMaster
+      // lookup happens once per stream (not per tick) because the catalog
+      // changes rarely and we'd otherwise hammer the DB at hz×N.
+      let synthSymbolList: string[] | null = symbols;
+      const ensureSynthSymbols = async (): Promise<string[]> => {
+        if (synthSymbolList && synthSymbolList.length > 0) return synthSymbolList;
+        try {
+          const rows = await prisma.symbolMaster.findMany({
+            where: { status: "ACTIVE" },
+            select: { code: true },
+            orderBy: { code: "asc" },
+            take: 50,
+          });
+          synthSymbolList = rows.map((r) => r.code);
+        } catch {
+          synthSymbolList = [];
+        }
+        return synthSymbolList;
+      };
+
       const tick = async () => {
         try {
           const envelope = await getCanonicalQuotes({ symbols, tenantId: ctx.tenantId });
-          const out = applySyntheticQuoteMovement(envelope.quotes).map((quote) => ({
+          let outQuotes = applySyntheticQuoteMovement(envelope.quotes);
+
+          // Canonical empty → synthesize. Mirrors /api/quotes policy so the
+          // chart panel's bid/ask, the trade ticket's displayed price, and
+          // any other SSE consumer keep ticking when the upstream key pool
+          // is exhausted (typical: free-tier daily credit cap).
+          if (outQuotes.length === 0) {
+            const list = await ensureSynthSymbols();
+            if (list.length > 0) {
+              outQuotes = synthesizeQuotes(list);
+            }
+          }
+
+          // Top up partial coverage too — e.g. Twelve Data returns EURUSD
+          // but not WTI, we synth the misses so the stream is always
+          // complete for the caller's symbol list.
+          if (symbols && symbols.length > 0) {
+            const have = new Set(outQuotes.map((q) => q.symbol.toUpperCase()));
+            const missing = symbols.filter((s) => !have.has(s));
+            if (missing.length > 0) {
+              outQuotes = [...outQuotes, ...synthesizeQuotes(missing)];
+            }
+          }
+
+          const out = outQuotes.map((quote) => ({
             symbol: quote.symbol,
             bid: quote.bid,
             ask: quote.ask,
             last: quote.last,
             changePct: quote.changePct,
             updatedAt: quote.updatedAt,
+            provenance: (quote as { providerKey?: string }).providerKey === "synthesized" ? "simulated" : "live",
           }));
           send("quote", out);
-        } catch (error) {
-          send("error", { message: error instanceof Error ? error.message : "quote stream failed" });
+        } catch {
+          // Adapter threw (provider not allowed, credential missing, etc.).
+          // Don't emit `error` and risk closing the stream — synthesize a
+          // batch so the UI keeps painting.
+          const list = await ensureSynthSymbols();
+          if (list.length > 0) {
+            const synth = synthesizeQuotes(list).map((quote) => ({
+              symbol: quote.symbol,
+              bid: quote.bid,
+              ask: quote.ask,
+              last: quote.last,
+              changePct: quote.changePct,
+              updatedAt: quote.updatedAt,
+              provenance: "simulated" as const,
+            }));
+            send("quote", synth);
+          }
         }
       };
 
