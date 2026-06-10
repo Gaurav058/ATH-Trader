@@ -451,7 +451,13 @@ export function ChartPanel() {
 
         <aside
           data-testid="trade-context-postcard"
-          className="trade-context-card mt-2.5 hidden w-[248px] shrink-0 rounded border border-line bg-ink-900/90 p-2 lg:flex"
+          // overflow-y-auto + min-h-0 = panel scrolls internally when the
+          // browser is zoomed and the content (Buy/Sell, volume, TP/SL,
+          // Place Buy button) would otherwise be clipped below the
+          // workspace. Without this, the bottom of the form became
+          // unreachable at >= 110% zoom. The min-h-0 is required for
+          // overflow to work on a flex child whose parent uses h-full.
+          className="trade-context-card mt-2.5 hidden min-h-0 w-[248px] shrink-0 overflow-y-auto rounded border border-line bg-ink-900/90 p-2 lg:flex"
           aria-label="Trade context postcard"
         >
           <div className="trade-context-card__inner flex h-full w-full flex-col rounded border border-line/80 bg-gradient-to-b from-ink-800 to-ink-900 px-2.5 py-2">
