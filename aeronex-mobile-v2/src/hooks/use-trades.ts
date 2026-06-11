@@ -1,9 +1,10 @@
 /**
- * useCloseTrade — mutation that closes a trade by id.
- * usePlaceOrder — mutation that places a market order.
+ * useCloseTrade   — mutation that closes a trade by id.
+ * usePlaceOrder   — mutation that places a market order.
+ * useModifyTrade  — mutation that updates SL/TP on an OPEN trade (Phase 5A.3).
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiPost } from "@/lib/api-client";
+import { apiPost, apiPatch } from "@/lib/api-client";
 import type { Position, OrderSide } from "@/lib/api-types";
 
 export function useCloseTrade() {
@@ -14,6 +15,33 @@ export function useCloseTrade() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["positions"] });
       qc.invalidateQueries({ queryKey: ["account"] });
+    },
+  });
+}
+
+/**
+ * useModifyTrade — PATCH /api/trades/[id] to update SL/TP on an OPEN
+ * trade. Phase 5A.3 — AJ priority. Lets traders adjust stops without
+ * closing and re-opening the position.
+ *
+ * Backend route: aeronex-api/src/app/api/trades/[id]/route.ts (PATCH).
+ * Accepts `{ sl?: number|null, tp?: number|null }` payload. Server-side
+ * RBAC restricts CLIENT realm to their own trades; OPEN-status gate.
+ *
+ * Pass `null` to clear a stop; omit the field to leave it unchanged.
+ */
+export function useModifyTrade() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ tradeId, sl, tp }: { tradeId: string; sl?: number | null; tp?: number | null }) =>
+      apiPatch<{ id: string; sl?: number | null; tp?: number | null }>(
+        `/api/trades/${encodeURIComponent(tradeId)}`,
+        { sl, tp },
+      ),
+    onSuccess: () => {
+      // Refetch positions so the new SL/TP shows up on the row.
+      qc.invalidateQueries({ queryKey: ["positions"] });
+      qc.invalidateQueries({ queryKey: ["trades"] });
     },
   });
 }

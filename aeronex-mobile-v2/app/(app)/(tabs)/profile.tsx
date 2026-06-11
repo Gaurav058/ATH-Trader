@@ -139,6 +139,17 @@ export default function ProfileScreen() {
           <Row leadingIcon="phone-portrait-outline" title="Active devices" subtitle="This device" showChevron onPress={() => router.push("/(app)/settings/devices" as never)} />
         </Card>
 
+        <SectionHeader>Account</SectionHeader>
+        <Card padded={false}>
+          <Row
+            leadingIcon="receipt-outline"
+            title="Transactions"
+            subtitle="Deposits, withdrawals, transfers, fees"
+            showChevron
+            onPress={() => router.push("/(app)/transactions" as never)}
+          />
+        </Card>
+
         <SectionHeader>Preferences</SectionHeader>
         <Card padded={false}>
           <Row leadingIcon="notifications-outline" title="Notifications" subtitle="Order fills, price alerts, news" showChevron onPress={() => router.push("/(app)/settings/notifications" as never)} />

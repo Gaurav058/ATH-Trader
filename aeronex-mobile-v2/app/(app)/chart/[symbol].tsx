@@ -20,6 +20,7 @@ import { SafeScreen } from "@/components/ui/SafeScreen";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Button } from "@/components/ui/Button";
 import { PriceText } from "@/components/ui/PriceText";
+import { FeedStatusBadge } from "@/components/FeedStatusBadge";
 import { useTheme } from "@/theme/ThemeProvider";
 import { MOCK_WATCHLIST } from "@/lib/mock-data";
 import { useOhlc, useQuote } from "@/hooks/use-quotes";
@@ -90,6 +91,13 @@ export default function ChartScreen() {
           >
             {((ask - bid) * Math.pow(10, digits)).toFixed(1)}
           </Text>
+        </View>
+        <View style={{ flex: 1 }} />
+        {/* AJJU priority: surface the feed source on every chart so a trader
+            doesn't analyse synth candles thinking they're real Twelve Data
+            ticks. Probe is this symbol — provenance is per-symbol. */}
+        <View style={{ alignSelf: "center" }}>
+          <FeedStatusBadge symbol={sym} />
         </View>
       </View>
 
