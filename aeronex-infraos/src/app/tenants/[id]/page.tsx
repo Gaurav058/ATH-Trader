@@ -435,8 +435,13 @@ type BrandingRecord = {
   cssVariables: string | null;
 };
 
-// Hard cap matching the backend Zod schema (50_000 chars on logoUrl/faviconUrl).
-const MAX_LOGO_BYTES = 50_000;
+// Hard cap matching the backend Zod schema (see
+// aeronex-api/src/app/api/config/branding/route.ts:MAX_LOGO_BASE64_BYTES).
+// 2.8 MB encoded → ~2 MB binary. Keep this and the backend in lockstep —
+// the frontend pre-flight rejection here just produces a friendlier
+// error than the server's "string must be ≤ 2800000 characters".
+const MAX_LOGO_BASE64_BYTES = 2_800_000;
+const MAX_LOGO_BINARY_BYTES = 2_000_000;
 
 function BrandingCard({ tenantId }: { tenantId: string }) {
   const { data: branding, loading, error } = useApi<BrandingRecord>(
@@ -495,9 +500,13 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
       setErrMsg(`Unsupported file type: ${file.type || "unknown"}. Use PNG, JPG, SVG, WebP, or GIF.`);
       return;
     }
-    if (file.size > MAX_LOGO_BYTES * 0.7) {
-      // base64 inflates by ~33%; 35 KB binary → ~47 KB base64.
-      setErrMsg(`File too large (${Math.round(file.size / 1024)} KB). Max ~35 KB. Convert to SVG or compress the PNG.`);
+    if (file.size > MAX_LOGO_BINARY_BYTES) {
+      // base64 inflates binary by ~33%; we cap at ~2 MB binary so the
+      // resulting data URI fits under the backend's MAX_LOGO_BASE64_BYTES.
+      setErrMsg(
+        `File too large (${Math.round(file.size / 1024)} KB). Max 2 MB. ` +
+        `For best portal performance keep it under ~500 KB — large logos slow first paint.`,
+      );
       return;
     }
     try {
@@ -507,8 +516,11 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
         fr.onerror = () => reject(fr.error);
         fr.readAsDataURL(file);
       });
-      if (dataUri.length > MAX_LOGO_BYTES) {
-        setErrMsg(`Encoded size ${Math.round(dataUri.length / 1024)} KB exceeds 50 KB limit. Compress the image.`);
+      if (dataUri.length > MAX_LOGO_BASE64_BYTES) {
+        setErrMsg(
+          `Encoded size ${Math.round(dataUri.length / 1024)} KB exceeds the 2.8 MB ` +
+          `data-URI limit. Compress or convert to SVG.`,
+        );
         return;
       }
       setLogoDataUri(dataUri);
@@ -613,9 +625,12 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
                   )}
                 </div>
                 <div className="text-2xs text-fgdim">
-                  PNG / JPG / SVG / WebP / GIF. Encoded ≤ 50 KB. Recommend SVG or
-                  small PNG (~&lt;35 KB binary). Shown on the broker portal login
-                  page, the client portal chrome, and the mobile app login.
+                  PNG / JPG / SVG / WebP / GIF. Up to 2 MB binary
+                  (≤ 2.8 MB once base64-encoded). Recommend SVG or
+                  optimised PNG &lt; 500 KB — large logos slow first
+                  paint and bloat the API response. Shown on the broker
+                  portal login page, the client portal chrome, and the
+                  mobile app login.
                 </div>
               </div>
             </div>

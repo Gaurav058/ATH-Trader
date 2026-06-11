@@ -72,14 +72,25 @@ export async function GET(req: Request) {
  * POST /api/config/branding — create or update tenant branding.
  * InfraOS only (PROVIDER_ADMIN). Requires X-Tenant-Id header.
  */
+// Logo / favicon caps. base64 inflates binary by ~33%, so:
+//   2 MB binary  → ~2.67 MB encoded → use 2,800,000 ceiling for headroom
+//   500 KB binary → ~666 KB encoded → use 700,000 ceiling for the favicon
+// The original 50 KB cap rejected normal-sized PNGs (a 44 KB binary
+// already overflowed). 2 MB is a reasonable retail-broker logo size
+// (most are 200-800 KB SVG/PNG). Pushing further would warrant moving
+// to S3/Vercel Blob — the current value still fits comfortably in
+// Postgres TEXT, in Vercel's 4.5 MB serverless body cap, and in
+// React Query's response cache.
+const MAX_LOGO_BASE64_BYTES = 2_800_000;     // ~ 2 MB binary
+const MAX_FAVICON_BASE64_BYTES = 700_000;    // ~ 500 KB binary
 const BrandingBody = z.object({
   name:         z.string().min(1).max(100),
   subtitle:     z.string().max(100).optional(),
   primary:      z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   domain:       z.string().max(200).optional(),
   wordmark:     z.string().max(100).optional(),
-  logoUrl:      z.string().max(50_000).optional(),   // base64 data URI or URL
-  faviconUrl:   z.string().max(50_000).optional(),
+  logoUrl:      z.string().max(MAX_LOGO_BASE64_BYTES).optional(),     // base64 data URI or URL
+  faviconUrl:   z.string().max(MAX_FAVICON_BASE64_BYTES).optional(),
   cssVariables: z.string().max(5000).optional(),
   preset:       z.enum(["DARK", "LIGHT"]).optional(),
 });
