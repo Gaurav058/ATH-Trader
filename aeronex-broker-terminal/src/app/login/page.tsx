@@ -35,9 +35,58 @@ export default function LoginPage() {
 // On production this env var is unset so the banner never shows.
 const LOCAL_2FA_DISABLED = process.env.NEXT_PUBLIC_DISABLE_2FA_FOR_LOCAL_TESTING === "1";
 
+/**
+ * usePublicBranding — Phase 5D follow-up.
+ *
+ * Pre-auth fetch of the tenant's white-label branding (name + subtitle +
+ * primary colour + logo data URI) for the login page. Resolves the
+ * tenant via the request host so the operator's InfraOS branding edits
+ * are reflected on the login screen without requiring the visitor to be
+ * authenticated. Returns `null` while loading or on any failure; the
+ * caller falls back to the hard-coded AeroNex defaults in that case.
+ *
+ * Cache: the public endpoint sets `Cache-Control: public, max-age=60`,
+ * so subsequent refreshes within a minute hit the edge.
+ */
+function usePublicBranding() {
+  const [branding, setBranding] = useState<{
+    name: string;
+    subtitle: string;
+    primary: string;
+    logoUrl: string | null;
+  } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+    const host = typeof window !== "undefined" ? window.location.host : "";
+    if (!host) return;
+    fetch(`${apiBase}/api/public/branding?host=${encodeURIComponent(host)}`, {
+      credentials: "omit",
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!alive || !data) return;
+        setBranding({
+          name: String(data.name ?? "AeroNex Broker Terminal"),
+          subtitle: String(data.subtitle ?? "Trading Terminal"),
+          primary: String(data.primary ?? "#e02020"),
+          logoUrl: data.logoUrl ?? null,
+        });
+      })
+      .catch(() => {
+        /* fall back to defaults — branding is non-critical */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return branding;
+}
+
 function LoginForm() {
   const { status, signIn, signOut } = useSession();
   const router = useRouter();
+  const branding = usePublicBranding();
   const params = useSearchParams();
   const slugPath = useSlugPath();
   const slug = useTenantSlug();
@@ -101,16 +150,22 @@ function LoginForm() {
           onSubmit={submit}
           className="w-full max-w-lg space-y-4 rounded-xl border border-line/80 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(224,32,32,0.10)] backdrop-blur-sm panel-glow"
         >
-          {/* Brand header */}
+          {/* Brand header — driven by /api/public/branding when a
+              tenant logo is configured; falls back to the AeroNex
+              wordmark for unbranded tenants. */}
           <div className="mb-2 flex flex-col items-center text-center">
             <img
-              src="/aeronex-logo.svg?v=2"
-              alt="AeroNex Technologies"
-              className="mb-2 h-20 w-auto drop-shadow-[0_0_16px_rgba(224,32,32,0.22)] md:h-24"
+              src={branding?.logoUrl ?? "/aeronex-logo.svg?v=2"}
+              alt={branding?.name ?? "AeroNex Technologies"}
+              className="mb-2 h-20 w-auto object-contain drop-shadow-[0_0_16px_rgba(224,32,32,0.22)] md:h-24"
             />
             <div className="text-[9px] font-medium uppercase tracking-[0.18em] text-muted">Sign in to</div>
-            <div className="text-xl font-bold text-fg">{PORTAL_LABEL[EXPECTED_REALM]}</div>
-            <div className="mt-1 rounded border border-line/60 bg-ink-700/50 px-2 py-0.5 text-2xs text-muted">Realm · {EXPECTED_REALM}</div>
+            <div className="text-xl font-bold text-fg">
+              {branding?.name ?? PORTAL_LABEL[EXPECTED_REALM]}
+            </div>
+            <div className="mt-1 rounded border border-line/60 bg-ink-700/50 px-2 py-0.5 text-2xs text-muted">
+              Realm · {EXPECTED_REALM}
+            </div>
           </div>
 
           {LOCAL_2FA_DISABLED && (
