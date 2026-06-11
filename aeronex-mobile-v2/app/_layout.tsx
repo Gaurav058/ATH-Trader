@@ -15,7 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import * as Sentry from "@sentry/react-native";
-import { ThemeProvider } from "@/theme/ThemeProvider";
+import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 import { SessionProvider } from "@/lib/session";
 
 // Crash reporting. Only initializes when EXPO_PUBLIC_SENTRY_DSN is set,
@@ -55,21 +55,36 @@ export default function RootLayout() {
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
           <SessionProvider>
-            <StatusBar style="light" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: "fade",
-                contentStyle: { backgroundColor: "#0a0a0c" },
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(app)" />
-            </Stack>
+            <ThemedRootStack />
           </SessionProvider>
         </QueryClientProvider>
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+/**
+ * ThemedRootStack — inner component so we can call useTheme() (which
+ * requires being inside ThemeProvider). Drives StatusBar content style
+ * and the Stack's contentStyle background colour off the active theme,
+ * so toggling light/dark in Profile flips them live without a remount.
+ */
+function ThemedRootStack() {
+  const theme = useTheme();
+  return (
+    <>
+      <StatusBar style={theme.mode === "dark" ? "light" : "dark"} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: "fade",
+          contentStyle: { backgroundColor: theme.palette.ink[900] },
+        }}
+      >
+        <Stack.Screen name="index" />
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="(app)" />
+      </Stack>
+    </>
   );
 }

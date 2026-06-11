@@ -12,11 +12,12 @@ import { ScreenHeader } from "@/components/ui/ScreenHeader";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { Row } from "@/components/ui/Row";
-import { useTheme } from "@/theme/ThemeProvider";
+import { useTheme, useThemeMode } from "@/theme/ThemeProvider";
 import { MOCK_ACCOUNT, MOCK_KYC_STATUS } from "@/lib/mock-data";
 
 export default function ProfileScreen() {
   const theme = useTheme();
+  const { mode: themeMode, toggleMode } = useThemeMode();
   const session = useSession();
   const [biometricEnabled, setBiometricEnabled] = React.useState(false);
 
@@ -156,7 +157,22 @@ export default function ProfileScreen() {
           <Divider />
           <Row leadingIcon="newspaper-outline" title="News & announcements" showChevron onPress={() => router.push("/(app)/news" as never)} />
           <Divider />
-          <Row leadingIcon="moon-outline" title="Appearance" subtitle="Dark" onPress={() => {}} />
+          {/* Phase 5B — functional theme toggle (audit P0). Reads + writes
+              SecureStore via useThemeMode(); the whole tree re-renders with
+              the new palette as soon as the switch flips. */}
+          <Row
+            leadingIcon={themeMode === "dark" ? "moon-outline" : "sunny-outline"}
+            title="Appearance"
+            subtitle={themeMode === "dark" ? "Dark" : "Light"}
+            trailing={
+              <Switch
+                value={themeMode === "light"}
+                onValueChange={toggleMode}
+                trackColor={{ true: theme.palette.brand[500], false: theme.palette.ink[600] }}
+                accessibilityLabel={`Switch to ${themeMode === "dark" ? "light" : "dark"} mode`}
+              />
+            }
+          />
         </Card>
 
         <SectionHeader>Support</SectionHeader>
