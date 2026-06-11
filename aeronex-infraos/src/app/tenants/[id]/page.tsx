@@ -159,6 +159,13 @@ export default function Page() {
             </CardBody>
           </Card>
 
+          {/* Branding — logo + display name + primary colour + preset.
+              Phase 5D: per-tenant white-label config. Backend already
+              exists (POST /api/config/branding, snapshots a version row
+              on every save). InfraOS edits any tenant via X-Tenant-Id
+              header passed through apiPost/apiGet({ tenantId }). */}
+          <BrandingCard tenantId={id} />
+
           {/* Feed bindings */}
           <Card>
             <CardHeader title="Feed Bindings" right={
@@ -386,5 +393,334 @@ function Action({ label, onClick, busy, tone }: { label: string; onClick: () => 
       onClick={onClick} disabled={busy}>
       {busy ? "…" : label}
     </Button>
+  );
+}
+
+// ─── Branding card ────────────────────────────────────────────────────────
+// Phase 5D — per-tenant logo + display name + primary colour configuration.
+// Targets:
+//   • Broker portal login page + header logo
+//   • Client portal login page + chrome logo
+//   • Mobile app (via /api/config/branding GET on the client login realm)
+//
+// Backend endpoints (already shipped):
+//   GET  /api/config/branding             with X-Tenant-Id header
+//   POST /api/config/branding             with X-Tenant-Id header (InfraOS-only)
+//   GET  /api/config/branding/versions    history (Patch 19)
+//   POST /api/config/branding/revert      revert to a snapshot
+//
+// File upload strategy:
+//   • Read selected image into a base64 data URI client-side.
+//   • Backend Zod schema caps payload at 50 KB (chars). For ~37 KB binary
+//     in base64 that's ~50 KB encoded — comfortably fits a typical SVG/PNG
+//     logo. Larger uploads (PDF, multi-MB PNG) need a follow-up to a real
+//     blob-store path (S3 / Vercel Blob) — out of scope for this round.
+//
+// Why one card instead of a separate page:
+//   • Tenant detail already groups all config (lifecycle, bindings,
+//     payments, audit). Adding one more section keeps the operator's
+//     workflow in a single place. A separate /branding page would force
+//     a context switch for what is usually a 30-second logo upload.
+
+type BrandingRecord = {
+  tenantId: string;
+  name: string;
+  subtitle: string | null;
+  primary: string;
+  logoUrl: string | null;
+  faviconUrl: string | null;
+  wordmark: string | null;
+  domain: string | null;
+  preset: "DARK" | "LIGHT";
+  cssVariables: string | null;
+};
+
+// Hard cap matching the backend Zod schema (50_000 chars on logoUrl/faviconUrl).
+const MAX_LOGO_BYTES = 50_000;
+
+function BrandingCard({ tenantId }: { tenantId: string }) {
+  const { data: branding, loading, error } = useApi<BrandingRecord>(
+    `/api/config/branding`,
+    { tenantId },
+  );
+
+  const [name, setName] = React.useState("");
+  const [subtitle, setSubtitle] = React.useState("");
+  const [primary, setPrimary] = React.useState("#3b82f6");
+  const [preset, setPreset] = React.useState<"DARK" | "LIGHT">("DARK");
+  const [logoDataUri, setLogoDataUri] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [okMsg, setOkMsg] = React.useState<string | null>(null);
+  const [errMsg, setErrMsg] = React.useState<string | null>(null);
+  const fileRef = React.useRef<HTMLInputElement | null>(null);
+
+  // Seed editor state with the current branding record the first time it
+  // arrives. Subsequent re-fetches don't blow away in-progress edits.
+  const hydrated = React.useRef(false);
+  React.useEffect(() => {
+    if (branding && !hydrated.current) {
+      setName(branding.name ?? "");
+      setSubtitle(branding.subtitle ?? "");
+      setPrimary(branding.primary ?? "#3b82f6");
+      setPreset(branding.preset ?? "DARK");
+      setLogoDataUri(branding.logoUrl ?? null);
+      hydrated.current = true;
+    }
+  }, [branding]);
+
+  const previewLogoUrl = logoDataUri ?? branding?.logoUrl ?? null;
+  const hasLogo = !!previewLogoUrl;
+  const isDirty =
+    !!branding &&
+    (
+      name !== branding.name ||
+      subtitle !== (branding.subtitle ?? "") ||
+      primary !== branding.primary ||
+      preset !== branding.preset ||
+      logoDataUri !== branding.logoUrl
+    );
+
+  function onPickFile() {
+    fileRef.current?.click();
+  }
+
+  async function onFileChange(ev: React.ChangeEvent<HTMLInputElement>) {
+    setErrMsg(null);
+    setOkMsg(null);
+    const file = ev.target.files?.[0];
+    // Reset the input so re-selecting the same file fires onChange again.
+    if (ev.target) ev.target.value = "";
+    if (!file) return;
+    if (!/^image\/(png|jpe?g|svg\+xml|webp|gif)$/i.test(file.type)) {
+      setErrMsg(`Unsupported file type: ${file.type || "unknown"}. Use PNG, JPG, SVG, WebP, or GIF.`);
+      return;
+    }
+    if (file.size > MAX_LOGO_BYTES * 0.7) {
+      // base64 inflates by ~33%; 35 KB binary → ~47 KB base64.
+      setErrMsg(`File too large (${Math.round(file.size / 1024)} KB). Max ~35 KB. Convert to SVG or compress the PNG.`);
+      return;
+    }
+    try {
+      const dataUri = await new Promise<string>((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result));
+        fr.onerror = () => reject(fr.error);
+        fr.readAsDataURL(file);
+      });
+      if (dataUri.length > MAX_LOGO_BYTES) {
+        setErrMsg(`Encoded size ${Math.round(dataUri.length / 1024)} KB exceeds 50 KB limit. Compress the image.`);
+        return;
+      }
+      setLogoDataUri(dataUri);
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : "Failed to read file");
+    }
+  }
+
+  async function onSave() {
+    setErrMsg(null);
+    setOkMsg(null);
+    if (!name.trim()) { setErrMsg("Display name is required"); return; }
+    setBusy(true);
+    try {
+      await apiPost(
+        `/api/config/branding`,
+        {
+          name: name.trim(),
+          subtitle: subtitle.trim() || undefined,
+          primary,
+          preset,
+          logoUrl: logoDataUri ?? undefined,
+        },
+        { tenantId },
+      );
+      setOkMsg("Branding saved. Portal logo updates within ~30 s of next page load.");
+      hydrated.current = false; // re-seed from server on next refetch
+    } catch (e) {
+      setErrMsg(e instanceof ApiError ? (e.message || `API ${e.status}`) : "Save failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onRemoveLogo() {
+    setLogoDataUri(null);
+    setOkMsg(null);
+    setErrMsg(null);
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Branding & White-label"
+        right={
+          <a
+            href={`/operations/tenant-branding/${tenantId}/history`}
+            className="text-2xs text-fgdim underline hover:text-fg"
+          >
+            Version history
+          </a>
+        }
+      />
+      <CardBody className="space-y-3">
+        {loading && <div className="text-xs text-fgdim">Loading branding…</div>}
+        {error && !loading && (
+          <div className="rounded border border-bad/40 bg-bad/10 px-2 py-1.5 text-xs text-bad">
+            Failed to load branding ({error.status})
+          </div>
+        )}
+
+        {!loading && !error && (
+          <>
+            {/* Logo preview + replace */}
+            <div className="flex items-start gap-4">
+              <div
+                className="flex h-24 w-24 shrink-0 items-center justify-center rounded border border-line bg-ink-800"
+                aria-label="Current logo preview"
+              >
+                {hasLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={previewLogoUrl!}
+                    alt="Tenant logo"
+                    className="max-h-20 max-w-20 object-contain"
+                  />
+                ) : (
+                  <div className="text-2xs text-fgdim">No logo</div>
+                )}
+              </div>
+              <div className="flex flex-col gap-2">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
+                  className="hidden"
+                  onChange={onFileChange}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="brand" onClick={onPickFile}>
+                    {hasLogo ? "Replace logo" : "Upload logo"}
+                  </Button>
+                  {hasLogo && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-bad/40 text-bad hover:bg-bad/10"
+                      onClick={onRemoveLogo}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+                <div className="text-2xs text-fgdim">
+                  PNG / JPG / SVG / WebP / GIF. Encoded ≤ 50 KB. Recommend SVG or
+                  small PNG (~&lt;35 KB binary). Shown on the broker portal login
+                  page, the client portal chrome, and the mobile app login.
+                </div>
+              </div>
+            </div>
+
+            {/* Display name + subtitle + colour + preset */}
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <Field label="Display name (required)">
+                <input
+                  className="w-full rounded border border-line bg-ink-800 px-2 py-1.5 text-xs text-fg outline-none focus:border-brand-500"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={100}
+                  placeholder="e.g. Rahmah Box"
+                />
+              </Field>
+              <Field label="Subtitle">
+                <input
+                  className="w-full rounded border border-line bg-ink-800 px-2 py-1.5 text-xs text-fg outline-none focus:border-brand-500"
+                  value={subtitle}
+                  onChange={(e) => setSubtitle(e.target.value)}
+                  maxLength={100}
+                  placeholder="Trading Terminal"
+                />
+              </Field>
+              <Field label="Primary colour">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    className="h-8 w-12 cursor-pointer rounded border border-line bg-ink-800"
+                    value={primary}
+                    onChange={(e) => setPrimary(e.target.value)}
+                  />
+                  <input
+                    className="w-full rounded border border-line bg-ink-800 px-2 py-1.5 font-mono text-xs text-fg outline-none focus:border-brand-500"
+                    value={primary}
+                    onChange={(e) => {
+                      const v = e.target.value.trim();
+                      if (/^#[0-9a-fA-F]{0,6}$/.test(v)) setPrimary(v);
+                    }}
+                    maxLength={7}
+                  />
+                </div>
+              </Field>
+              <Field label="Theme preset">
+                <div className="flex gap-1">
+                  {(["DARK", "LIGHT"] as const).map((p) => (
+                    <button
+                      key={p}
+                      onClick={() => setPreset(p)}
+                      className={`rounded border px-2 py-1.5 text-xs ${
+                        preset === p
+                          ? "border-brand-500 bg-brand-500/15 text-brand-400"
+                          : "border-line bg-ink-800 text-fgdim hover:text-fg"
+                      }`}
+                    >
+                      {p === "DARK" ? "Dark" : "Light"}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+            </div>
+
+            {errMsg && (
+              <div className="rounded border border-bad/40 bg-bad/10 px-2 py-1.5 text-xs text-bad">
+                {errMsg}
+              </div>
+            )}
+            {okMsg && (
+              <div className="rounded border border-good/40 bg-good/10 px-2 py-1.5 text-xs text-good">
+                {okMsg}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2">
+              {isDirty && (
+                <div className="text-2xs text-warn">Unsaved changes</div>
+              )}
+              <Button
+                size="sm"
+                variant="brand"
+                onClick={onSave}
+                disabled={busy || !isDirty || !name.trim()}
+              >
+                {busy ? "Saving…" : "Save branding"}
+              </Button>
+            </div>
+
+            <div className="text-2xs text-fgdim">
+              Every save snapshots a new version row in
+              <code className="ml-1 text-fg">tenantBrandingVersion</code>. Revert
+              via the version-history link above. White-label tenant state flips
+              to <code className="text-fg">READY</code> as soon as a logo is set.
+            </div>
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="mb-1 text-2xs uppercase tracking-wide text-fgdim">{label}</div>
+      {children}
+    </div>
   );
 }
