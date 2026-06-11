@@ -14,12 +14,19 @@ import { Pill } from "@/components/ui/Pill";
 import { Row } from "@/components/ui/Row";
 import { useTheme, useThemeMode } from "@/theme/ThemeProvider";
 import { MOCK_ACCOUNT, MOCK_KYC_STATUS } from "@/lib/mock-data";
+import { useMyKyc } from "@/hooks/use-kyc";
+import type { KycStatus } from "@/lib/api-types";
 
 export default function ProfileScreen() {
   const theme = useTheme();
   const { mode: themeMode, toggleMode } = useThemeMode();
   const session = useSession();
   const [biometricEnabled, setBiometricEnabled] = React.useState(false);
+  // Phase 5C: live KYC tier from /api/me/kyc. Falls back to MOCK_KYC_STATUS
+  // (NONE) only while the query is loading or if the user has no Client
+  // record linked yet (404 → undefined).
+  const kycQ = useMyKyc();
+  const kycStatus: KycStatus = kycQ.data?.tier ?? MOCK_KYC_STATUS;
 
   const userEmail = session.state.kind === "authenticated" ? session.state.user.email : "you@example.com";
   const userName =
@@ -111,8 +118,8 @@ export default function ProfileScreen() {
           <Row
             leadingIcon="shield-checkmark-outline"
             title="KYC verification"
-            subtitle={kycSubtitle(MOCK_KYC_STATUS)}
-            trailing={<Pill label={MOCK_KYC_STATUS} tone={kycTone(MOCK_KYC_STATUS)} />}
+            subtitle={kycSubtitle(kycStatus)}
+            trailing={<Pill label={kycStatus} tone={kycTone(kycStatus)} />}
             showChevron
             onPress={() => router.push("/(app)/settings/kyc" as never)}
           />
@@ -148,6 +155,22 @@ export default function ProfileScreen() {
             subtitle="Deposits, withdrawals, transfers, fees"
             showChevron
             onPress={() => router.push("/(app)/transactions" as never)}
+          />
+          <Divider />
+          <Row
+            leadingIcon="list-outline"
+            title="Pending orders"
+            subtitle="Limit and stop orders awaiting fill"
+            showChevron
+            onPress={() => router.push("/(app)/orders" as never)}
+          />
+          <Divider />
+          <Row
+            leadingIcon="notifications-outline"
+            title="Notices"
+            subtitle="Broker announcements and platform updates"
+            showChevron
+            onPress={() => router.push("/(app)/notices" as never)}
           />
         </Card>
 
@@ -233,7 +256,7 @@ function Divider() {
   );
 }
 
-function kycSubtitle(status: typeof MOCK_KYC_STATUS): string {
+function kycSubtitle(status: KycStatus): string {
   switch (status) {
     case "NONE":
       return "Tap to begin verification";
@@ -248,7 +271,7 @@ function kycSubtitle(status: typeof MOCK_KYC_STATUS): string {
   }
 }
 
-function kycTone(status: typeof MOCK_KYC_STATUS): "good" | "warn" | "bad" | "muted" {
+function kycTone(status: KycStatus): "good" | "warn" | "bad" | "muted" {
   switch (status) {
     case "NONE":
     case "PENDING":

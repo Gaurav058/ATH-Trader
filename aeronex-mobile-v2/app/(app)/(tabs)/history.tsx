@@ -7,7 +7,7 @@
  *   FlatList of closed positions
  */
 import * as React from "react";
-import { View, Text, FlatList, Pressable } from "react-native";
+import { View, Text, FlatList, Pressable, RefreshControl } from "react-native";
 import * as Haptics from "expo-haptics";
 import { SafeScreen } from "@/components/ui/SafeScreen";
 import { ScreenHeader } from "@/components/ui/ScreenHeader";
@@ -15,9 +15,8 @@ import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useTheme } from "@/theme/ThemeProvider";
-import { MOCK_HISTORY } from "@/lib/mock-data";
 import { fmtMoney, fmtLot, fmtTimestamp } from "@/lib/format";
-import type { Position } from "@/lib/api-types";
+import { useClosedTrades, type TradeRow } from "@/hooks/use-trades";
 
 const FILTERS = ["All", "Buy only", "Sell only", "Profit", "Loss"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -25,16 +24,25 @@ type Filter = (typeof FILTERS)[number];
 export default function HistoryScreen() {
   const theme = useTheme();
   const [filter, setFilter] = React.useState<Filter>("All");
+  // P0 mock-data fix (audit 2026-06-10): the previous version hardcoded
+  // MOCK_HISTORY so the closed-trades list was fake. Wired to the live
+  // /api/trades?status=CLOSED endpoint. Server-side RBAC restricts to
+  // the authenticated client's trades.
+  const tradesQ = useClosedTrades({ limit: 200 });
+  const trades = React.useMemo(() => tradesQ.data ?? [], [tradesQ.data]);
 
-  const filtered = MOCK_HISTORY.filter((p) => {
-    if (filter === "Buy only") return p.side === "BUY";
-    if (filter === "Sell only") return p.side === "SELL";
-    if (filter === "Profit") return p.pnl > 0;
-    if (filter === "Loss") return p.pnl < 0;
-    return true;
-  });
+  const filtered = React.useMemo(() => {
+    return trades.filter((t) => {
+      const pnlNum = Number(t.pnl ?? 0);
+      if (filter === "Buy only") return t.side === "BUY";
+      if (filter === "Sell only") return t.side === "SELL";
+      if (filter === "Profit") return pnlNum > 0;
+      if (filter === "Loss") return pnlNum < 0;
+      return true;
+    });
+  }, [trades, filter]);
 
-  const totalPnL = filtered.reduce((sum, p) => sum + p.pnl, 0);
+  const totalPnL = filtered.reduce((sum, t) => sum + Number(t.pnl ?? 0), 0);
 
   return (
     <SafeScreen>
@@ -113,28 +121,45 @@ export default function HistoryScreen() {
 
       <FlatList
         data={filtered}
-        keyExtractor={(p) => p.id}
+        keyExtractor={(t) => t.id}
         contentContainerStyle={{
           paddingHorizontal: theme.spacing.lg,
           paddingBottom: theme.spacing["3xl"],
           gap: theme.spacing.sm,
         }}
-        ListEmptyComponent={
-          <EmptyState
-            icon="time-outline"
-            title="No closed trades yet"
-            description="Closed positions, fills, and order rejections will appear here."
+        refreshControl={
+          <RefreshControl
+            refreshing={tradesQ.isFetching && !tradesQ.isLoading}
+            onRefresh={() => void tradesQ.refetch()}
+            tintColor={theme.palette.fg.dim}
           />
         }
-        renderItem={({ item }) => <HistoryCard position={item} />}
+        ListEmptyComponent={
+          tradesQ.isLoading ? null : (
+            <EmptyState
+              icon="time-outline"
+              title="No closed trades yet"
+              description={
+                filter === "All"
+                  ? "Your closed trades will appear here."
+                  : `No trades match the "${filter}" filter.`
+              }
+            />
+          )
+        }
+        renderItem={({ item }) => <HistoryCard trade={item} />}
       />
     </SafeScreen>
   );
 }
 
-function HistoryCard({ position }: { position: Position }) {
+function HistoryCard({ trade }: { trade: TradeRow }) {
   const theme = useTheme();
-  const profit = position.pnl >= 0;
+  const pnl = Number(trade.pnl ?? 0);
+  const profit = pnl >= 0;
+  const openPriceNum = Number(trade.openPrice);
+  const closePriceNum = trade.closePrice != null ? Number(trade.closePrice) : openPriceNum;
+  const volumeNum = Number(trade.volume);
 
   return (
     <Card padded={false}>
@@ -148,16 +173,16 @@ function HistoryCard({ position }: { position: Position }) {
               fontFamily: theme.typography.family.monoBold,
             }}
           >
-            {position.symbol}
+            {trade.symbol}
           </Text>
-          <Pill label={position.side} tone={position.side === "BUY" ? "buy" : "sell"} />
+          <Pill label={trade.side} tone={trade.side === "BUY" ? "buy" : "sell"} />
           <Text
             style={{
               color: theme.palette.fg.dim,
               fontSize: theme.typography.size.xs,
             }}
           >
-            {fmtLot(position.volume)} lot
+            {fmtLot(volumeNum)} lot
           </Text>
           <View style={{ flex: 1 }} />
           <Text
@@ -170,7 +195,7 @@ function HistoryCard({ position }: { position: Position }) {
             }}
           >
             {profit ? "+" : ""}
-            {fmtMoney(position.pnl, "USD")}
+            {fmtMoney(pnl, "USD")}
           </Text>
         </View>
 
@@ -189,7 +214,7 @@ function HistoryCard({ position }: { position: Position }) {
               fontVariant: ["tabular-nums"],
             }}
           >
-            {position.openPrice.toFixed(5)} → {position.currentPrice.toFixed(5)}
+            {openPriceNum.toFixed(5)} → {closePriceNum.toFixed(5)}
           </Text>
           <Text
             style={{
@@ -197,7 +222,7 @@ function HistoryCard({ position }: { position: Position }) {
               fontSize: theme.typography.size.xs,
             }}
           >
-            {fmtTimestamp(position.openedAt)}
+            {fmtTimestamp(trade.closedAt ?? trade.openedAt)}
           </Text>
         </View>
       </View>

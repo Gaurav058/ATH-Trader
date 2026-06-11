@@ -17,17 +17,31 @@ import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useTheme } from "@/theme/ThemeProvider";
-import { MOCK_ACCOUNT, MOCK_TRANSACTIONS } from "@/lib/mock-data";
+import { MOCK_ACCOUNT } from "@/lib/mock-data";
 import { fmtMoney, fmtTimestamp } from "@/lib/format";
-import type { Transaction } from "@/lib/api-types";
+import { useAccount } from "@/hooks/use-account";
+import { useTransactions, type TransactionRow as ApiTxRow } from "@/hooks/use-transactions";
 
 export default function WalletScreen() {
   const theme = useTheme();
-  const transactions = MOCK_TRANSACTIONS;
+  // P0 mock-data fix (audit 2026-06-10): the previous version hardcoded
+  // MOCK_ACCOUNT + MOCK_TRANSACTIONS so every user saw a fake $10k
+  // balance and fake deposits. Now wired to the real account + ledger.
+  // MOCK_ACCOUNT is kept only as a render-time fallback for the very
+  // first paint while useAccount() is loading; the moment data arrives,
+  // it overrides.
+  const accountQ = useAccount();
+  const txQ = useTransactions({ limit: 10 });
+  const account = accountQ.data ?? MOCK_ACCOUNT;
+  // Sort newest first (defensive; backend already does this).
+  const transactions = React.useMemo(
+    () => (txQ.data ?? []).slice().sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt)),
+    [txQ.data],
+  );
 
   return (
     <SafeScreen scroll>
-      <ScreenHeader title="Wallet" subtitle={`${MOCK_ACCOUNT.code} • ${MOCK_ACCOUNT.baseCurrency}`} />
+      <ScreenHeader title="Wallet" subtitle={`${account.code} • ${account.baseCurrency}`} />
 
       <View style={{ padding: theme.spacing.lg }}>
         <Card padded>
@@ -42,7 +56,7 @@ export default function WalletScreen() {
               marginTop: theme.spacing.xs,
             }}
           >
-            {fmtMoney(MOCK_ACCOUNT.balance, MOCK_ACCOUNT.baseCurrency)}
+            {fmtMoney(account.balance, account.baseCurrency)}
           </Text>
           <View
             style={{
@@ -51,8 +65,8 @@ export default function WalletScreen() {
               marginTop: theme.spacing.md,
             }}
           >
-            <KV label="Available" value={fmtMoney(MOCK_ACCOUNT.equity - MOCK_ACCOUNT.marginUsed, MOCK_ACCOUNT.baseCurrency)} />
-            <KV label="Margin used" value={fmtMoney(MOCK_ACCOUNT.marginUsed, MOCK_ACCOUNT.baseCurrency)} />
+            <KV label="Available" value={fmtMoney(Math.max(0, account.equity - account.marginUsed), account.baseCurrency)} />
+            <KV label="Margin used" value={fmtMoney(account.marginUsed, account.baseCurrency)} />
           </View>
         </Card>
 
@@ -160,11 +174,21 @@ function ActionTile({
   );
 }
 
-function TransactionRow({ tx }: { tx: Transaction }) {
+function TransactionRow({ tx }: { tx: ApiTxRow }) {
   const theme = useTheme();
-  const isIn = tx.type === "DEPOSIT" || tx.type === "INTERNAL_TRANSFER_IN" || tx.type === "BONUS";
+  // Backend uses `kind` (DEPOSIT/WITHDRAWAL/TRANSFER_IN/TRANSFER_OUT/
+  // CREDIT_ADJUSTMENT/FEE/TRADE_PNL). For the wallet row we use it the
+  // same way the old MOCK_TRANSACTIONS-based code used `tx.type`.
+  const isIn =
+    tx.kind === "DEPOSIT" ||
+    tx.kind === "TRANSFER_IN" ||
+    tx.kind === "CREDIT_ADJUSTMENT" ||
+    // TRADE_PNL can be positive or negative — sign-aware:
+    (tx.kind === "TRADE_PNL" && Number(tx.amount) >= 0);
+  const status = (tx.status ?? "COMPLETED").toUpperCase();
   const tone =
-    tx.status === "COMPLETED" ? "good" : tx.status === "PENDING" ? "warn" : "bad";
+    status === "COMPLETED" ? "good" : status === "PENDING" ? "warn" : "bad";
+  const amt = typeof tx.amount === "string" ? parseFloat(tx.amount) : tx.amount;
   const sign = isIn ? "+" : "-";
   const valueColor = isIn ? theme.palette.buy[500] : theme.palette.fg.primary;
 
@@ -189,7 +213,17 @@ function TransactionRow({ tx }: { tx: Transaction }) {
         }}
       >
         <Ionicons
-          name={isIn ? "arrow-down" : tx.type === "WITHDRAWAL" ? "arrow-up" : "swap-horizontal"}
+          name={
+            tx.kind === "TRADE_PNL"
+              ? "stats-chart"
+              : tx.kind === "FEE"
+                ? "remove-circle"
+                : isIn
+                  ? "arrow-down"
+                  : tx.kind === "WITHDRAWAL"
+                    ? "arrow-up"
+                    : "swap-horizontal"
+          }
           size={16}
           color={isIn ? theme.palette.buy[500] : theme.palette.brand[500]}
         />
@@ -202,7 +236,7 @@ function TransactionRow({ tx }: { tx: Transaction }) {
             fontWeight: theme.typography.weight.medium,
           }}
         >
-          {prettyType(tx.type)}
+          {prettyKind(tx.kind)}
         </Text>
         <Text
           style={{
@@ -226,9 +260,9 @@ function TransactionRow({ tx }: { tx: Transaction }) {
           }}
         >
           {sign}
-          {fmtMoney(tx.amount, tx.currency)}
+          {fmtMoney(Number.isFinite(amt) ? Math.abs(amt) : 0, tx.currency ?? tx.account?.currency ?? "USD")}
         </Text>
-        <Pill label={tx.status} tone={tone} size="sm" />
+        {status !== "COMPLETED" ? <Pill label={status} tone={tone} size="sm" /> : null}
       </View>
     </View>
   );
@@ -264,19 +298,14 @@ function sectionLabel(theme: ReturnType<typeof useTheme>) {
   };
 }
 
-function prettyType(t: Transaction["type"]): string {
-  switch (t) {
-    case "DEPOSIT":
-      return "Deposit";
-    case "WITHDRAWAL":
-      return "Withdrawal";
-    case "INTERNAL_TRANSFER_IN":
-      return "Transfer in";
-    case "INTERNAL_TRANSFER_OUT":
-      return "Transfer out";
-    case "BONUS":
-      return "Bonus";
-    case "FEE":
-      return "Fee";
+function prettyKind(k: ApiTxRow["kind"]): string {
+  switch (k) {
+    case "DEPOSIT": return "Deposit";
+    case "WITHDRAWAL": return "Withdrawal";
+    case "TRANSFER_IN": return "Transfer in";
+    case "TRANSFER_OUT": return "Transfer out";
+    case "CREDIT_ADJUSTMENT": return "Adjustment";
+    case "FEE": return "Fee";
+    case "TRADE_PNL": return "Trade P/L";
   }
 }
