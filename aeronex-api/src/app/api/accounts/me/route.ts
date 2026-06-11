@@ -8,6 +8,7 @@
  */
 import { authorize, json, json403, isCtx } from "@/lib/rbac";
 import { prisma } from "@/lib/prisma";
+import { floatingPnl } from "@/lib/pricing";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -76,12 +77,73 @@ export async function GET(req: Request) {
     return json({ error: "no_account" }, { status: 404, headers: CORS_HEADERS });
   }
 
-  // Open P&L = sum of pnl for trades with status='OPEN' on this account.
+  // ── Account-level metrics — COMPUTED LIVE ──────────────────────────────
+  //
+  // We DO NOT read Account.equity / Account.freeMargin / Account.marginLevel
+  // because those columns are denormalized and never written by any code
+  // path (verified 2026-06-10 — same bug pattern as the leverage gate fix
+  // and the /api/trades/floating-pnl fix). Reads returned stale seed data
+  // so the mobile AccountStrip showed:
+  //   • EQUITY        frozen at balance
+  //   • FREE MARGIN   stuck at $0.00
+  //   • MARGIN USED   = balance
+  //   • MARGIN LEVEL  always "—"  ← what the user is currently complaining about
+  //
+  // The fix mirrors the trade-open leverage gate + /api/trades/floating-pnl:
+  //   • Pull OPEN trades with their volume/openPrice/symbol/side
+  //   • Live-mark them via floatingPnl() (canonical adapter → synth fallback)
+  //   • equity = balance + Σ floating PnL
+  //   • usedMargin = Σ (volume × contractSize × openPrice) / leverage
+  //   • freeMargin = max(0, equity − usedMargin)
+  //   • marginLevel = usedMargin > 0 ? (equity / usedMargin) × 100 : null
   const openTrades = await prisma.trade.findMany({
     where: { accountId: account.id, status: "OPEN" },
-    select: { pnl: true },
+    select: {
+      id: true,
+      symbol: true,
+      side: true,
+      volume: true,
+      openPrice: true,
+      pnl: true,
+    },
   });
-  const openPnL = openTrades.reduce((sum, t) => sum + Number(t.pnl), 0);
+
+  // Live floating P/L via canonical adapter + synth fallback.
+  const marks = openTrades.length
+    ? await floatingPnl(
+        openTrades.map((t) => ({
+          id: t.id,
+          symbol: t.symbol,
+          side: t.side as "BUY" | "SELL",
+          volume: t.volume,
+          openPrice: t.openPrice,
+        })),
+        { tenantId: account.tenantId },
+      )
+    : {};
+  const openPnL = openTrades.reduce((sum, t) => sum + (marks[t.id]?.pnl ?? 0), 0);
+
+  // Resolve contract sizes for the margin math.
+  const balance = Number(account.balance);
+  const leverage = parseLeverage(account.leverage);
+  const openSymbolCodes = [...new Set(openTrades.map((t) => t.symbol))];
+  const syms = openSymbolCodes.length
+    ? await prisma.symbolMaster.findMany({
+        where: { code: { in: openSymbolCodes } },
+        select: { code: true, contractSize: true },
+      })
+    : [];
+  const cMap = new Map(syms.map((s) => [s.code, Number(s.contractSize)]));
+
+  let usedMargin = 0;
+  for (const t of openTrades) {
+    const cs = cMap.get(t.symbol) ?? 100_000; // FX-safe default
+    usedMargin += (Number(t.volume) * cs * Number(t.openPrice)) / leverage;
+  }
+
+  const equity = balance + openPnL;
+  const freeMargin = Math.max(0, equity - usedMargin);
+  const marginLevel = usedMargin > 0 ? (equity / usedMargin) * 100 : null;
 
   return json(
     {
@@ -92,12 +154,13 @@ export async function GET(req: Request) {
       tenantId: account.tenantId,
       clientId: account.clientId,
       baseCurrency: account.currency,
-      leverage: parseLeverage(account.leverage),
-      balance: Number(account.balance),
-      equity: Number(account.equity),
-      openPnL,
-      marginUsed: Number(account.balance) - Number(account.freeMargin),
-      marginLevel: account.marginLevel == null ? null : Number(account.marginLevel),
+      leverage,
+      balance: +balance.toFixed(2),
+      equity: +equity.toFixed(2),
+      openPnL: +openPnL.toFixed(2),
+      marginUsed: +usedMargin.toFixed(2),
+      freeMargin: +freeMargin.toFixed(2),
+      marginLevel: marginLevel != null ? +marginLevel.toFixed(2) : null,
       positionMode: "HEDGING",
     },
     { headers: CORS_HEADERS },
