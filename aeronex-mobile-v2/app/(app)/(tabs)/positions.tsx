@@ -20,6 +20,7 @@ import * as Haptics from "expo-haptics";
 import { SafeScreen } from "@/components/ui/SafeScreen";
 import { AccountStrip } from "@/components/AccountStrip";
 import { FeedStatusBadge } from "@/components/FeedStatusBadge";
+import { StatusBar } from "@/components/StatusBar";
 import { Card } from "@/components/ui/Card";
 import { Pill } from "@/components/ui/Pill";
 import { Button } from "@/components/ui/Button";
@@ -86,6 +87,9 @@ export default function PositionsScreen() {
 
   return (
     <SafeScreen>
+      {/* Phase 5C — global StatusBar (AJJU priority): account/leverage/
+          margin%/ping/feed visible at a glance on every workspace tab. */}
+      <StatusBar />
       <AccountStrip account={account} freshness="fresh" />
       <FlatList
         data={positions}

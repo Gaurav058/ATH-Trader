@@ -20,6 +20,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { SafeScreen } from "@/components/ui/SafeScreen";
 import { AccountStrip } from "@/components/AccountStrip";
+import { StatusBar } from "@/components/StatusBar";
 import { PriceText } from "@/components/ui/PriceText";
 import { ErrorView } from "@/components/ui/ErrorView";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -120,6 +121,9 @@ export default function TradeScreen() {
 
   return (
     <SafeScreen>
+      {/* Phase 5C — global operational status bar (AJJU priority): account
+          code, leverage, margin%, ping latency, feed health. */}
+      <StatusBar />
       <AccountStrip
         account={account}
         freshness={quotesQ.isError ? "down" : quotesQ.isFetching ? "stale" : "fresh"}
