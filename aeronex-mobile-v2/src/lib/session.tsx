@@ -39,6 +39,43 @@ import {
 } from "./api-client";
 import { useTenantBranding } from "@/theme/ThemeProvider";
 
+/**
+ * Phase 5E (2026-06-11) — full tenant branding fetched from the
+ * unauthenticated public endpoint. We use this instead of the legacy
+ * `tenant.brandingHints` because the latter only carries brandPrimary,
+ * not the logo or display name needed by the in-app chrome.
+ *
+ * The endpoint is shape-compatible with the broker/client web portals
+ * but requires no auth, so we can call it the moment the session
+ * resolves — there's no chicken-and-egg with the session token.
+ *
+ * Skip-auth + tenantId param keeps the URL short and avoids leaking
+ * the device token to a CORS-open endpoint.
+ */
+type PublicBranding = {
+  tenantId: string | null;
+  name: string;
+  subtitle: string;
+  primary: string;
+  logoUrl: string | null;
+  logoSource?: "broker-override" | "default" | "none";
+  portal?: "BROKER" | "CLIENT";
+  preset: "DARK" | "LIGHT";
+};
+
+async function fetchPublicBranding(tenantId: string): Promise<PublicBranding | null> {
+  try {
+    return await apiGet<PublicBranding>(
+      `/api/public/branding?tenantId=${encodeURIComponent(tenantId)}&portal=CLIENT`,
+      { skipAuth: true },
+    );
+  } catch {
+    // Branding is non-critical; on failure we just keep the AeroNex
+    // defaults rather than blocking the user from reaching the app.
+    return null;
+  }
+}
+
 const BIOMETRIC_REQUIRED_KEY = "aeronex.biometric.required";
 const BACKGROUND_LOCK_MS = 5 * 60 * 1000;
 
@@ -69,6 +106,25 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const setTenantBranding = useTenantBranding();
   const backgroundedAtRef = React.useRef<number | null>(null);
 
+  // Apply both legacy brandingHints (brand colours) AND public branding
+  // (logo + name + subtitle) to the theme provider. Tolerates a missing
+  // public-branding response — in that case only colours are applied,
+  // which is the pre-Phase-5E behaviour.
+  const applyBranding = React.useCallback(
+    async (tenant: SessionTenant) => {
+      const legacy = (tenant.brandingHints as { brandPrimary?: string; brandAccent?: string }) ?? {};
+      const pub = await fetchPublicBranding(tenant.id);
+      setTenantBranding({
+        brandPrimary: legacy.brandPrimary ?? pub?.primary,
+        brandAccent: legacy.brandAccent,
+        logoUrl: pub?.logoUrl ?? null,
+        name: pub?.name ?? tenant.name ?? null,
+        subtitle: pub?.subtitle ?? null,
+      });
+    },
+    [setTenantBranding],
+  );
+
   // --- silent re-auth on cold start ---
   React.useEffect(() => {
     (async () => {
@@ -86,7 +142,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           setState({ kind: "locked", reason: "biometric" });
         } else {
           setState({ kind: "authenticated", user: me.user, tenant: me.tenant });
-          setTenantBranding((me.tenant.brandingHints as { brandPrimary?: string }) ?? null);
+          void applyBranding(me.tenant);
         }
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) {
@@ -95,7 +151,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         setState({ kind: "anonymous" });
       }
     })();
-  }, [setTenantBranding]);
+  }, [applyBranding]);
 
   // --- backgrounding -> require unlock ---
   React.useEffect(() => {
@@ -138,14 +194,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     try {
       const me = await apiGet<{ user: SessionUser; tenant: SessionTenant }>("/api/me");
       setState({ kind: "authenticated", user: me.user, tenant: me.tenant });
-      setTenantBranding((me.tenant.brandingHints as { brandPrimary?: string }) ?? null);
+      void applyBranding(me.tenant);
       return true;
     } catch {
       await clearStoredSession();
       setState({ kind: "anonymous" });
       return false;
     }
-  }, [isBiometricAvailable, setTenantBranding]);
+  }, [isBiometricAvailable, applyBranding]);
 
   const loginEmailLookup = React.useCallback(async (email: string) => {
     return lookupRealm(email);
@@ -155,10 +211,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     async (email: string, password: string, totpCode?: string) => {
       const resp = await loginWithPassword(email, password, totpCode);
       await persistSession(resp);
-      setTenantBranding((resp.tenant.brandingHints as { brandPrimary?: string }) ?? null);
+      // Set state FIRST so the navigation transition off the login screen
+      // happens immediately, then fire-and-forget the branding fetch.
+      // Branding lands a tick later on whatever screen the user routes to
+      // — the chrome falls back to AeroNex defaults until then.
       setState({ kind: "authenticated", user: resp.user, tenant: resp.tenant });
+      void applyBranding(resp.tenant);
     },
-    [setTenantBranding],
+    [applyBranding],
   );
 
   const logout = React.useCallback(async () => {

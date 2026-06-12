@@ -34,6 +34,10 @@ type ThemeContextValue = {
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
   setTenantBranding: (hints: TenantBrandingHints | null) => void;
+  // Phase 5E (2026-06-11) — separate getter for the raw branding hints so
+  // chrome (ScreenHeader, AccountStrip, etc.) can render the tenant
+  // logo/name without each consumer having to re-fetch.
+  tenantBranding: TenantBrandingHints | null;
 };
 
 const ThemeContext = React.createContext<ThemeContextValue | null>(null);
@@ -92,8 +96,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       setMode,
       toggleMode,
       setTenantBranding: setBranding,
+      tenantBranding: branding,
     }),
-    [theme, mode, setMode, toggleMode],
+    [theme, mode, setMode, toggleMode, branding],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -109,6 +114,21 @@ export function useTenantBranding() {
   const ctx = React.useContext(ThemeContext);
   if (!ctx) throw new Error("useTenantBranding must be used inside ThemeProvider");
   return ctx.setTenantBranding;
+}
+
+/**
+ * useTenantBrandingInfo — read the current tenant branding hints
+ * (name, subtitle, logoUrl, brandPrimary). Returns null when no branding
+ * is loaded — callers should fall back to AeroNex defaults in that case.
+ *
+ * Used by ScreenHeader, AccountStrip, and any other chrome that should
+ * surface the tenant identity after login. The login screen must NOT
+ * call this — `branding` is null there by design.
+ */
+export function useTenantBrandingInfo(): TenantBrandingHints | null {
+  const ctx = React.useContext(ThemeContext);
+  if (!ctx) throw new Error("useTenantBrandingInfo must be used inside ThemeProvider");
+  return ctx.tenantBranding;
 }
 
 /**

@@ -5,9 +5,9 @@
  * Tapping it surfaces an account picker (deferred to Phase 3 sub-page).
  */
 import * as React from "react";
-import { View, Text, Pressable } from "react-native";
+import { View, Text, Pressable, Image } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useTheme } from "@/theme/ThemeProvider";
+import { useTheme, useTenantBrandingInfo } from "@/theme/ThemeProvider";
 import { Pill } from "@/components/ui/Pill";
 import { fmtMoney } from "@/lib/format";
 import type { Account } from "@/lib/api-types";
@@ -20,12 +20,15 @@ type Props = {
 
 export function AccountStrip({ account, onPress, freshness = "fresh" }: Props) {
   const theme = useTheme();
+  const branding = useTenantBrandingInfo();
   const pnlColor =
     account.openPnL > 0
       ? theme.palette.buy[500]
       : account.openPnL < 0
         ? theme.palette.sell[500]
         : theme.palette.fg.secondary;
+
+  const hasTenantHeader = !!branding?.logoUrl || !!branding?.name;
 
   return (
     <Pressable
@@ -39,6 +42,43 @@ export function AccountStrip({ account, onPress, freshness = "fresh" }: Props) {
         opacity: pressed ? 0.8 : 1,
       })}
     >
+      {/* Tenant brand caption — Phase 5E. Slim row above the account
+          code so the user sees which broker they're trading with on
+          every Trade / Positions / Wallet screen. Login is unaffected:
+          the login screen doesn't render this component. */}
+      {hasTenantHeader ? (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing.xs,
+            marginBottom: theme.spacing.xs,
+          }}
+        >
+          {branding?.logoUrl ? (
+            <Image
+              source={{ uri: branding.logoUrl }}
+              style={{ width: 14, height: 14, borderRadius: 3 }}
+              accessibilityLabel="Tenant logo"
+              resizeMode="contain"
+            />
+          ) : null}
+          {branding?.name ? (
+            <Text
+              style={{
+                color: theme.palette.fg.dim,
+                fontSize: theme.typography.size["2xs"],
+                fontWeight: theme.typography.weight.semibold,
+                letterSpacing: 0.6,
+              }}
+              numberOfLines={1}
+            >
+              {branding.name}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+
       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: theme.spacing.xs }}>
         <Text
           style={{

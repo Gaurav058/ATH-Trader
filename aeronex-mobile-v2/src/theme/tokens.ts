@@ -277,13 +277,24 @@ export const lightTheme: Theme = {
 };
 
 /**
- * Per-tenant branding override applied at runtime from Tenant.brandingHints.
- * White-label brokers can override only the brand primary + accent.
+ * Per-tenant branding override applied at runtime from Tenant.brandingHints
+ * (legacy field, kept for backwards-compat) AND from the public branding
+ * endpoint (post-Phase-5D — full name + logo + subtitle).
+ *
+ * Two sources, one shape:
+ *   • brandPrimary / brandAccent → influence the theme palette via
+ *     applyTenantBranding(). Used everywhere palette colours are read.
+ *   • logoUrl / name / subtitle → consumed by chrome (ScreenHeader,
+ *     AccountStrip) so the user sees the broker brand throughout the
+ *     authenticated experience. NOT consumed by the login screen — see
+ *     SessionProvider for the gating.
  */
 export type TenantBrandingHints = {
   brandPrimary?: string;
   brandAccent?: string;
-  logoUrl?: string;
+  logoUrl?: string | null;
+  name?: string | null;
+  subtitle?: string | null;
 };
 
 export function applyTenantBranding(base: Theme, hints?: TenantBrandingHints | null): Theme {
