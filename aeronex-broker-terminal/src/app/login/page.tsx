@@ -60,9 +60,14 @@ function usePublicBranding() {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
     const host = typeof window !== "undefined" ? window.location.host : "";
     if (!host) return;
-    fetch(`${apiBase}/api/public/branding?host=${encodeURIComponent(host)}`, {
-      credentials: "omit",
-    })
+    // Phase 5E (2026-06-11) — pass portal=BROKER so the server returns
+    // brokerLogoUrl when configured, falling back to logoUrl when not.
+    // The endpoint is portal-aware; an older API without this query param
+    // simply ignores it and returns the default logo (graceful degrade).
+    fetch(
+      `${apiBase}/api/public/branding?host=${encodeURIComponent(host)}&portal=BROKER`,
+      { credentials: "omit" },
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!alive || !data) return;

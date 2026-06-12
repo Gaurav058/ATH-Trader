@@ -428,6 +428,10 @@ type BrandingRecord = {
   subtitle: string | null;
   primary: string;
   logoUrl: string | null;
+  // Phase 5E (2026-06-11) — per-portal override. Optional in the type so
+  // the field is forward-compatible with an older API response that
+  // pre-dates the migration.
+  brokerLogoUrl?: string | null;
   faviconUrl: string | null;
   wordmark: string | null;
   domain: string | null;
@@ -454,10 +458,15 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
   const [primary, setPrimary] = React.useState("#3b82f6");
   const [preset, setPreset] = React.useState<"DARK" | "LIGHT">("DARK");
   const [logoDataUri, setLogoDataUri] = React.useState<string | null>(null);
+  // Phase 5E (2026-06-11): broker-portal-specific logo. When set this
+  // takes precedence on broker login + broker chrome only. Client portal +
+  // mobile continue reading logoDataUri.
+  const [brokerLogoDataUri, setBrokerLogoDataUri] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [okMsg, setOkMsg] = React.useState<string | null>(null);
   const [errMsg, setErrMsg] = React.useState<string | null>(null);
   const fileRef = React.useRef<HTMLInputElement | null>(null);
+  const brokerFileRef = React.useRef<HTMLInputElement | null>(null);
 
   // Seed editor state with the current branding record the first time it
   // arrives. Subsequent re-fetches don't blow away in-progress edits.
@@ -469,12 +478,15 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
       setPrimary(branding.primary ?? "#3b82f6");
       setPreset(branding.preset ?? "DARK");
       setLogoDataUri(branding.logoUrl ?? null);
+      setBrokerLogoDataUri(branding.brokerLogoUrl ?? null);
       hydrated.current = true;
     }
   }, [branding]);
 
   const previewLogoUrl = logoDataUri ?? branding?.logoUrl ?? null;
   const hasLogo = !!previewLogoUrl;
+  const previewBrokerLogoUrl = brokerLogoDataUri ?? branding?.brokerLogoUrl ?? null;
+  const hasBrokerLogo = !!previewBrokerLogoUrl;
   const isDirty =
     !!branding &&
     (
@@ -482,32 +494,34 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
       subtitle !== (branding.subtitle ?? "") ||
       primary !== branding.primary ||
       preset !== branding.preset ||
-      logoDataUri !== branding.logoUrl
+      logoDataUri !== branding.logoUrl ||
+      brokerLogoDataUri !== (branding.brokerLogoUrl ?? null)
     );
 
   function onPickFile() {
     fileRef.current?.click();
   }
+  function onPickBrokerFile() {
+    brokerFileRef.current?.click();
+  }
 
-  async function onFileChange(ev: React.ChangeEvent<HTMLInputElement>) {
-    setErrMsg(null);
-    setOkMsg(null);
-    const file = ev.target.files?.[0];
-    // Reset the input so re-selecting the same file fires onChange again.
-    if (ev.target) ev.target.value = "";
-    if (!file) return;
+  // Shared file → data-URI reader factored so the default + broker
+  // pickers stay byte-for-byte consistent. `slot` is just for the error
+  // copy (so the operator sees which upload failed).
+  async function readImageFile(
+    file: File,
+    slot: "default" | "broker",
+  ): Promise<{ dataUri: string } | { error: string }> {
     if (!/^image\/(png|jpe?g|svg\+xml|webp|gif)$/i.test(file.type)) {
-      setErrMsg(`Unsupported file type: ${file.type || "unknown"}. Use PNG, JPG, SVG, WebP, or GIF.`);
-      return;
+      return { error: `Unsupported file type: ${file.type || "unknown"}. Use PNG, JPG, SVG, WebP, or GIF.` };
     }
     if (file.size > MAX_LOGO_BINARY_BYTES) {
-      // base64 inflates binary by ~33%; we cap at ~2 MB binary so the
-      // resulting data URI fits under the backend's MAX_LOGO_BASE64_BYTES.
-      setErrMsg(
-        `File too large (${Math.round(file.size / 1024)} KB). Max 2 MB. ` +
-        `For best portal performance keep it under ~500 KB — large logos slow first paint.`,
-      );
-      return;
+      return {
+        error:
+          `${slot === "broker" ? "Broker logo" : "Logo"} too large ` +
+          `(${Math.round(file.size / 1024)} KB). Max 2 MB. ` +
+          `For best portal performance keep it under ~500 KB — large logos slow first paint.`,
+      };
     }
     try {
       const dataUri = await new Promise<string>((resolve, reject) => {
@@ -517,16 +531,38 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
         fr.readAsDataURL(file);
       });
       if (dataUri.length > MAX_LOGO_BASE64_BYTES) {
-        setErrMsg(
-          `Encoded size ${Math.round(dataUri.length / 1024)} KB exceeds the 2.8 MB ` +
-          `data-URI limit. Compress or convert to SVG.`,
-        );
-        return;
+        return {
+          error:
+            `Encoded size ${Math.round(dataUri.length / 1024)} KB exceeds the 2.8 MB ` +
+            `data-URI limit. Compress or convert to SVG.`,
+        };
       }
-      setLogoDataUri(dataUri);
+      return { dataUri };
     } catch (e) {
-      setErrMsg(e instanceof Error ? e.message : "Failed to read file");
+      return { error: e instanceof Error ? e.message : "Failed to read file" };
     }
+  }
+
+  async function onFileChange(ev: React.ChangeEvent<HTMLInputElement>) {
+    setErrMsg(null);
+    setOkMsg(null);
+    const file = ev.target.files?.[0];
+    if (ev.target) ev.target.value = "";
+    if (!file) return;
+    const result = await readImageFile(file, "default");
+    if ("error" in result) setErrMsg(result.error);
+    else setLogoDataUri(result.dataUri);
+  }
+
+  async function onBrokerFileChange(ev: React.ChangeEvent<HTMLInputElement>) {
+    setErrMsg(null);
+    setOkMsg(null);
+    const file = ev.target.files?.[0];
+    if (ev.target) ev.target.value = "";
+    if (!file) return;
+    const result = await readImageFile(file, "broker");
+    if ("error" in result) setErrMsg(result.error);
+    else setBrokerLogoDataUri(result.dataUri);
   }
 
   async function onSave() {
@@ -535,6 +571,12 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
     if (!name.trim()) { setErrMsg("Display name is required"); return; }
     setBusy(true);
     try {
+      // Send explicit null on cleared logo slots so the server records the
+      // removal (the Zod schema treats undefined as "field omitted" but null
+      // as "explicit clear"). For brokerLogoUrl we always send the current
+      // editor value so a removal is persisted; the default `logoUrl` keeps
+      // its historical undefined-when-unset behaviour for backwards
+      // compatibility with older clients still expecting that contract.
       await apiPost(
         `/api/config/branding`,
         {
@@ -543,6 +585,7 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
           primary,
           preset,
           logoUrl: logoDataUri ?? undefined,
+          brokerLogoUrl: brokerLogoDataUri,
         },
         { tenantId },
       );
@@ -557,6 +600,11 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
 
   function onRemoveLogo() {
     setLogoDataUri(null);
+    setOkMsg(null);
+    setErrMsg(null);
+  }
+  function onRemoveBrokerLogo() {
+    setBrokerLogoDataUri(null);
     setOkMsg(null);
     setErrMsg(null);
   }
@@ -584,11 +632,14 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
 
         {!loading && !error && (
           <>
-            {/* Logo preview + replace */}
+            {/* Default / client / mobile logo — primary upload slot.
+                When brokerLogoUrl is null this also appears on the broker
+                portal as a fallback (so single-logo tenants don't have to
+                upload twice). */}
             <div className="flex items-start gap-4">
               <div
                 className="flex h-24 w-24 shrink-0 items-center justify-center rounded border border-line bg-ink-800"
-                aria-label="Current logo preview"
+                aria-label="Current default logo preview"
               >
                 {hasLogo ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -602,6 +653,12 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
                 )}
               </div>
               <div className="flex flex-col gap-2">
+                <div className="text-xs font-semibold text-fg">
+                  Default logo
+                  <span className="ml-2 text-2xs font-normal text-fgdim">
+                    Client portal · mobile app · broker fallback
+                  </span>
+                </div>
                 <input
                   ref={fileRef}
                   type="file"
@@ -628,9 +685,66 @@ function BrandingCard({ tenantId }: { tenantId: string }) {
                   PNG / JPG / SVG / WebP / GIF. Up to 2 MB binary
                   (≤ 2.8 MB once base64-encoded). Recommend SVG or
                   optimised PNG &lt; 500 KB — large logos slow first
-                  paint and bloat the API response. Shown on the broker
-                  portal login page, the client portal chrome, and the
-                  mobile app login.
+                  paint and bloat the API response.
+                </div>
+              </div>
+            </div>
+
+            {/* Broker portal logo (Phase 5E) — optional override.
+                When set, broker login + chrome render this instead of the
+                default. Useful when the broker entity brand differs from
+                the consumer-facing brand. */}
+            <div className="flex items-start gap-4 rounded border border-dashed border-line/60 bg-ink-900/40 p-3">
+              <div
+                className="flex h-24 w-24 shrink-0 items-center justify-center rounded border border-line bg-ink-800"
+                aria-label="Current broker portal logo preview"
+              >
+                {hasBrokerLogo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={previewBrokerLogoUrl!}
+                    alt="Broker portal logo"
+                    className="max-h-20 max-w-20 object-contain"
+                  />
+                ) : (
+                  <div className="text-2xs text-fgdim">No override</div>
+                )}
+              </div>
+              <div className="flex flex-col gap-2">
+                <div className="text-xs font-semibold text-fg">
+                  Broker portal logo
+                  <span className="ml-2 text-2xs font-normal text-fgdim">
+                    Optional override · broker terminal only
+                  </span>
+                </div>
+                <input
+                  ref={brokerFileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/svg+xml,image/webp,image/gif"
+                  className="hidden"
+                  onChange={onBrokerFileChange}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="brand" onClick={onPickBrokerFile}>
+                    {hasBrokerLogo ? "Replace broker logo" : "Upload broker logo"}
+                  </Button>
+                  {hasBrokerLogo && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-bad/40 text-bad hover:bg-bad/10"
+                      onClick={onRemoveBrokerLogo}
+                    >
+                      Remove override
+                    </Button>
+                  )}
+                </div>
+                <div className="text-2xs text-fgdim">
+                  When set, the broker portal (<code className="text-fg">/login</code>
+                  &nbsp;and chrome) shows this logo instead of the default.
+                  Client portal + mobile app are unaffected and continue
+                  using the default logo. Leave empty to use the default
+                  on both portals.
                 </div>
               </div>
             </div>

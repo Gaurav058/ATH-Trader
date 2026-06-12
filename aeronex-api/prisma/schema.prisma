@@ -405,20 +405,31 @@ model EmailDraft {
 }
 
 model TenantBranding {
-  id           String   @id @default(cuid())
-  tenantId     String   @unique
-  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name         String
-  subtitle     String   @default("Trading Terminal")
-  primary      String   @default("#3b82f6")
-  domain       String?
-  wordmark     String?
-  logoUrl      String?
-  faviconUrl   String?
-  cssVariables String?
-  preset       String   @default("DARK")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String   @id @default(cuid())
+  tenantId       String   @unique
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String
+  subtitle       String   @default("Trading Terminal")
+  primary        String   @default("#3b82f6")
+  domain         String?
+  wordmark       String?
+  // logoUrl is the default / fallback / client+mobile logo. When set without
+  // brokerLogoUrl, broker portal also falls back to this value.
+  logoUrl        String?
+  // brokerLogoUrl is a per-portal override added 2026-06-11 — Phase 5E.
+  // When non-null it takes precedence on the broker portal login + chrome
+  // ONLY. Client portal and mobile app continue to read logoUrl. This lets
+  // a tenant brand the broker-facing surface differently from the
+  // client-facing surface (common when the broker entity and consumer
+  // brand differ — e.g. a holding company logo on broker, retail brand on
+  // client). The /api/public/branding endpoint resolves which to return
+  // via a ?portal=BROKER|CLIENT query param.
+  brokerLogoUrl  String?
+  faviconUrl     String?
+  cssVariables   String?
+  preset         String   @default("DARK")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }
 
 model SmtpConfig {

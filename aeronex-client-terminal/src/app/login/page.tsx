@@ -53,9 +53,14 @@ function usePublicBranding() {
     const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
     const host = typeof window !== "undefined" ? window.location.host : "";
     if (!host) return;
-    fetch(`${apiBase}/api/public/branding?host=${encodeURIComponent(host)}`, {
-      credentials: "omit",
-    })
+    // Phase 5E (2026-06-11) — explicitly ask for CLIENT portal logo.
+    // The default is CLIENT so this is purely intent-signalling; if the
+    // tenant later configures a broker-only logo, the client portal will
+    // still correctly receive the default/client logo here.
+    fetch(
+      `${apiBase}/api/public/branding?host=${encodeURIComponent(host)}&portal=CLIENT`,
+      { credentials: "omit" },
+    )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!alive || !data) return;

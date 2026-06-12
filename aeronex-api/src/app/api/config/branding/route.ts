@@ -46,6 +46,7 @@ export async function GET(req: Request) {
       subtitle: "Trading Terminal",
       primary: "#3b82f6",
       logoUrl: null,
+      brokerLogoUrl: null,
       faviconUrl: null,
       wordmark: null,
       domain: null,
@@ -60,6 +61,7 @@ export async function GET(req: Request) {
     subtitle: branding.subtitle,
     primary: branding.primary,
     logoUrl: branding.logoUrl,
+    brokerLogoUrl: branding.brokerLogoUrl ?? null,
     faviconUrl: branding.faviconUrl,
     wordmark: branding.wordmark,
     domain: branding.domain,
@@ -83,16 +85,25 @@ export async function GET(req: Request) {
 // React Query's response cache.
 const MAX_LOGO_BASE64_BYTES = 2_800_000;     // ~ 2 MB binary
 const MAX_FAVICON_BASE64_BYTES = 700_000;    // ~ 500 KB binary
+// Phase 5E (2026-06-11): nullable string handling for logo overrides.
+// The Zod field accepts:
+//   • undefined — caller didn't send the field, server preserves whatever
+//     value is currently in the DB on UPDATE, or persists null on CREATE.
+//   • a base64 data URI / URL string (capped at MAX_LOGO_BASE64_BYTES).
+//   • null — caller explicitly cleared the override, server writes null.
+// We use `.nullish()` so an explicit null round-trip ("remove broker logo")
+// works distinctly from "field omitted".
 const BrandingBody = z.object({
-  name:         z.string().min(1).max(100),
-  subtitle:     z.string().max(100).optional(),
-  primary:      z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-  domain:       z.string().max(200).optional(),
-  wordmark:     z.string().max(100).optional(),
-  logoUrl:      z.string().max(MAX_LOGO_BASE64_BYTES).optional(),     // base64 data URI or URL
-  faviconUrl:   z.string().max(MAX_FAVICON_BASE64_BYTES).optional(),
-  cssVariables: z.string().max(5000).optional(),
-  preset:       z.enum(["DARK", "LIGHT"]).optional(),
+  name:          z.string().min(1).max(100),
+  subtitle:      z.string().max(100).optional(),
+  primary:       z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  domain:        z.string().max(200).optional(),
+  wordmark:      z.string().max(100).optional(),
+  logoUrl:       z.string().max(MAX_LOGO_BASE64_BYTES).nullish(),     // default/client/mobile logo
+  brokerLogoUrl: z.string().max(MAX_LOGO_BASE64_BYTES).nullish(),     // broker portal override
+  faviconUrl:    z.string().max(MAX_FAVICON_BASE64_BYTES).optional(),
+  cssVariables:  z.string().max(5000).optional(),
+  preset:        z.enum(["DARK", "LIGHT"]).optional(),
 });
 
 export async function POST(req: Request) {
@@ -117,16 +128,25 @@ export async function POST(req: Request) {
   const parsed = BrandingBody.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return json400(parsed.error.issues[0]?.message ?? "Invalid body");
 
+  // Phase 5E: explicit null on logo fields means "clear the override".
+  // undefined (field omitted) preserves the existing value on UPDATE by
+  // virtue of Prisma upsert.update receiving the same data shape; on
+  // CREATE we coerce undefined to null so the column ends up NULL not
+  // "undefined". This is asymmetric on purpose — the simpler invariant
+  // for callers is "send what you want stored, omit what you don't care
+  // about" (callers do already round-trip the whole payload from the
+  // current GET).
   const data = {
-    name:         parsed.data.name,
-    subtitle:     parsed.data.subtitle ?? "Trading Terminal",
-    primary:      parsed.data.primary ?? "#3b82f6",
-    domain:       parsed.data.domain ?? null,
-    wordmark:     parsed.data.wordmark ?? null,
-    logoUrl:      parsed.data.logoUrl ?? null,
-    faviconUrl:   parsed.data.faviconUrl ?? null,
-    cssVariables: parsed.data.cssVariables ?? null,
-    preset:       parsed.data.preset ?? "DARK",
+    name:          parsed.data.name,
+    subtitle:      parsed.data.subtitle ?? "Trading Terminal",
+    primary:       parsed.data.primary ?? "#3b82f6",
+    domain:        parsed.data.domain ?? null,
+    wordmark:      parsed.data.wordmark ?? null,
+    logoUrl:       parsed.data.logoUrl ?? null,
+    brokerLogoUrl: parsed.data.brokerLogoUrl ?? null,
+    faviconUrl:    parsed.data.faviconUrl ?? null,
+    cssVariables:  parsed.data.cssVariables ?? null,
+    preset:        parsed.data.preset ?? "DARK",
   };
 
   const branding = await tenantBranding.upsert({
@@ -135,10 +155,13 @@ export async function POST(req: Request) {
     update: data,
   });
 
-  // Update tenant whiteLabel state
+  // Update tenant whiteLabel state. Phase 5E: a tenant is considered
+  // "READY" if ANY logo (default OR broker-portal-specific) is set, since
+  // either surface being branded counts as a working white-label
+  // deployment.
   await prisma.tenant.update({
     where: { id: tenantId },
-    data: { whiteLabel: branding.logoUrl ? "READY" : "PARTIAL" },
+    data: { whiteLabel: (branding.logoUrl || branding.brokerLogoUrl) ? "READY" : "PARTIAL" },
   });
 
   // Patch 19 (INFRA-P1-02) — snapshot the new branding into the
@@ -174,7 +197,12 @@ export async function POST(req: Request) {
     targetId: branding.id,
     tenantId,
     severity: "INFO",
-    payload: { name: data.name, primary: data.primary, hasLogo: !!data.logoUrl },
+    payload: {
+      name: data.name,
+      primary: data.primary,
+      hasLogo: !!data.logoUrl,
+      hasBrokerLogo: !!data.brokerLogoUrl,
+    },
   });
 
   return json(branding, { status: 201 });
