@@ -297,6 +297,57 @@ export type TenantBrandingHints = {
   subtitle?: string | null;
 };
 
+/**
+ * Phase 5F polish — readability guard for tenant brand colours on dark ink.
+ *
+ * Tenant brandPrimary arrives as an arbitrary hex (Rahmah Box uses a pale
+ * blue) and is consumed raw by chrome accents. Pale / desaturated colours
+ * wash out against ink[800-900]. This helper boosts saturation and clamps
+ * lightness into a band that stays legible on the dark theme WITHOUT
+ * changing the hue — the broker's brand identity is preserved.
+ *
+ * Used by: bottom tab active tint, chart line/area series colour.
+ * NOT used for raw brand surfaces (logos, headers) — those keep the exact
+ * tenant colour.
+ */
+export function vividOnDark(hex: string): string {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return hex; // unknown format — leave untouched
+  let h6 = m[1];
+  if (h6.length === 3) h6 = h6.split("").map((ch) => ch + ch).join("");
+  const r = parseInt(h6.slice(0, 2), 16) / 255;
+  const g = parseInt(h6.slice(2, 4), 16) / 255;
+  const b = parseInt(h6.slice(4, 6), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  let hDeg = 0;
+  const l = (max + min) / 2;
+  const d = max - min;
+  let s = 0;
+  if (d !== 0) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    if (max === r) hDeg = 60 * (((g - b) / d) % 6);
+    else if (max === g) hDeg = 60 * ((b - r) / d + 2);
+    else hDeg = 60 * ((r - g) / d + 4);
+    if (hDeg < 0) hDeg += 360;
+  }
+  // Boost saturation, clamp lightness to a dark-bg-readable band.
+  const s2 = Math.max(s, 0.72);
+  const l2 = Math.min(Math.max(l, 0.5), 0.62);
+  const c = (1 - Math.abs(2 * l2 - 1)) * s2;
+  const x = c * (1 - Math.abs(((hDeg / 60) % 2) - 1));
+  const m2 = l2 - c / 2;
+  let r2 = 0, g2 = 0, b2 = 0;
+  if (hDeg < 60) { r2 = c; g2 = x; }
+  else if (hDeg < 120) { r2 = x; g2 = c; }
+  else if (hDeg < 180) { g2 = c; b2 = x; }
+  else if (hDeg < 240) { g2 = x; b2 = c; }
+  else if (hDeg < 300) { r2 = x; b2 = c; }
+  else { r2 = c; b2 = x; }
+  const toHex = (v: number) => Math.round((v + m2) * 255).toString(16).padStart(2, "0");
+  return `#${toHex(r2)}${toHex(g2)}${toHex(b2)}`;
+}
+
 export function applyTenantBranding(base: Theme, hints?: TenantBrandingHints | null): Theme {
   if (!hints?.brandPrimary) return base;
   return {

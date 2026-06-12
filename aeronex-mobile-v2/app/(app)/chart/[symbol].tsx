@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { PriceText } from "@/components/ui/PriceText";
 import { FeedStatusBadge } from "@/components/FeedStatusBadge";
 import { useTheme } from "@/theme/ThemeProvider";
+import { vividOnDark } from "@/theme/tokens";
 import { MOCK_WATCHLIST } from "@/lib/mock-data";
 import { useOhlc, useQuote } from "@/hooks/use-quotes";
 
@@ -346,15 +347,15 @@ function buildChartHtml({
     });
   } else if (MODE === 'line') {
     series = chart.addLineSeries({
-      color: '${theme.brand[500]}',
-      lineWidth: 2,
+      color: '${vividOnDark(theme.brand[500])}',
+      lineWidth: 2.5,
     });
   } else if (MODE === 'area') {
     series = chart.addAreaSeries({
-      lineColor: '${theme.brand[500]}',
-      topColor: '${theme.brand[500]}44',
-      bottomColor: '${theme.brand[500]}05',
-      lineWidth: 2,
+      lineColor: '${vividOnDark(theme.brand[500])}',
+      topColor: '${vividOnDark(theme.brand[500])}73',
+      bottomColor: '${vividOnDark(theme.brand[500])}14',
+      lineWidth: 2.5,
     });
   } else {
     // 'candles' and 'heikin' share the candlestick renderer; heikin

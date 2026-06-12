@@ -14,6 +14,7 @@ import * as React from "react";
 import { Tabs } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useTheme } from "@/theme/ThemeProvider";
+import { vividOnDark } from "@/theme/tokens";
 
 export default function TabsLayout() {
   const theme = useTheme();
@@ -22,8 +23,12 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.palette.brand[500],
-        tabBarInactiveTintColor: theme.palette.fg.dim,
+        // vividOnDark: tenant brandPrimary can be pale (low contrast on dark
+        // ink). Boost saturation / clamp lightness so the active tab is
+        // clearly visible. Inactive uses fg.secondary (was fg.dim) for a
+        // stronger resting contrast — Gaurav UX feedback 2026-06-12.
+        tabBarActiveTintColor: vividOnDark(theme.palette.brand[500]),
+        tabBarInactiveTintColor: theme.palette.fg.secondary,
         tabBarStyle: {
           backgroundColor: theme.palette.ink[800],
           borderTopColor: theme.palette.line.soft,
