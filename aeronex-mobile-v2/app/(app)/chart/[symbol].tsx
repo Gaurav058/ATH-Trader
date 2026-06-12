@@ -28,11 +28,24 @@ import { useOhlc, useQuote } from "@/hooks/use-quotes";
 const TIMEFRAMES = ["1m", "5m", "15m", "1h", "4h", "1d"] as const;
 type TF = (typeof TIMEFRAMES)[number];
 
+// Phase 5F — chart-type parity with the web terminal (and MT5/cTrader).
+// All five modes derive from the SAME /api/ohlc response: zero extra
+// upstream calls, zero feed-credit impact.
+const CHART_MODES = [
+  { key: "candles", label: "Candle" },
+  { key: "bar", label: "Bar" },
+  { key: "line", label: "Line" },
+  { key: "heikin", label: "HA" },
+  { key: "area", label: "Area" },
+] as const;
+type ChartMode = (typeof CHART_MODES)[number]["key"];
+
 export default function ChartScreen() {
   const theme = useTheme();
   const { symbol } = useLocalSearchParams<{ symbol: string }>();
   const sym = String(symbol);
   const [tf, setTf] = React.useState<TF>("1h");
+  const [chartMode, setChartMode] = React.useState<ChartMode>("candles");
   const [loading, setLoading] = React.useState(true);
 
   const row = MOCK_WATCHLIST.find((r) => r.symbol.symbol === sym);
@@ -45,8 +58,8 @@ export default function ChartScreen() {
   const description = row?.symbol.description ?? "";
 
   const html = React.useMemo(
-    () => buildChartHtml({ symbol: sym, theme: theme.palette, tf, candles: ohlcQ.data ?? null }),
-    [sym, theme, tf, ohlcQ.data],
+    () => buildChartHtml({ symbol: sym, theme: theme.palette, tf, mode: chartMode, candles: ohlcQ.data ?? null }),
+    [sym, theme, tf, chartMode, ohlcQ.data],
   );
 
   return (
@@ -132,6 +145,44 @@ export default function ChartScreen() {
               }}
             >
               {t}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <View
+        style={{
+          flexDirection: "row",
+          gap: theme.spacing.sm,
+          paddingHorizontal: theme.spacing.lg,
+          paddingBottom: theme.spacing.sm,
+        }}
+      >
+        {CHART_MODES.map((m) => (
+          <Pressable
+            key={m.key}
+            onPress={() => setChartMode(m.key)}
+            accessibilityRole="button"
+            accessibilityLabel={`Chart type ${m.label}`}
+            style={{
+              paddingVertical: 6,
+              paddingHorizontal: 10,
+              borderRadius: theme.radius.md,
+              backgroundColor:
+                chartMode === m.key ? theme.palette.ink[600] : "transparent",
+              borderWidth: 1,
+              borderColor: chartMode === m.key ? theme.palette.line.strong : theme.palette.line.soft,
+            }}
+          >
+            <Text
+              style={{
+                color: chartMode === m.key ? theme.palette.fg.primary : theme.palette.fg.secondary,
+                fontSize: theme.typography.size.sm,
+                fontWeight: theme.typography.weight.semibold,
+                fontFamily: theme.typography.family.mono,
+              }}
+            >
+              {m.label}
             </Text>
           </Pressable>
         ))}
@@ -231,11 +282,13 @@ function buildChartHtml({
   symbol,
   theme,
   tf,
+  mode,
   candles,
 }: {
   symbol: string;
   theme: ReturnType<typeof useTheme>["palette"];
   tf: TF;
+  mode: ChartMode;
   candles: import("@/lib/api-types").Candle[] | null;
 }): string {
   // Use real candles when available; otherwise fall back to a synthetic walk
@@ -267,7 +320,7 @@ function buildChartHtml({
 </style>
 </head>
 <body>
-<div class="label">${symbol} • ${tf}</div>
+<div class="label">${symbol} • ${tf}${mode === "heikin" ? " • HEIKIN ASHI" : mode !== "candles" ? ` • ${mode.toUpperCase()}` : ""}</div>
 <div id="chart"></div>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
@@ -279,14 +332,63 @@ function buildChartHtml({
     crosshair: { mode: 1 },
     autoSize: true,
   });
-  const series = chart.addCandlestickSeries({
-    upColor: '${theme.buy[500]}',
-    downColor: '${theme.sell[500]}',
-    borderUpColor: '${theme.buy[500]}',
-    borderDownColor: '${theme.sell[500]}',
-    wickUpColor: '${theme.buy[500]}',
-    wickDownColor: '${theme.sell[500]}',
-  });
+  // Phase 5F — five chart types over the same OHLC payload.
+  // MODE is compile-time injected from the React side (typed union, not
+  // user free-text), so no injection surface is introduced here.
+  const MODE = '${mode}';
+  let series;
+  if (MODE === 'bar') {
+    series = chart.addBarSeries({
+      upColor: '${theme.buy[500]}',
+      downColor: '${theme.sell[500]}',
+      openVisible: true,
+      thinBars: false,
+    });
+  } else if (MODE === 'line') {
+    series = chart.addLineSeries({
+      color: '${theme.brand[500]}',
+      lineWidth: 2,
+    });
+  } else if (MODE === 'area') {
+    series = chart.addAreaSeries({
+      lineColor: '${theme.brand[500]}',
+      topColor: '${theme.brand[500]}44',
+      bottomColor: '${theme.brand[500]}05',
+      lineWidth: 2,
+    });
+  } else {
+    // 'candles' and 'heikin' share the candlestick renderer; heikin
+    // additionally transforms the data below.
+    series = chart.addCandlestickSeries({
+      upColor: '${theme.buy[500]}',
+      downColor: '${theme.sell[500]}',
+      borderUpColor: '${theme.buy[500]}',
+      borderDownColor: '${theme.sell[500]}',
+      wickUpColor: '${theme.buy[500]}',
+      wickDownColor: '${theme.sell[500]}',
+    });
+  }
+
+  // Heikin Ashi — formula matches MetaQuotes' Heiken_Ashi.mq5 (MT5)
+  // exactly, INCLUDING the seed bar, and mirrors
+  // aeronex-client-terminal/src/lib/chart/heikin-ashi.ts — keep the two
+  // implementations in lockstep.
+  function toHeikinAshi(bars) {
+    if (!bars.length) return [];
+    var out = new Array(bars.length);
+    var f = bars[0];
+    var sc = (f.open + f.high + f.low + f.close) / 4;
+    var so = (f.open + f.close) / 2;
+    out[0] = { time: f.time, open: so, high: Math.max(f.high, so, sc), low: Math.min(f.low, so, sc), close: sc };
+    for (var i = 1; i < bars.length; i++) {
+      var b = bars[i];
+      var p = out[i - 1];
+      var ho = (p.open + p.close) / 2;
+      var hc = (b.open + b.high + b.low + b.close) / 4;
+      out[i] = { time: b.time, open: ho, high: Math.max(b.high, ho, hc), low: Math.min(b.low, ho, hc), close: hc };
+    }
+    return out;
+  }
   // Server-supplied candles via /api/ohlc, with a per-symbol fallback so
   // the chart never blanks during the brief loading window.
   //
@@ -345,7 +447,13 @@ function buildChartHtml({
   var seen = new Set();
   data = data.filter(function(c){ if(seen.has(c.time)) return false; seen.add(c.time); return true; });
   if (data.length > 0) {
-    series.setData(data);
+    var seriesData = data;
+    if (MODE === 'heikin') {
+      seriesData = toHeikinAshi(data);
+    } else if (MODE === 'line' || MODE === 'area') {
+      seriesData = data.map(function (c) { return { time: c.time, value: c.close }; });
+    }
+    series.setData(seriesData);
     chart.timeScale().fitContent();
   }
 </script>

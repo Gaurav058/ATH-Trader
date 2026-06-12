@@ -1,13 +1,16 @@
 "use client";
 import * as React from "react";
 import type { Candle, ChartAnnotation, ChartPoint } from "@/types";
+import { toHeikinAshi } from "@/lib/chart/heikin-ashi";
+
+export type ChartMode = "candles" | "line" | "bar" | "heikin" | "area";
 
 type Props = {
   candles: Candle[];
   markers?: { price: number; kind: "SL" | "TP" | "ENTRY" | "ALERT"; label?: string }[];
   height?: number;
   timeframeLabel?: string;
-  mode?: "candles" | "line" | "bar";
+  mode?: ChartMode;
   viewCommand?: { seq: number; action: "zoomIn" | "zoomOut" | "live" };
   showSma?: boolean;
   annotations?: ChartAnnotation[];
@@ -94,10 +97,22 @@ export function CandlestickChart({
     setViewEndIndex(Math.max(0, safeCandles.length - 1));
   }, [viewCommand, safeCandles.length]);
 
+  // Phase 5F: Heikin Ashi derives over the FULL series, then the view is
+  // sliced from the derived series. Deriving before slicing keeps the
+  // recursive haOpen seed converged regardless of scroll position (the
+  // seed only contaminates the first ~15-20 bars of the fetched history,
+  // which sit off-screen at default zoom). Length and timestamps are
+  // preserved 1:1, so every index-based interaction (pan, crosshair,
+  // annotations) works unchanged.
+  const renderCandles = React.useMemo(
+    () => (mode === "heikin" ? toHeikinAshi(safeCandles) : safeCandles),
+    [mode, safeCandles],
+  );
+
   const visibleBars = Math.max(20, Math.min(500, visibleCount, safeCandles.length || visibleCount));
   const end = Math.max(0, Math.min(viewEndIndex, Math.max(0, safeCandles.length - 1)));
   const start = Math.max(0, end - visibleBars + 1);
-  const visibleCandles = safeCandles.slice(start, end + 1);
+  const visibleCandles = renderCandles.slice(start, end + 1);
 
   const annotationPrices = [...annotations, ...(draftAnnotation ? [draftAnnotation] : [])].flatMap((annotation) => {
     const prices = [annotation.start.price];
@@ -128,8 +143,10 @@ export function CandlestickChart({
     return { index: start + localIndex, price: Number(price.toFixed(5)) };
   }, [visibleCandles, innerH, innerW, max, range, start, step]);
 
-  const activeCrosshairPoint = activePoint && safeCandles[activePoint.index] ? activePoint : null;
-  const activeCrosshairCandle = activeCrosshairPoint ? safeCandles[activeCrosshairPoint.index] : null;
+  const activeCrosshairPoint = activePoint && renderCandles[activePoint.index] ? activePoint : null;
+  // Readout shows the values of the bars actually on screen (HA values in
+  // heikin mode, raw OHLC otherwise) — matches MT5's Data Window behaviour.
+  const activeCrosshairCandle = activeCrosshairPoint ? renderCandles[activeCrosshairPoint.index] : null;
   const showGuideLines = !!activeCrosshairPoint && !!activeCrosshairCandle && (crosshair || !!draftAnnotation);
   const showHoverReadout = !!activeCrosshairPoint && !!activeCrosshairCandle;
 
@@ -301,7 +318,7 @@ export function CandlestickChart({
           );
         })}
 
-        {mode === "candles" ? (
+        {mode === "candles" || mode === "heikin" ? (
           visibleCandles.map((c, i) => {
             const x = padL + i * step + (step - cw) / 2;
             const openY = yOf(c.o);
@@ -326,6 +343,23 @@ export function CandlestickChart({
           })
         ) : mode === "line" ? (
           <path d={linePath} fill="none" stroke="var(--chart-line)" strokeWidth={1.5} />
+        ) : mode === "area" ? (
+          // cTrader-style area/mountain: close-price line with a soft
+          // gradient fill down to the bottom of the plot area.
+          <g>
+            <defs>
+              <linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor="var(--chart-line)" stopOpacity={0.28} />
+                <stop offset="1" stopColor="var(--chart-line)" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+            <path
+              d={`${linePath} L${xOfLocal(visibleCandles.length - 1)} ${padT + innerH} L${xOfLocal(0)} ${padT + innerH} Z`}
+              fill="url(#areaFill)"
+              stroke="none"
+            />
+            <path d={linePath} fill="none" stroke="var(--chart-line)" strokeWidth={1.5} />
+          </g>
         ) : (
           visibleCandles.map((c, i) => {
             const x = xOfLocal(i);
@@ -374,7 +408,13 @@ export function CandlestickChart({
         })}
 
         {(() => {
-          const last = visibleCandles[visibleCandles.length - 1];
+          // Last-price line always reflects the RAW market close — never the
+          // Heikin Ashi synthetic close. SL/TP/ENTRY markers and the trade
+          // ticket quote are raw prices on this same axis; showing an HA
+          // close here would misstate the tradeable price (Sara/AJJU parity
+          // requirement, Phase 5F).
+          const rawLast = safeCandles[end] ?? visibleCandles[visibleCandles.length - 1];
+          const last = rawLast;
           const y = yOf(last.c);
           const color = last.c >= last.o ? "var(--chart-up)" : "var(--chart-down)";
           return (

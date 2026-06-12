@@ -201,6 +201,24 @@ All five paths flow through `resolveConfiguredMarketDataRuntime({ tenantId, allo
 
 ---
 
+## Phase 5F — Chart variants (2026-06-12, implemented, NOT yet pushed)
+
+**Scope decision (Gaurav, 2026-06-12)**: FIVE chart types on web client terminal + mobile app — Candles, Bar, Line, **Heikin Ashi**, **Area**. Selector: web = toolbar buttons in chart-panel (HA text button + AreaChart icon, after the existing 3); mobile = chip row under the timeframe chips.
+
+**Research basis**: MT5 natively has 3 chart types (bars/candles/line); HA ships as built-in indicator `Heiken_Ashi.mq5`. cTrader has 6 view types (candles/bars/line/dots/area/HLC) + 5 period types (standard/tick/Renko/range/Heikin Ashi). Renko/Range/Tick need tick streams → deferred to 5G.
+
+**Files (Phase 5F)**:
+- `aeronex-client-terminal/src/lib/chart/heikin-ashi.ts` (NEW) — `toHeikinAshi()`, MT5-exact formula INCLUDING seed bar: `haOpen₀=(O₀+C₀)/2`, `haClose₀=(O₀+H₀+L₀+C₀)/4` (NOT raw-bar mirror — the Fable-5 handover §16.4 skeleton was wrong on the seed).
+- `aeronex-client-terminal/src/components/chart/candlestick-chart.tsx` — exports `ChartMode` = `candles|line|bar|heikin|area`. HA derives over the FULL series then view-slices (seed warm-up converges off-screen). Crosshair readout shows on-screen (HA) values like MT5's Data Window. **Last-price line always shows RAW close**, never HA close (markers/ticket are raw prices — Sara/AJJU parity requirement).
+- `aeronex-client-terminal/src/components/workspace/chart-panel.tsx` — 2 new toolbar buttons; `chartMode` typed as `ChartMode`.
+- `aeronex-mobile-v2/app/(app)/chart/[symbol].tsx` — `CHART_MODES` chip row; WebView LWC v4 series switch (`addBarSeries`/`addLineSeries`/`addAreaSeries`/`addCandlestickSeries`); inline JS `toHeikinAshi` mirrors the web TS lib (KEEP IN LOCKSTEP); chart label shows mode when not candles. MODE is injected from a typed union — no injection surface.
+
+**Verification (2026-06-12)**: scratchpad `ha-verify.mjs` — both implementations bit-exact (max diff 0) vs an independent MQL5 `OnCalculate` transcription over 500 bars; structural invariants pass; seed divergence < 1e-6 by bar 10. ZERO feed impact: all five modes derive from the same `/api/ohlc` response; no new endpoints; credit burn unchanged. `tsc --noEmit` clean on client-terminal + mobile-v2.
+
+**Git state blocker (2026-06-12)**: sandbox mount blocks unlink inside `.git` → stale 0-byte `index.lock` + `HEAD.lock`. 5E commit 1/2 landed (`f46404d`, branding backend+web). 5E mobile commit + 5F commit pending lock removal (Gaurav deletes the two lock files from his machine).
+
+---
+
 ## Active workstream — Prod QA cutover (this session)
 
 **Goal**: stand up `BRK-QA-001` as a prod-tested QA tenant so all four portals can be exercised against the live Twelve Data feed without leaking into customer tenants.

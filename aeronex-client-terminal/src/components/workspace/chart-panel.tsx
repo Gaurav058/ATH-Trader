@@ -2,9 +2,9 @@
 import * as React from "react";
 import {
   Crosshair, Minus, Plus, LineChart, CandlestickChart as CandleIcon,
-  PencilRuler, MousePointer2, Settings2, BarChart2,
+  PencilRuler, MousePointer2, Settings2, BarChart2, AreaChart,
 } from "lucide-react";
-import { CandlestickChart } from "@/components/chart/candlestick-chart";
+import { CandlestickChart, type ChartMode } from "@/components/chart/candlestick-chart";
 import { useShell } from "@/components/shell/shell-context";
 import { cn } from "@/lib/cn";
 import { TradeTicket } from "./trade-ticket";
@@ -37,7 +37,7 @@ export function ChartPanel() {
   const [cardTp, setCardTp] = React.useState("");
   const [cardSl, setCardSl] = React.useState("");
   const [drawingTool, setDrawingTool] = React.useState<DrawingTool>("pointer");
-  const [chartMode, setChartMode] = React.useState<"candles" | "line" | "bar">("candles");
+  const [chartMode, setChartMode] = React.useState<ChartMode>("candles");
   const [showSma, setShowSma] = React.useState(false);
   const [showEma, setShowEma] = React.useState(false);
   const [viewCommand, setViewCommand] = React.useState<{ seq: number; action: "zoomIn" | "zoomOut" | "live" } | null>(null);
@@ -392,6 +392,8 @@ export function ChartPanel() {
           <button onClick={() => setChartMode("candles")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "candles" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Candles"><CandleIcon className="h-4 w-4" /></button>
           <button onClick={() => setChartMode("line")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "line" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Line"><LineChart className="h-4 w-4" /></button>
           <button onClick={() => setChartMode("bar")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "bar" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Bars"><BarChart2 className="h-4 w-4" /></button>
+          <button onClick={() => setChartMode("heikin")} className={cn("rounded px-1.5 py-0.5 text-xs font-semibold hover:bg-ink-700 hover:text-fg", chartMode === "heikin" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Heikin Ashi">HA</button>
+          <button onClick={() => setChartMode("area")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", chartMode === "area" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Area"><AreaChart className="h-4 w-4" /></button>
           <button onClick={() => setDrawingTool((t) => (t === "crosshair" ? "pointer" : "crosshair"))} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "crosshair" ? "bg-brand-500/20 text-brand-300 ring-1 ring-brand-500/40" : "text-fgdim")} title="Crosshair"><Crosshair className="h-4 w-4" /></button>
           <button onClick={() => setDrawingTool("trendline")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "trendline" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Trendline"><PencilRuler className="h-4 w-4" /></button>
           <button onClick={() => setDrawingTool("pointer")} className={cn("rounded p-1 hover:bg-ink-700 hover:text-fg", drawingTool === "pointer" ? "bg-brand-500/20 text-brand-300" : "text-fgdim")} title="Pointer"><MousePointer2 className="h-4 w-4" /></button>
