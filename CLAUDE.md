@@ -45,7 +45,7 @@
 - **Canonical key**: `twelve-data` (the constant `TWELVE_ONLY_PROVIDER_KEY` in `src/lib/runtime-mode.ts:20` — NOT an env var).
 - **Provider row ID**: `FP-TWELVE` (env-overridable via `TWELVE_FEED_PROVIDER_ID`). This is the canonical row.
 - **Legacy row still in prod**: `FP-TWELVEDATA`. Same `providerKey=twelve-data`, but its TenantFeedBinding to BRK-1001 was disabled 2026-05-26 with reason `migrated-to-FP-TWELVE-2026-05-26`. Row kept for audit/history; no active tenant binding.
-- **API key env var**: `TWELVE_DATA_API_KEY` (env-guard hard-requires it in prod). NOTE: `vercel env pull` strips this value (known CLI bug for keys containing special chars — pulls as `=""`). When the key is needed locally, copy it from the Vercel dashboard.
+- **API key env var**: `TWELVE_DATA_API_KEY` (env-guard hard-requires it in prod). NOTE: `vercel env pull` strips this value (known CLI bug for keys containing special chars — pulls as `=""`). When the key is needed locally, copy it from the Vercel dashboard. **CONFIRMED 2026-06-12: the same bug also strips `DATABASE_URL` to `=""` on env pull.** Assume any sensitive var can come back empty — always verify after pulling.
 - **Current plan**: basic (free, 8 req/min). Confirmed 2026-05-26 via `inspect-twelve-data-plan.ts`. `last_quote_at` IS returned but is **minute-aligned** (rounded down to the minute boundary). Max apparent age of a quote is ~60s.
 - **Plan upgrade target**: Grow tier — gives sub-minute ticks + WS slots ≥ 3. When upgrading, drop `FP-TWELVE.runtimeConfig.staleAfterMs` back to 15_000–30_000 from current 90_000 (see freshness config below).
 - **Strict prod hard-lock**: only `twelve-data` is permitted. MT5 connector, FastForex, IQFeed, and the internal simulated provider are gated behind `SystemConfig` flags that default to false (`mt5_connector_prod_eligible`, `fastforex_prod_eligible`, `iqfeed_prod_eligible`).
@@ -215,7 +215,12 @@ All five paths flow through `resolveConfiguredMarketDataRuntime({ tenantId, allo
 
 **Verification (2026-06-12)**: scratchpad `ha-verify.mjs` — both implementations bit-exact (max diff 0) vs an independent MQL5 `OnCalculate` transcription over 500 bars; structural invariants pass; seed divergence < 1e-6 by bar 10. ZERO feed impact: all five modes derive from the same `/api/ohlc` response; no new endpoints; credit burn unchanged. `tsc --noEmit` clean on client-terminal + mobile-v2.
 
-**Git state blocker (2026-06-12)**: sandbox mount blocks unlink inside `.git` → stale 0-byte `index.lock` + `HEAD.lock`. 5E commit 1/2 landed (`f46404d`, branding backend+web). 5E mobile commit + 5F commit pending lock removal (Gaurav deletes the two lock files from his machine).
+**Prod DB facts confirmed during 5E/5F rollout (2026-06-12)**:
+- Prod Postgres is **Supabase**, host `aws-1-ap-southeast-1.pooler.supabase.com` (pooler :6543 for `DATABASE_URL`, :5432 session/direct for `DIRECT_URL`). Earlier docs saying "Vercel Postgres / Neon" are wrong.
+- **`aeronex-api/.env` on Gaurav's machine points at the LIVE PROD DB.** A local `prisma db push` on 2026-06-12 applied the 5E `brokerLogoUrl` column to prod (harmless — additive, schema was otherwise in sync). ⚠️ HARDENING FLAG: local dev against prod DB is a standing risk; future pass should give dev a separate database or a read-only role.
+- 5E migration `20260611000000_phase_5e_broker_logo_url` is APPLIED to prod (via that db push).
+
+**Git state (2026-06-12, RESOLVED)**: all three commits landed locally — `f46404d` (branding-5E), `2b9ef0b` (mobile-5E), `5638a3e` (charts-5F). NOT yet pushed; `origin/main` is at `052469b`. The earlier lock blocker (sandbox mount can't unlink inside `.git`) was cleared by Gaurav deleting `index.lock`+`HEAD.lock` from his machine. **Lesson**: the real repo path is `~/Documents/GitHub/ATH-Trader` (NOT `~/Documents/ATH-Trader`). If git commits from the sandbox hit a stale-lock error again, have Gaurav run `rm -f ~/Documents/GitHub/ATH-Trader/.git/index.lock ~/Documents/GitHub/ATH-Trader/.git/HEAD.lock` and commit from his terminal instead.
 
 ---
 
@@ -238,14 +243,15 @@ All five paths flow through `resolveConfiguredMarketDataRuntime({ tenantId, allo
 - [ ] Gate 5 — Trade execution sanity (BRK-1001 micro lot, Phase C-Test client)
 - [ ] Gate 6 — Failure-mode safety net (revoke key, observe degradation, restore)
 
-## Live-tenant users (BRK-1001 / Toyota) — verified 2026-05-26 via `show-brk1001-users.ts`
+## Live-tenant users (BRK-1001 / Rahmah Box) — re-verified 2026-06-12 via `show-brk1001-users.ts`
 
-Gaurav owns the entire tenant. Only two users on BRK-1001, both his:
+Gaurav owns the entire tenant. THREE users on BRK-1001 (a third CLIENT user was added 2026-06-01; earlier "only two users" statements are stale):
 
 | Realm  | Role          | Email                                              | 2FA       | Notes                                  |
 |--------|---------------|----------------------------------------------------|-----------|----------------------------------------|
-| BROKER | BROKER_ADMIN  | gsforspotify05@gmail.com                           | DISABLED  | His admin account. Last login 2026-05-21. |
-| CLIENT | TRADER        | athbusinesslive+rahmahbox-phasec@gmail.com         | DISABLED  | Named "Phase C-Test" — created during Phase C, not a real Toyota customer. Safe for trade-execution testing. Last login 2026-05-24. |
+| BROKER | BROKER_ADMIN  | gsforspotify05@gmail.com                           | DISABLED  | His admin account. Last login 2026-06-11. |
+| CLIENT | TRADER        | athbusinesslive+rahmahbox-phasec@gmail.com         | DISABLED  | Named "Phase C-Test" — created during Phase C, not a real customer. Safe for trade-execution testing. Last login 2026-06-10. |
+| CLIENT | TRADER        | athbusinesslive@gmail.com ("Gaurav Sharma")        | DISABLED  | Created 2026-06-01. Gaurav's own trader account. Last login 2026-06-11. |
 
 **Security gap (not launch-blocking for cutover testing, IS launch-blocking for onboarding other tenants)**: both accounts have `twoFactorEnabled=false`, `twoFactorSecret=null`. Must enroll 2FA via in-portal setup before any other broker tenant goes live.
 

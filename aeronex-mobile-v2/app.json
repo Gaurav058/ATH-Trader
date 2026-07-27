@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "aeronex-mobile-v2",
+    "name": "ATH Client Trader",
     "slug": "ath-client-trader",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,9 +8,14 @@
     "scheme": "aeronexmobilev2",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.athbusinesssorganization.athclienttrader",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "package": "com.athbusinesssorganization.athclienttrader",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
