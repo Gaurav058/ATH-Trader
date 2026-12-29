@@ -6,25 +6,26 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // ATH terminal palette — mapped from design prototype
+        // AVORA CAPITAL institutional terminal palette
         ink: {
-          900: "#0b0d10",  // --bg-0: app background
-          800: "#101317",  // --bg-1: panel
-          700: "#161a1f",  // --bg-2: panel header / input
-          600: "#1d2228",  // --bg-3: hover
-          500: "#252b33",  // --bg-4: active
-          400: "#3a4a67",
+          900: "#05070B",  // --bg-0: app background
+          800: "#0B0F17",  // --bg-1: panel
+          700: "#101622",  // --bg-2: panel header / input
+          600: "#161E2E",  // --bg-3: hover
+          500: "#1D273B",  // --bg-4: active
+          400: "#2C3A54",
         },
-        line: "#21262d",
-        "line-2": "#2b3139",
-        muted: "#5b636c",
-        fg: "#e6e8eb",
-        fgdim: "#8a9199",
-        "fg-1": "#c2c7cd",
+        line: "#202938",
+        "line-2": "#2A364B",
+        muted: "#7D889B",
+        fg: "#FFFFFF",
+        fgdim: "#A7B0C0",
+        "fg-1": "#D6DCE6",
         brand: {
-          400: "#f05050",
-          500: "#e02020",
-          600: "#b81a1a",
+          300: "#63B0FF",
+          400: "#3B9AFF",
+          500: "#087BFF",
+          600: "#0750B8",
         },
         good: "#19c37d",
         warn: "#f5a524",

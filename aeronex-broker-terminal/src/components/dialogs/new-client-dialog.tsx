@@ -83,7 +83,7 @@ export function NewClientDialog({
               type="button" size="sm" variant="outline"
               onClick={() => {
                 const text =
-                  `AeroNex client onboarding\n` +
+                  `AVORA CAPITAL client onboarding\n` +
                   `Client: ${created.client.name} (${created.client.code})\n` +
                   `Login Email: ${created.login.email}\n` +
                   `Temp Password: ${created.login.tempPassword}\n` +

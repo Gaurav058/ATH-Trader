@@ -9,8 +9,15 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { DevBypassBanner } from "@/components/dev-bypass-banner";
 
 export const metadata: Metadata = {
-  title: "AeroNex · Broker Terminal",
-  description: "Unified broker admin and manager workstation",
+  title: "AVORA CAPITAL · Broker Terminal",
+  description: "Unified institutional broker admin and manager workstation by AVORA CAPITAL.",
+  icons: {
+    icon: [
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

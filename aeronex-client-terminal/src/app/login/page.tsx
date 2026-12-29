@@ -6,9 +6,9 @@ import Link from "next/link";
 import { useSession, EXPECTED_REALM } from "@/lib/session";
 
 const PORTAL_LABEL: Record<string, string> = {
-  INFRAOS: "AeroNex InfraOS",
-  BROKER:  "AeroNex Broker Terminal",
-  CLIENT:  "AeroNex Client Terminal",
+  INFRAOS: "AVORA CAPITAL InfraOS",
+  BROKER:  "AVORA CAPITAL Broker Terminal",
+  CLIENT:  "AVORA CAPITAL Client Terminal",
 };
 
 const MARKET_TAPE = [
@@ -65,9 +65,9 @@ function usePublicBranding() {
       .then((data) => {
         if (!alive || !data) return;
         setBranding({
-          name: String(data.name ?? "AeroNex Client Terminal"),
+          name: String(data.name ?? "AVORA CAPITAL Client Terminal"),
           subtitle: String(data.subtitle ?? "Trading Terminal"),
-          primary: String(data.primary ?? "#e02020"),
+          primary: String(data.primary ?? "#087BFF"),
           logoUrl: data.logoUrl ?? null,
         });
       })
@@ -136,16 +136,16 @@ function LoginForm() {
       <div className="relative z-10 flex h-full items-center justify-center pb-24 md:pb-28">
         <form
           onSubmit={submit}
-          className="w-full max-w-lg space-y-4 rounded-xl border border-line/80 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(224,32,32,0.10)] backdrop-blur-sm panel-glow"
+          className="w-full max-w-lg space-y-4 rounded-xl border border-line/80 bg-ink-800/90 p-7 shadow-[0_0_48px_rgba(8,123,255,0.12)] backdrop-blur-sm panel-glow"
         >
           {/* Brand header — driven by /api/public/branding when a
-              tenant logo is configured; falls back to the AeroNex
-              wordmark for unbranded tenants. */}
+              tenant logo is configured; falls back to the AVORA CAPITAL
+              logo for unbranded tenants. */}
           <div className="mb-2 flex flex-col items-center text-center">
             <img
-              src={branding?.logoUrl ?? "/aeronex-logo.svg?v=2"}
-              alt={branding?.name ?? "AeroNex Technologies"}
-              className="mb-2 h-20 w-auto object-contain drop-shadow-[0_0_16px_rgba(224,32,32,0.22)] md:h-24"
+              src={branding?.logoUrl ?? "/avora-logo.png"}
+              alt={branding?.name ?? "AVORA CAPITAL"}
+              className="mb-3 h-16 w-auto max-w-[260px] object-contain md:h-20"
             />
             <div className="text-[9px] font-medium uppercase tracking-[0.18em] text-muted">Sign in to</div>
             <div className="text-xl font-bold text-fg">

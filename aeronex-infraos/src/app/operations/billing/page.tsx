@@ -42,7 +42,7 @@ export default function Page() {
 
   const exportInvoice = (inv: Invoice) => {
     const lines = [
-      "AERONEX — INVOICE",
+      "AVORA CAPITAL — INVOICE",
       "═".repeat(48),
       "",
       `Invoice ID:     ${inv.id}`,
@@ -55,7 +55,7 @@ export default function Page() {
       "",
       "═".repeat(48),
       `Generated:      ${new Date().toISOString().slice(0, 19).replace("T", " ")}`,
-      `Source:         AeroNex InfraOS · Billing & Invoicing`,
+      `Source:         AVORA CAPITAL InfraOS · Billing & Invoicing`,
     ];
     downloadFile(lines.join("\n"), `${inv.id}.txt`, "text/plain");
     setFlash(`Exported ${inv.id}`);

@@ -31,10 +31,14 @@ export function UtilityHeader() {
     <>
       <header className="flex min-h-[56px] items-center justify-between border-b border-line bg-ink-900 px-4 py-2 text-sm shadow-panel">
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-3">
-            <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_14px_rgba(224,32,32,0.3)]" />
-            <span className="text-[13px] font-semibold tracking-[0.06em] text-fg">AeroNex InfraOS</span>
-            <span className="text-muted">· Provider Control Plane</span>
+          <div className="flex items-center gap-2.5">
+            <img
+              src="/avora-mark.png"
+              alt="AVORA CAPITAL"
+              className="h-6 w-auto object-contain"
+            />
+            <span className="text-[13px] font-semibold tracking-[0.06em] text-fg">AVORA CAPITAL InfraOS</span>
+            <span className="hidden text-muted lg:inline">· Provider Control Plane</span>
           </div>
 
           <span className={cn(
@@ -97,7 +101,7 @@ export function UtilityHeader() {
               <div className="absolute right-0 top-full z-50 mt-1 w-48 rounded border border-line bg-ink-800 shadow-xl">
                 <div className="border-b border-line px-3 py-2">
                   <div className="text-xs font-semibold">N. Osei</div>
-                  <div className="text-2xs text-fgdim">admin@aeronex.io</div>
+                  <div className="text-2xs text-fgdim">admin@avoracapital.co.in</div>
                   <div className="mt-1 text-2xs text-fgdim">Role: {role}</div>
                 </div>
                 <ProfileItem icon={User} label="My Account" onClick={() => { setProfileOpen(false); router.push("/security/my-account"); }} />

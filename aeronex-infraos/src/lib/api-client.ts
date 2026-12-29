@@ -1,5 +1,5 @@
 /**
- * AeroNex API client — shared across all three portals.
+ * AVORA CAPITAL API client — shared across all three portals.
  * All /api/* calls are proxied to the backend via Next.js rewrites (see next.config.ts),
  * so API_URL defaults to "" (same-origin). Set NEXT_PUBLIC_API_URL only if you need
  * direct cross-origin access (not recommended for browser use).
@@ -85,21 +85,21 @@ async function fetchCsrfTokenSafe(base: string): Promise<string> {
   try {
     res = await fetch(`${base}/api/auth/csrf`, { credentials: "include" });
   } catch {
-    throw new ApiError(0, null, "AeroNex API is unreachable. Make sure aeronex-api is running on port 4103.");
+    throw new ApiError(0, null, "AVORA CAPITAL API is unreachable. Make sure aeronex-api is running on port 4103.");
   }
   if (!res.ok) {
-    throw new ApiError(res.status, null, `AeroNex API returned ${res.status} on /api/auth/csrf — check the aeronex-api server logs.`);
+    throw new ApiError(res.status, null, `AVORA CAPITAL API returned ${res.status} on /api/auth/csrf — check the aeronex-api server logs.`);
   }
   const ct = (res.headers.get("content-type") ?? "").toLowerCase();
   if (!ct.includes("application/json")) {
-    throw new ApiError(res.status, null, "AeroNex API returned an unexpected response (not JSON). The API may be crashed or its build cache is stale. Try: stop aeronex-api, `rm -rf aeronex-api/.next`, restart.");
+    throw new ApiError(res.status, null, "AVORA CAPITAL API returned an unexpected response (not JSON). The API may be crashed or its build cache is stale. Try: stop aeronex-api, `rm -rf aeronex-api/.next`, restart.");
   }
   try {
     const data = (await res.json()) as { csrfToken?: string };
     if (!data.csrfToken) throw new Error("missing csrfToken");
     return data.csrfToken;
   } catch {
-    throw new ApiError(res.status, null, "AeroNex API returned a malformed CSRF response.");
+    throw new ApiError(res.status, null, "AVORA CAPITAL API returned a malformed CSRF response.");
   }
 }
 

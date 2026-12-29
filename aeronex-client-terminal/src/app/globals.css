@@ -7,21 +7,21 @@
   color-scheme: light dark;
 
   /* Dark theme (default) */
-  --bg-0: #0b0d10;
-  --bg-1: #101317;
-  --bg-2: #161a1f;
-  --bg-3: #1d2228;
-  --bg-4: #252b33;
-  --line: #21262d;
+  --bg-0: #05070B;
+  --bg-1: #0B0F17;
+  --bg-2: #101622;
+  --bg-3: #161E2E;
+  --bg-4: #1D273B;
+  --line: #202938;
   --line-2: #2b3139;
-  --fg-0: #e6e8eb;
+  --fg-0: #FFFFFF;
   --fg-1: #c2c7cd;
-  --fg-2: #8a9199;
+  --fg-2: #A7B0C0;
   --fg-3: #5b636c;
 
   --accent: oklch(0.72 0.17 45);
   --accent-dim: oklch(0.72 0.17 45 / 0.15);
-  --accent-fg: #0b0d10;
+  --accent-fg: #05070B;
 
   --teal: oklch(0.72 0.11 200);
   --teal-dim: oklch(0.72 0.11 200 / 0.15);
@@ -38,7 +38,7 @@
   --header-bg-end: #0e1115;
 
   --chart-bg-top: #11161c;
-  --chart-bg-bottom: #0b0d10;
+  --chart-bg-bottom: #05070B;
   --chart-grid: rgb(128 138 150 / 0.22);
   --chart-axis: #b4bec9;
   --chart-line: #5aa2ff;
@@ -48,7 +48,7 @@
   --chart-guide-fg: #ffffff;
   --chart-up: #19c37d;
   --chart-down: #ef4457;
-  --chart-range-track: #1d2228;
+  --chart-range-track: #161E2E;
   --chart-range-window: rgb(90 162 255 / 0.22);
   --chart-range-border: rgb(90 162 255 / 0.7);
   --chart-axis-band: rgb(12 15 19 / 0.92);
@@ -1214,10 +1214,10 @@ select:focus-visible {
   background-image:
     linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px),
-    linear-gradient(135deg, rgba(224,32,32,0.18), transparent 35%),
-    radial-gradient(circle at 22% 24%, rgba(224,32,32,0.22), transparent 28%),
+    linear-gradient(135deg, rgba(8, 123, 255,0.18), transparent 35%),
+    radial-gradient(circle at 22% 24%, rgba(8, 123, 255,0.22), transparent 28%),
     radial-gradient(circle at 78% 30%, rgba(148,163,184,0.16), transparent 24%),
-    radial-gradient(circle at 60% 78%, rgba(224,32,32,0.16), transparent 22%);
+    radial-gradient(circle at 60% 78%, rgba(8, 123, 255,0.16), transparent 22%);
   background-size: 54px 54px, 54px 54px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
   animation: auth-pan-grid 18s linear infinite alternate;
   opacity: 0.9;
@@ -1248,8 +1248,8 @@ select:focus-visible {
   bottom: 1rem;
   overflow: hidden;
   border: 1px solid rgba(255,255,255,0.08);
-  background: rgba(10, 14, 20, 0.78);
-  box-shadow: 0 0 24px rgba(224,32,32,0.12);
+  background: rgba(5, 7, 11, 0.78);
+  box-shadow: 0 0 24px rgba(8, 123, 255,0.12);
   backdrop-filter: blur(12px);
 }
 

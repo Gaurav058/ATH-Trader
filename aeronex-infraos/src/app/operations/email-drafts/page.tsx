@@ -372,7 +372,7 @@ export default function Page() {
 
       <div className="text-2xs text-fgdim">
         Email drafts are operator-sent. Copy subject + body, paste into your own mail client (Gmail, Outlook, etc.),
-        send it, then come back here and click <strong>Mark sent</strong>. AeroNex itself does not deliver transactional mail.
+        send it, then come back here and click <strong>Mark sent</strong>. AVORA CAPITAL itself does not deliver transactional mail.
       </div>
     </div>
   );

@@ -115,7 +115,7 @@ export default function Page() {
         <CardBody className="text-2xs text-fgdim space-y-1">
           <p>PAMM / MAM investments involve capital risk. Past returns do not predict future results.</p>
           <p>
-            AeroNex does not recommend managers. Your broker is responsible for manager due-diligence
+            AVORA CAPITAL does not recommend managers. Your broker is responsible for manager due-diligence
             and disclosures.
           </p>
         </CardBody>

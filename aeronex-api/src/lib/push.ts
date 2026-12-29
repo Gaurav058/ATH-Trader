@@ -44,7 +44,7 @@ async function loadWebPush(): Promise<any | null> {
     }
     const wp = (mod as any).default ?? mod;
     wp.setVapidDetails(
-      process.env.VAPID_SUBJECT ?? "mailto:ops@aeronex.dev",
+      process.env.VAPID_SUBJECT ?? "mailto:ops@avoracapital.co.in",
       pub,
       priv
     );

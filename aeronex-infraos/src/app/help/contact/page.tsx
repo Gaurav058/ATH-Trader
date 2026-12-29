@@ -5,11 +5,11 @@ import { Badge } from "@/components/ui/badge";
 import { Mail, MessageSquare, Phone, Clock } from "lucide-react";
 
 const contacts = [
-  { icon: Mail, label: "Engineering Support", value: "eng@aeronex.io", desc: "Platform bugs, API issues, infrastructure incidents", badge: "Primary" },
+  { icon: Mail, label: "Engineering Support", value: "eng@avoracapital.co.in", desc: "Platform bugs, API issues, infrastructure incidents", badge: "Primary" },
   { icon: MessageSquare, label: "Slack Channel", value: "#infraos-support", desc: "Real-time support for provider admins and operations", badge: "Chat" },
   { icon: Phone, label: "On-Call Hotline", value: "+1 (555) 0199", desc: "Severity 1 incidents only — 24/7 coverage", badge: "Urgent" },
-  { icon: Mail, label: "Security Team", value: "security@aeronex.io", desc: "Vulnerability reports, compliance questions, audit requests", badge: "Security" },
-  { icon: Mail, label: "Billing Disputes", value: "billing@aeronex.io", desc: "Invoice disputes, payment issues, plan changes", badge: "FinOps" },
+  { icon: Mail, label: "Security Team", value: "security@avoracapital.co.in", desc: "Vulnerability reports, compliance questions, audit requests", badge: "Security" },
+  { icon: Mail, label: "Billing Disputes", value: "billing@avoracapital.co.in", desc: "Invoice disputes, payment issues, plan changes", badge: "FinOps" },
 ];
 
 const escalation = [

@@ -22,15 +22,15 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ATH · Client Trading Terminal",
-  description: "Premium chart-first client trading terminal",
+  title: "AVORA CAPITAL · Client Trading Terminal",
+  description: "Institutional chart-first client trading terminal by AVORA CAPITAL.",
   // Patch 18 (M7) — PWA manifest reference. Manifest content is
   // served by src/app/manifest.ts at /manifest.webmanifest.
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "AeroNex",
+    title: "AVORA CAPITAL",
   },
   // G8 (Phase 2D) — iOS Safari reads `apple-touch-icon` to render the
   // home-screen icon when a user picks "Add to Home Screen". 180×180 is
@@ -49,7 +49,7 @@ export const metadata: Metadata = {
 // Patch 18 (M7) — Theme + viewport. Next.js 15 splits these out of
 // `metadata`. The theme-color is also surfaced by the PWA manifest.
 export const viewport: Viewport = {
-  themeColor: "#0a0a0a",
+  themeColor: "#05070B",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

@@ -73,7 +73,7 @@ export async function sendOnboardingNotification(
   const portalUrl = env.INFRAOS_PORTAL_URL || "";
   const tenantUrl = portalUrl ? `${portalUrl.replace(/\/+$/, "")}/registry?broker=${encodeURIComponent(input.tenant.id)}` : null;
 
-  const subject = `[AeroNex] New broker onboarded — ${input.tenant.name} (${input.tenant.id})`;
+  const subject = `[AVORA CAPITAL] New broker onboarded — ${input.tenant.name} (${input.tenant.id})`;
   const html = buildHtml(input, tenantUrl);
 
   try {
@@ -109,7 +109,7 @@ function buildHtml(input: OnboardingNotificationInput, tenantUrl: string | null)
 
   const cta = tenantUrl
     ? `<p style="margin:18px 0 0;font-size:13px;color:#475569;">
-         <a href="${tenantUrl}" style="display:inline-block;background:#2563eb;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px;">Open in InfraOS Registry →</a>
+         <a href="${tenantUrl}" style="display:inline-block;background:#087BFF;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:600;font-size:13px;">Open in InfraOS Registry →</a>
        </p>`
     : `<p style="margin:18px 0 0;font-size:12px;color:#94a3b8;">INFRAOS_PORTAL_URL is not configured — no deep-link generated.</p>`;
 
@@ -118,8 +118,9 @@ function buildHtml(input: OnboardingNotificationInput, tenantUrl: string | null)
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 0;">
     <tr><td align="center">
       <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-        <tr><td style="background:#0f172a;padding:18px 24px;color:#f8fafc;">
-          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8;">AeroNex · InfraOS · Tenant Lifecycle</div>
+        <tr><td style="background:#05070B;padding:18px 24px;color:#FFFFFF;border-bottom:2px solid #087BFF;">
+          <img src="https://api.avoracapital.co.in/avora-logo.png" alt="AVORA CAPITAL" height="32" style="display:block;margin-bottom:8px;border:0;" />
+          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#A7B0C0;">AVORA CAPITAL · InfraOS · Tenant Lifecycle</div>
           <div style="font-size:20px;font-weight:700;margin-top:4px;">New broker onboarded</div>
         </td></tr>
 
@@ -171,7 +172,7 @@ function buildHtml(input: OnboardingNotificationInput, tenantUrl: string | null)
 
         <tr><td style="padding:18px 24px 22px;border-top:1px solid #eef0f3;margin-top:18px;">
           <div style="font-size:11px;color:#94a3b8;line-height:1.5;">
-            This is an automated notification from AeroNex InfraOS. The temporary password is intentionally
+            This is an automated notification from AVORA CAPITAL InfraOS. The temporary password is intentionally
             omitted from this email — it was shown to the operator once at creation time for secure handoff.
             If the broker admin loses it, reset via Identity → Users in InfraOS.
           </div>

@@ -160,11 +160,13 @@ export function Sidebar() {
 
       <div className="mt-auto border-t border-line px-3 pt-3 pb-2 text-2xs text-muted">
         {isCollapsed ? (
-          <div className="text-center">IO</div>
+          <div className="flex justify-center">
+            <img src="/avora-mark.png" alt="AVORA CAPITAL" className="h-5 w-auto object-contain" />
+          </div>
         ) : (
           <>
             <div>InfraOS · v0.1.0</div>
-            <div>AeroNex Platform</div>
+            <div>AVORA CAPITAL</div>
           </>
         )}
       </div>

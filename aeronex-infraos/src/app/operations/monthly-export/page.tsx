@@ -45,12 +45,12 @@ export default function Page() {
       const a = document.createElement("a");
       const objUrl = URL.createObjectURL(blob);
       a.href = objUrl;
-      a.download = `aeronex-monthly-${month}.csv`;
+      a.download = `avora-capital-monthly-${month}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(objUrl);
-      setOk(`Downloaded aeronex-monthly-${month}.csv`);
+      setOk(`Downloaded avora-capital-monthly-${month}.csv`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Export failed");
     } finally {

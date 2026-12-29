@@ -19,7 +19,7 @@ export function UtilityHeader() {
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [branding, setBranding] = useState<BrandingConfig>({
-    name: "AeroNex",
+    name: "AVORA CAPITAL",
     subtitle: "Broker Terminal",
     logoUrl: "",
   });
@@ -100,10 +100,14 @@ export function UtilityHeader() {
           <img
             src={branding.logoUrl}
             alt={branding.name}
-            className="h-6 w-6 rounded-sm object-contain"
+            className="h-6 w-auto max-w-[120px] rounded-sm object-contain"
           />
         ) : (
-          <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_18px_rgba(224,32,32,0.35)]" />
+          <img
+            src="/avora-mark.png"
+            alt="AVORA CAPITAL"
+            className="h-6 w-auto object-contain"
+          />
         )}
         <span className="text-base font-semibold tracking-[0.04em] text-fg">{branding.name}</span>
         <span className="hidden text-fgdim md:inline">·</span>

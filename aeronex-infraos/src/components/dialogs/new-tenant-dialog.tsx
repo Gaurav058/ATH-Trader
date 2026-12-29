@@ -184,7 +184,7 @@ export function NewTenantDialog({
     const portalLine =
       created.brokerPortalHost
         ? `https://${created.brokerPortalHost}${created.brokerPortalPath ? "/" + created.brokerPortalPath : ""}`
-        : `https://${created.tenantId.toLowerCase()}.broker.aeronexsoftsolutions.com`;
+        : `https://${created.tenantId.toLowerCase()}.broker.avoracapital.co.in`;
 
     return (
       <Modal open={open} onClose={resetAndClose} title="Tenant created — Initial admin credentials">
@@ -228,7 +228,7 @@ export function NewTenantDialog({
               type="button" size="sm" variant="outline"
               onClick={() => {
                 const text =
-                  `AeroNex broker provisioning\n` +
+                  `AVORA CAPITAL broker provisioning\n` +
                   `Tenant: ${created.tenantName} (${created.tenantId})\n` +
                   `Portal: ${portalLine}\n` +
                   `Admin Email: ${created.admin.email}\n` +
@@ -325,7 +325,7 @@ export function NewTenantDialog({
             <label className="flex items-center gap-1">
               <input type="radio" name="own" checked={form.domainOwnership === "AERONEX_REGISTERED"}
                 onChange={() => set("domainOwnership", "AERONEX_REGISTERED")} />
-              AeroNex registers on broker&apos;s behalf
+              AVORA CAPITAL registers on broker&apos;s behalf
             </label>
           </div>
         </Row>

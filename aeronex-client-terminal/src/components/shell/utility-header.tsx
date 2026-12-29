@@ -16,7 +16,7 @@ export function UtilityHeader() {
   const { theme, toggle } = useTheme();
   const { setMobileNavOpen } = useShell();
   const [branding, setBranding] = React.useState<BrandingConfig>({
-    name: "AeroNex",
+    name: "AVORA CAPITAL",
     logoUrl: "",
   });
 
@@ -31,7 +31,7 @@ export function UtilityHeader() {
             const stored = localStorage.getItem("aeronex.branding");
             if (stored) {
               const parsed = JSON.parse(stored);
-              setBranding({ name: parsed.name || "AeroNex", logoUrl: parsed.logoUrl || "" });
+              setBranding({ name: parsed.name || "AVORA CAPITAL", logoUrl: parsed.logoUrl || "" });
             }
           } catch {}
         }
@@ -78,10 +78,14 @@ export function UtilityHeader() {
             <img
               src={branding.logoUrl}
               alt={branding.name}
-              className="h-6 w-6 rounded-sm object-contain"
+              className="h-6 w-auto max-w-[120px] rounded-sm object-contain"
             />
           ) : (
-            <div className="h-6 w-6 rounded bg-gradient-to-br from-brand-400 to-brand-600 shadow-[0_0_18px_rgba(224,32,32,0.35)]" />
+            <img
+              src="/avora-mark.png"
+              alt="AVORA CAPITAL"
+              className="h-6 w-auto object-contain"
+            />
           )}
           <span className="text-[16px] sm:text-[20px] font-semibold tracking-tight text-fg truncate max-w-[120px] sm:max-w-none">
             {branding.name}

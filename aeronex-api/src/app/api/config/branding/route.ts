@@ -22,9 +22,9 @@ export async function GET(req: Request) {
   if (!tenantBranding?.findUnique) {
     return json({
       tenantId,
-      name: "AeroNex",
+      name: "AVORA CAPITAL",
       subtitle: "Trading Terminal",
-      primary: "#3b82f6",
+      primary: "#087BFF",
       logoUrl: null,
       faviconUrl: null,
       wordmark: null,
@@ -42,9 +42,9 @@ export async function GET(req: Request) {
     // Return safe default fallback — not an error
     return json({
       tenantId,
-      name: "AeroNex",
+      name: "AVORA CAPITAL",
       subtitle: "Trading Terminal",
-      primary: "#3b82f6",
+      primary: "#087BFF",
       logoUrl: null,
       brokerLogoUrl: null,
       faviconUrl: null,

@@ -91,7 +91,7 @@ export async function resolveSmtp(tenantId: string | null): Promise<ResolvedSmtp
     username: env.SMTP_FALLBACK_USER,
     password: env.SMTP_FALLBACK_PASSWORD,
     fromEmail: env.SMTP_FALLBACK_FROM_EMAIL || env.SMTP_FALLBACK_USER,
-    fromName: env.SMTP_FALLBACK_FROM_NAME || "AeroNex",
+    fromName: env.SMTP_FALLBACK_FROM_NAME || "AVORA CAPITAL",
   };
 }
 

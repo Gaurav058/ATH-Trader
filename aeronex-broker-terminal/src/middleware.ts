@@ -65,6 +65,8 @@ const SLUG_BYPASS_PREFIXES = [
   "/api",
   "/favicon.ico",
   "/__health",
+  "/avora-logo.png",
+  "/avora-mark.png",
   "/aeronex-logo.svg",
   "/apple-touch-icon.png",
   "/icon-192.png",

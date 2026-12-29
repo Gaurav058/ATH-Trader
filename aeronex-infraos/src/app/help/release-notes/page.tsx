@@ -28,7 +28,7 @@ const releases = [
   {
     version: "3.0.0", date: "2026-04-12", tag: "Major",
     items: [
-      "Initial AeroNex multi-portal architecture (InfraOS, Broker Terminal, Client Terminal)",
+      "Initial AVORA CAPITAL multi-portal architecture (InfraOS, Broker Terminal, Client Terminal)",
       "NextAuth v5 with 3-realm RBAC (INFRAOS, BROKER, CLIENT)",
       "Prisma schema with 18 models and 20+ enums",
       "Real-time service health dashboard from live infrastructure state",

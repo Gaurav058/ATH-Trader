@@ -70,7 +70,7 @@ export async function sendDeleteConfirmation(
   const confirmUrl = `${base}/confirm-delete/${encodeURIComponent(input.rawToken)}?broker=${encodeURIComponent(input.tenant.id)}`;
   const cancelUrl  = `${base}/tenants/registry?broker=${encodeURIComponent(input.tenant.id)}`;
 
-  const subject = `[AeroNex] ACTION REQUIRED — Confirm deletion of ${input.tenant.name} (${input.tenant.id})`;
+  const subject = `[AVORA CAPITAL] ACTION REQUIRED — Confirm deletion of ${input.tenant.name} (${input.tenant.id})`;
   const html = buildHtml(input, confirmUrl, cancelUrl);
 
   try {
@@ -114,7 +114,7 @@ function buildHtml(
     <tr><td align="center">
       <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
         <tr><td style="background:#7f1d1d;padding:18px 24px;color:#fef2f2;">
-          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#fecaca;">AeroNex · InfraOS · Destructive Action</div>
+          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#fecaca;">AVORA CAPITAL · InfraOS · Destructive Action</div>
           <div style="font-size:20px;font-weight:700;margin-top:4px;">Confirm tenant deletion</div>
         </td></tr>
 

@@ -44,7 +44,7 @@ const DEMO_MODE =
   process.env.NEXT_PUBLIC_DEMO_MODE === "1";
 const DEMO_USER: SessionUser = {
   id: "demo-infraos",
-  email: "admin@aeronex.io",
+  email: "admin@avoracapital.co.in",
   name: "Demo Platform Admin",
   realm: "INFRAOS",
   role: "PLATFORM_ADMIN",

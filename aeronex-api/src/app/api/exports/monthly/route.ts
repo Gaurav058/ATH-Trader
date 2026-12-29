@@ -82,7 +82,7 @@ export async function GET(req: Request) {
   // ── Stitch the workbook ────────────────────────────────────
   const out: string[] = [];
 
-  out.push(`## AeroNex Monthly Report — ${label} ##`);
+  out.push(`## AVORA CAPITAL Monthly Report — ${label} ##`);
   out.push(`Generated at,${new Date().toISOString()}`);
   out.push(`Tenants total,${tenants.length}`);
   out.push(`Payments this month,${payments.length}`);
@@ -127,7 +127,7 @@ export async function GET(req: Request) {
   out.push("");
 
   const csv = out.join("\n");
-  const filename = `aeronex-monthly-${label}.csv`;
+  const filename = `avora-capital-monthly-${label}.csv`;
 
   return new Response(csv, {
     status: 200,

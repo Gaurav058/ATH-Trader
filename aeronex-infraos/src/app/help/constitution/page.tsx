@@ -18,7 +18,7 @@ export default function Page() {
     <div className="space-y-3 p-4">
       <PageHeader crumbs={["Help", "Ecosystem Constitution"]} title="Ecosystem Constitution" />
       <Card>
-        <CardHeader title="AeroNex Ecosystem Constitution" subtitle="Governing principles for the multi-tenant broker platform" />
+        <CardHeader title="AVORA CAPITAL Ecosystem Constitution" subtitle="Governing principles for the multi-tenant broker platform" />
         <CardBody className="space-y-4">
           {principles.map((p) => (
             <div key={p.n} className="flex gap-3">

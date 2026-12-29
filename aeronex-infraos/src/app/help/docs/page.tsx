@@ -39,7 +39,7 @@ export default function Page() {
           <Row k="InfraOS Portal" v="http://localhost:4102" />
           <Row k="Broker Terminal" v="http://localhost:4100" />
           <Row k="Client Terminal" v="http://localhost:4101" />
-          <Row k="Default Admin" v="admin@aeronex.io" />
+          <Row k="Default Admin" v="admin@avoracapital.co.in" />
         </CardBody>
       </Card>
     </div>

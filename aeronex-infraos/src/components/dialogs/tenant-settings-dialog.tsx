@@ -208,8 +208,8 @@ export function TenantSettingsDialog({
                 </select>
               </Row>
             </div>
-            <Row label="Support Engineer" hint="Email or username of the AeroNex owner for this tenant">
-              <Input value={form.supportEngineer} onChange={(e) => set("supportEngineer", e.target.value)} placeholder="ops@aeronex.io" />
+            <Row label="Support Engineer" hint="Email or username of the AVORA CAPITAL owner for this tenant">
+              <Input value={form.supportEngineer} onChange={(e) => set("supportEngineer", e.target.value)} placeholder="ops@avoracapital.co.in" />
             </Row>
           </div>
         )}

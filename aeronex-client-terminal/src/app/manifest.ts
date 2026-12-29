@@ -11,16 +11,16 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "AeroNex Client Terminal",
-    short_name: "AeroNex",
+    name: "AVORA CAPITAL Client Terminal",
+    short_name: "AVORA CAPITAL",
     description:
-      "Premium chart-first trading terminal for AeroNex broker clients.",
+      "Institutional chart-first trading terminal for AVORA CAPITAL clients.",
     start_url: "/",
     scope: "/",
     display: "standalone",
     orientation: "any",
-    background_color: "#0a0a0a",
-    theme_color: "#0a0a0a",
+    background_color: "#05070B",
+    theme_color: "#05070B",
     icons: [
       // G8 (Phase 2D) — PWA install icons. The PNGs are listed twice each
       // (purpose: "any" + "maskable") because the Next.js Manifest type
@@ -34,9 +34,9 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
       {
-        src: "/aeronex-logo.svg",
-        sizes: "any",
-        type: "image/svg+xml",
+        src: "/avora-mark.png",
+        sizes: "256x162",
+        type: "image/png",
         purpose: "any",
       },
     ],

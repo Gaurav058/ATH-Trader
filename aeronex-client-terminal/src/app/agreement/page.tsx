@@ -110,7 +110,7 @@ export default function AgreementPage() {
             <CheckCircle2 className="h-8 w-8 text-good" />
             </div>
             <h1 className="text-lg font-semibold text-fg">Agreement Signed</h1>
-            <p className="mt-2 text-sm text-fgdim">You can now continue through the client portal and start trading on AeroNex.</p>
+            <p className="mt-2 text-sm text-fgdim">You can now continue through the client portal and start trading on AVORA CAPITAL.</p>
 
             <div className="doc-surface-inset mt-6 rounded-xl border p-4 text-left shadow-[var(--panel-glow)]">
               <div className="space-y-3 text-xs">
@@ -155,7 +155,7 @@ export default function AgreementPage() {
               <div>
                 <h2 className="font-semibold text-fg mb-2">Section 1: Terms of Service</h2>
                 <p className="mb-2">
-                  AeroNex Limited (&quot;Broker&quot;) provides access to Contracts for Difference (CFDs) on foreign exchange pairs, metals, indices, and cryptocurrencies. CFDs are leveraged products that allow you to trade on margin. By entering into any CFD transaction with the Broker, you acknowledge that you have full understanding of the risks associated with such trading.
+                  AVORA CAPITAL (&quot;Broker&quot;) provides access to Contracts for Difference (CFDs) on foreign exchange pairs, metals, indices, and cryptocurrencies. CFDs are leveraged products that allow you to trade on margin. By entering into any CFD transaction with the Broker, you acknowledge that you have full understanding of the risks associated with such trading.
                 </p>
                 <p className="mb-2">
                   The Client agrees to trade CFDs solely through the Broker&apos;s designated platforms and shall not exceed any position size limits established by the Broker. All orders must comply with applicable regulations in the Client&apos;s jurisdiction of residence. The Broker reserves the right to refuse orders or close positions in violation of risk management policies.

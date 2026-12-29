@@ -106,7 +106,7 @@ export function NewInfraUserDialog({
               type="button" size="sm" variant="outline"
               onClick={() => {
                 const text =
-                  `AeroNex InfraOS admin provisioning\n` +
+                  `AVORA CAPITAL InfraOS admin provisioning\n` +
                   `Name: ${created.name}\n` +
                   `Role: ${created.role}\n` +
                   `Login Email: ${created.email}\n` +

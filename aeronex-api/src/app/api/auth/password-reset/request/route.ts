@@ -125,7 +125,7 @@ export async function POST(req: Request) {
     await sendMail({
       tenantId: user.tenantId,
       to: user.email,
-      subject: "Reset your AeroNex password",
+      subject: "Reset your AVORA CAPITAL password",
       html: buildResetHtml({
         name: user.name,
         resetUrl,
@@ -181,31 +181,32 @@ function headerOr(req: Request, name: string, fallback: string): string {
 function buildResetHtml(opts: { name: string; resetUrl: string; ttlMinutes: number; ip?: string }) {
   // Inline-styled, single-table layout — most reliable across email clients.
   return `<!doctype html>
-<html><body style="margin:0;padding:0;background:#0b0f19;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e6e9ef;">
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="padding:32px 16px;background:#0b0f19;">
+<html><body style="margin:0;padding:0;background:#05070B;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#FFFFFF;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="padding:32px 16px;background:#05070B;">
     <tr><td align="center">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#111827;border:1px solid #1f2937;border-radius:8px;padding:32px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#0B0F17;border:1px solid #202938;border-radius:8px;padding:32px;">
         <tr><td>
-          <div style="font-size:20px;font-weight:600;color:#f8fafc;margin-bottom:8px;">AeroNex Password Reset</div>
-          <div style="font-size:14px;color:#94a3b8;margin-bottom:20px;">Hi ${escapeHtml(opts.name)},</div>
-          <div style="font-size:14px;line-height:1.6;color:#cbd5e1;margin-bottom:24px;">
-            We received a request to reset the password on your AeroNex account. Click the button below to choose a new password. This link is valid for <strong style="color:#f8fafc;">${opts.ttlMinutes} minutes</strong> and can be used only once.
+          <img src="https://api.avoracapital.co.in/avora-logo.png" alt="AVORA CAPITAL" height="36" style="display:block;margin-bottom:16px;border:0;" />
+          <div style="font-size:20px;font-weight:600;color:#FFFFFF;margin-bottom:8px;">AVORA CAPITAL Password Reset</div>
+          <div style="font-size:14px;color:#A7B0C0;margin-bottom:20px;">Hi ${escapeHtml(opts.name)},</div>
+          <div style="font-size:14px;line-height:1.6;color:#D6DCE6;margin-bottom:24px;">
+            We received a request to reset the password on your AVORA CAPITAL account. Click the button below to choose a new password. This link is valid for <strong style="color:#FFFFFF;">${opts.ttlMinutes} minutes</strong> and can be used only once.
           </div>
           <div style="margin:24px 0;">
-            <a href="${opts.resetUrl}" style="display:inline-block;background:#22d3ee;color:#0b0f19;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">Reset password</a>
+            <a href="${opts.resetUrl}" style="display:inline-block;background:#087BFF;color:#FFFFFF;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">Reset password</a>
           </div>
-          <div style="font-size:12px;color:#64748b;margin-top:8px;word-break:break-all;">
+          <div style="font-size:12px;color:#7D889B;margin-top:8px;word-break:break-all;">
             Or paste this link into your browser:<br>
-            <span style="color:#94a3b8;">${opts.resetUrl}</span>
+            <span style="color:#A7B0C0;">${opts.resetUrl}</span>
           </div>
-          <hr style="border:none;border-top:1px solid #1f2937;margin:24px 0;">
-          <div style="font-size:12px;color:#64748b;line-height:1.6;">
+          <hr style="border:none;border-top:1px solid #202938;margin:24px 0;">
+          <div style="font-size:12px;color:#7D889B;line-height:1.6;">
             If you didn't request a password reset you can safely ignore this email — your password will not be changed.
-            ${opts.ip ? `<br>Request origin IP: <code style="color:#94a3b8;">${escapeHtml(opts.ip)}</code>` : ""}
+            ${opts.ip ? `<br>Request origin IP: <code style="color:#A7B0C0;">${escapeHtml(opts.ip)}</code>` : ""}
           </div>
         </td></tr>
       </table>
-      <div style="font-size:11px;color:#475569;margin-top:16px;">© AeroNex · Operational security notice</div>
+      <div style="font-size:11px;color:#7D889B;margin-top:16px;">© AVORA CAPITAL · Operational security notice</div>
     </td></tr>
   </table>
 </body></html>`;

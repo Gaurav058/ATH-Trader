@@ -83,19 +83,19 @@ export default function RegisterPage() {
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-ink-900 p-4 md:p-6">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(224,32,32,0.2),transparent_56%),radial-gradient(ellipse_at_bottom,rgba(148,163,184,0.15),transparent_62%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(8,123,255,0.18),transparent_56%),radial-gradient(ellipse_at_bottom,rgba(7,80,184,0.14),transparent_62%)]" />
       <div className="pointer-events-none absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(255,255,255,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.03)_1px,transparent_1px)] [background-size:52px_52px]" />
       <div className="relative z-10 mx-auto w-full max-w-2xl">
 
         {/* Logo & header */}
         <div className="mb-6 text-center">
           <img
-            src="/aeronex-logo.svg?v=2"
-            alt="AeroNex Technologies"
-            className="mx-auto mb-2 h-24 w-auto drop-shadow-[0_0_20px_rgba(224,32,32,0.28)] md:h-28"
+            src="/avora-logo.png"
+            alt="AVORA CAPITAL"
+            className="mx-auto mb-3 h-16 w-auto max-w-[280px] object-contain md:h-20"
           />
           <h1 className="text-lg font-semibold text-fg">Create Your Trading Account</h1>
-          <p className="mt-1 text-xs text-muted">Start trading on 200+ instruments with AeroNex</p>
+          <p className="mt-1 text-xs text-muted">Start trading on 200+ instruments with AVORA CAPITAL</p>
         </div>
 
         <div className="mb-4 overflow-hidden rounded border border-line/80 bg-ink-900/70">
@@ -127,7 +127,7 @@ export default function RegisterPage() {
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="rounded-xl border border-line/80 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(224,32,32,0.14)] backdrop-blur-sm panel-glow">
+          <div className="rounded-xl border border-line/80 bg-ink-800/90 p-7 shadow-[0_0_48px_rgba(8,123,255,0.14)] backdrop-blur-sm panel-glow">
 
             {/* ─── STEP 1: Personal Info ─── */}
             {step === 1 && (
@@ -337,7 +337,7 @@ export default function RegisterPage() {
                 </div>
                 <div>
                   <div className="text-base font-semibold text-fg">Account Created Successfully</div>
-                  <p className="mt-1 text-xs text-muted">Welcome to AeroNex Trading</p>
+                  <p className="mt-1 text-xs text-muted">Welcome to AVORA CAPITAL</p>
                 </div>
 
                 <div className="rounded border border-line bg-ink-900 p-4 text-left text-xs">

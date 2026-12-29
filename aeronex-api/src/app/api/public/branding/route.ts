@@ -38,9 +38,9 @@ import { resolveTenantFromHost } from "@/lib/tenant-host-resolve";
 
 const DEFAULT = {
   tenantId: null as string | null,
-  name: "AeroNex",
+  name: "AVORA CAPITAL",
   subtitle: "Trading Terminal",
-  primary: "#e02020",
+  primary: "#087BFF",
   logoUrl: null as string | null,
   preset: "DARK" as "DARK" | "LIGHT",
 };

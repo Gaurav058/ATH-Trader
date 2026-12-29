@@ -6,23 +6,24 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // AeroNex institutional palette — dark operator shell
+        // AVORA CAPITAL institutional palette — dark operator shell
         ink: {
-          900: "#0a0e14",
-          800: "#0f1620",
-          700: "#141c28",
-          600: "#1b2433",
-          500: "#26324a",
-          400: "#3a4a67",
+          900: "#05070B",
+          800: "#0B0F17",
+          700: "#101622",
+          600: "#161E2E",
+          500: "#1D273B",
+          400: "#2C3A54",
         },
-        line: "#1f2a3d",
-        muted: "#6b7d99",
-        fg: "#d7e1f2",
-        fgdim: "#95a3bd",
+        line: "#202938",
+        muted: "#7D889B",
+        fg: "#FFFFFF",
+        fgdim: "#A7B0C0",
         brand: {
-          400: "#f05050",
-          500: "#e02020",
-          600: "#b81a1a",
+          300: "#63B0FF",
+          400: "#3B9AFF",
+          500: "#087BFF",
+          600: "#0750B8",
         },
         good: "#19c37d",
         warn: "#f5a524",

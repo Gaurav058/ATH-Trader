@@ -73,7 +73,7 @@ export async function sendBrokerAdminWelcome(
     };
   }
 
-  const subject = `Welcome to AeroNex — your ${input.tenant.name} broker portal access`;
+  const subject = `Welcome to AVORA CAPITAL — your ${input.tenant.name} broker portal access`;
   const html = buildHtml(input, portalUrl);
 
   try {
@@ -111,15 +111,16 @@ function buildHtml(input: BrokerAdminWelcomeInput, portalUrl: string): string {
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 0;">
     <tr><td align="center">
       <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-        <tr><td style="background:#0f172a;padding:22px 26px;color:#f8fafc;">
-          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8;">AeroNex · Broker Portal</div>
+        <tr><td style="background:#05070B;padding:22px 26px;color:#FFFFFF;border-bottom:2px solid #087BFF;">
+          <img src="https://api.avoracapital.co.in/avora-logo.png" alt="AVORA CAPITAL" height="36" style="display:block;margin-bottom:10px;border:0;" />
+          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#A7B0C0;">AVORA CAPITAL · Broker Portal</div>
           <div style="font-size:22px;font-weight:700;margin-top:6px;">Welcome to ${escapeHtml(t.name)}</div>
         </td></tr>
 
         <tr><td style="padding:22px 26px 6px;">
           <div style="font-size:15px;color:#0f172a;margin-bottom:8px;">Hi ${escapeHtml(a.name.split(" ")[0] || a.name)},</div>
           <div style="font-size:14px;color:#334155;line-height:1.55;">
-            Your broker tenant <strong>${escapeHtml(t.name)}</strong> has been provisioned on AeroNex in the
+            Your broker tenant <strong>${escapeHtml(t.name)}</strong> has been provisioned on AVORA CAPITAL in the
             <strong>${escapeHtml(t.environment)}</strong> environment. You're set up as the broker administrator —
             sign in below to start configuring your liquidity providers, feeds, clients, and accounts.
           </div>
@@ -134,7 +135,7 @@ function buildHtml(input: BrokerAdminWelcomeInput, portalUrl: string): string {
           </table>
 
           <p style="margin:20px 0 0;">
-            <a href="${escapeHtml(portalUrl)}/login" style="display:inline-block;background:#2563eb;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">Open the broker portal →</a>
+            <a href="${escapeHtml(portalUrl)}/login" style="display:inline-block;background:#087BFF;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">Open the broker portal →</a>
           </p>
 
           <div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;margin:22px 0 8px;">What happens next</div>
@@ -149,11 +150,11 @@ function buildHtml(input: BrokerAdminWelcomeInput, portalUrl: string): string {
           <div style="font-size:11px;color:#64748b;line-height:1.55;">
             <strong style="color:#0f172a;">Security:</strong> This temporary password is one-time use and must be changed on first sign-in.
             If you didn't expect this email, or if the broker tenant <strong>${escapeHtml(t.id)}</strong> wasn't requested by your organization,
-            please contact AeroNex platform operations at <a href="mailto:${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}" style="color:#2563eb;">${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}</a>
+            please contact AVORA CAPITAL platform operations at <a href="mailto:${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}" style="color:#087BFF;">${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}</a>
             and do not sign in.
           </div>
           <div style="font-size:10px;color:#94a3b8;line-height:1.5;margin-top:10px;">
-            AeroNex InfraOS · Tenant ${escapeHtml(t.id)}${t.legalEntity ? ` · ${escapeHtml(t.legalEntity)}` : ""}
+            AVORA CAPITAL InfraOS · Tenant ${escapeHtml(t.id)}${t.legalEntity ? ` · ${escapeHtml(t.legalEntity)}` : ""}
           </div>
         </td></tr>
       </table>

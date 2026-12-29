@@ -14,7 +14,7 @@ const FAMILIES = [
   {
     family: "Branding",
     items: [
-      { key: "BRAND_DEFAULT",   name: "Default AeroNex dark",   desc: "Ink/brand palette · Inter/JetBrains fonts" },
+      { key: "BRAND_DEFAULT",   name: "Default AVORA CAPITAL dark",   desc: "Ink/brand palette · Inter/JetBrains fonts" },
       { key: "BRAND_LIGHT",     name: "Light institutional",    desc: "White surface · brand accent retained" },
       { key: "BRAND_HIGH_CTR",  name: "High-contrast",          desc: "WCAG AAA · large type · reduced chrome" },
     ],

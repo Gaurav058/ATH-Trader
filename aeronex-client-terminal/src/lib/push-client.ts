@@ -143,7 +143,7 @@ export async function sendTestPush(): Promise<
   try {
     const r = await apiPost<{ delivered: number; attempted: number }>(
       "/api/notifications/push/test",
-      { title: "AeroNex", body: "Test notification from settings page" },
+      { title: "AVORA CAPITAL", body: "Test notification from settings page" },
     );
     return { ok: true, delivered: r.delivered, attempted: r.attempted };
   } catch (e) {

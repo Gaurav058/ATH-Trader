@@ -46,7 +46,7 @@ const Schema = z.object({
   SMTP_FALLBACK_USER:       z.string().optional().default(""),
   SMTP_FALLBACK_PASSWORD:   z.string().optional().default(""),
   SMTP_FALLBACK_FROM_EMAIL: z.string().optional().default(""),
-  SMTP_FALLBACK_FROM_NAME:  z.string().optional().default("AeroNex"),
+  SMTP_FALLBACK_FROM_NAME:  z.string().optional().default("AVORA CAPITAL"),
   SMTP_FALLBACK_ENCRYPTION: z.enum(["TLS", "SSL", "NONE", ""]).optional().default("TLS"),
 
   // ── Portal URLs — used to build reset-password links by realm ──

@@ -21,7 +21,7 @@ export default function Page() {
       <PageHeader
         crumbs={["Trading", "Copy Trading"]}
         title="Copy Trading"
-        subtitle="Provider access, copied exposure, and disclosures in the same shell language as the rest of AeroNex."
+        subtitle="Provider access, copied exposure, and disclosures in the same shell language as the rest of AVORA CAPITAL."
         actions={<Badge tone={enabled ? "good" : "warn"}>{state}</Badge>}
       />
 
@@ -42,7 +42,7 @@ export default function Page() {
               : "Copy Trading is not currently enabled on your tenant. Once your broker flips the entitlement in InfraOS, this page will light up with available strategy providers, performance, and your active copy relationships."}
           </p>
           <p className="text-2xs">
-            AeroNex does not recommend which strategy provider to follow. Past performance does not
+            AVORA CAPITAL does not recommend which strategy provider to follow. Past performance does not
             guarantee future results. Copy Trading involves risk of loss.
           </p>
         </CardBody>

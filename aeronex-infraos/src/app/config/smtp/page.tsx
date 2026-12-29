@@ -166,7 +166,7 @@ export default function Page() {
                 type="text"
                 value={config.fromName}
                 onChange={(e) => set("fromName", e.target.value)}
-                placeholder="AeroNex InfraOS"
+                placeholder="AVORA CAPITAL InfraOS"
                 className="w-full rounded border border-line bg-ink-900 px-2 py-1 text-xs text-fg placeholder-fgdim focus:border-brand-400 focus:outline-none"
               />
             </div>

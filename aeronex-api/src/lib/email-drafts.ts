@@ -72,14 +72,14 @@ export type BrokerWelcomeDraftInput = {
 function resolveBrokerLoginUrl(t: BrokerWelcomeDraftInput["tenant"]): string {
   const host = t.domainStatus === "LIVE" && t.brokerPortalHost
     ? t.brokerPortalHost
-    : `${t.id.toLowerCase()}.broker.aeronexsoftsolutions.com`;
+    : `broker.avoracapital.co.in`;
   const path = t.brokerPortalPath ? `/${t.brokerPortalPath.replace(/^\/+/, "")}` : "";
   return `https://${host}${path}`;
 }
 
 export async function createBrokerWelcomeDraft(input: BrokerWelcomeDraftInput) {
   const loginUrl = resolveBrokerLoginUrl(input.tenant);
-  const subject = `Welcome to AeroNex — your ${input.tenant.name} broker portal access`;
+  const subject = `Welcome to AVORA CAPITAL — your ${input.tenant.name} broker portal access`;
   const html = renderBrokerWelcomeHtml(input, loginUrl);
 
   return createDraft({
@@ -106,7 +106,7 @@ function renderBrokerWelcomeHtml(input: BrokerWelcomeDraftInput, loginUrl: strin
   const a = input.admin;
   const dnsNotice = t.domainStatus !== "LIVE"
     ? `<div style="margin-top:14px;padding:10px 12px;background:#fef3c7;border:1px solid #fcd34d;border-radius:4px;font-size:12px;color:#78350f;line-height:1.5;">
-         <strong>Note from the AeroNex team:</strong> your custom domain ${escapeHtml(t.brokerPortalHost ?? "")}
+         <strong>Note from the AVORA CAPITAL team:</strong> your custom domain ${escapeHtml(t.brokerPortalHost ?? "")}
          is still propagating. Until it goes live (typically &lt; 24 h), please use the temporary URL above
          (${escapeHtml(loginUrl)}). Once DNS is verified you'll be able to sign in at
          <strong>https://${escapeHtml(t.brokerPortalHost ?? "")}${t.brokerPortalPath ? "/" + escapeHtml(t.brokerPortalPath) : ""}</strong>.
@@ -124,15 +124,16 @@ function renderBrokerWelcomeHtml(input: BrokerWelcomeDraftInput, loginUrl: strin
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 0;">
     <tr><td align="center">
       <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-        <tr><td style="background:#0f172a;padding:22px 26px;color:#f8fafc;">
-          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8;">AeroNex · Broker Portal</div>
+        <tr><td style="background:#05070B;padding:22px 26px;color:#FFFFFF;border-bottom:2px solid #087BFF;">
+          <img src="https://api.avoracapital.co.in/avora-logo.png" alt="AVORA CAPITAL" height="36" style="display:block;margin-bottom:10px;border:0;" />
+          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#A7B0C0;">AVORA CAPITAL · Broker Portal</div>
           <div style="font-size:22px;font-weight:700;margin-top:6px;">Welcome to ${escapeHtml(t.name)}</div>
         </td></tr>
 
         <tr><td style="padding:22px 26px 6px;">
           <div style="font-size:15px;color:#0f172a;margin-bottom:8px;">Hi ${escapeHtml(a.name.split(" ")[0] || a.name)},</div>
           <div style="font-size:14px;color:#334155;line-height:1.55;">
-            Your broker tenant <strong>${escapeHtml(t.name)}</strong> has been provisioned on AeroNex in the
+            Your broker tenant <strong>${escapeHtml(t.name)}</strong> has been provisioned on AVORA CAPITAL in the
             <strong>${escapeHtml(t.environment)}</strong> environment. You're set up as the broker administrator —
             sign in below to start configuring your liquidity providers, feeds, clients, and accounts.
           </div>
@@ -148,7 +149,7 @@ function renderBrokerWelcomeHtml(input: BrokerWelcomeDraftInput, loginUrl: strin
           </table>
 
           <p style="margin:20px 0 0;">
-            <a href="${escapeHtml(loginUrl)}/login" style="display:inline-block;background:#2563eb;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">Open the broker portal →</a>
+            <a href="${escapeHtml(loginUrl)}/login" style="display:inline-block;background:#087BFF;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;font-weight:600;font-size:14px;">Open the broker portal →</a>
           </p>
 
           <div style="font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;margin:22px 0 8px;">What happens next</div>
@@ -163,11 +164,11 @@ function renderBrokerWelcomeHtml(input: BrokerWelcomeDraftInput, loginUrl: strin
           <div style="font-size:11px;color:#64748b;line-height:1.55;">
             <strong style="color:#0f172a;">Security:</strong> This temporary password is one-time use and must be changed on first sign-in.
             If you didn't expect this email, or if the broker tenant <strong>${escapeHtml(t.id)}</strong> wasn't requested by your organization,
-            please contact AeroNex platform operations at <a href="mailto:${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}" style="color:#2563eb;">${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}</a>
+            please contact AVORA CAPITAL platform operations at <a href="mailto:${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}" style="color:#087BFF;">${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}</a>
             and do not sign in.
           </div>
           <div style="font-size:10px;color:#94a3b8;line-height:1.5;margin-top:10px;">
-            AeroNex InfraOS · Tenant ${escapeHtml(t.id)}${t.legalEntity ? ` · ${escapeHtml(t.legalEntity)}` : ""}
+            AVORA CAPITAL InfraOS · Tenant ${escapeHtml(t.id)}${t.legalEntity ? ` · ${escapeHtml(t.legalEntity)}` : ""}
           </div>
         </td></tr>
       </table>
@@ -196,30 +197,31 @@ export type RenewalDraftInput = {
 
 export async function createRenewalDraft(input: RenewalDraftInput) {
   const fmt = input.periodEnd.toISOString().slice(0, 10);
-  const subject = `[Action required] ${input.tenant.name} — AeroNex plan renews on ${fmt}`;
+  const subject = `[Action required] ${input.tenant.name} — AVORA CAPITAL plan renews on ${fmt}`;
   const html = `<!doctype html>
 <html><body style="margin:0;padding:0;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f9;padding:24px 0;">
     <tr><td align="center">
       <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
-        <tr><td style="background:#0f172a;padding:22px 26px;color:#f8fafc;">
-          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#94a3b8;">AeroNex · Billing</div>
+        <tr><td style="background:#05070B;padding:22px 26px;color:#FFFFFF;border-bottom:2px solid #087BFF;">
+          <img src="https://api.avoracapital.co.in/avora-logo.png" alt="AVORA CAPITAL" height="32" style="display:block;margin-bottom:8px;border:0;" />
+          <div style="font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#A7B0C0;">AVORA CAPITAL · Billing</div>
           <div style="font-size:22px;font-weight:700;margin-top:6px;">Your ${escapeHtml(input.tenant.plan)} plan renews soon</div>
         </td></tr>
         <tr><td style="padding:22px 26px;font-size:14px;color:#334155;line-height:1.6;">
           <p>Hi ${escapeHtml((input.recipientName ?? "").split(" ")[0] || "there")},</p>
           <p>
-            Your AeroNex subscription for <strong>${escapeHtml(input.tenant.name)}</strong> (plan
+            Your AVORA CAPITAL subscription for <strong>${escapeHtml(input.tenant.name)}</strong> (plan
             <strong>${escapeHtml(input.tenant.plan)}</strong>, billed <strong>${escapeHtml(input.tenant.billingCycle.toLowerCase())}</strong>)
             is due to renew on <strong>${fmt}</strong> — that's <strong>${input.daysToExpiry} day${input.daysToExpiry === 1 ? "" : "s"}</strong> away.
           </p>
           <p>
             Please reply to this email to confirm your renewal payment method, or reach us at
-            <a href="mailto:${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}" style="color:#2563eb;">${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}</a>
+            <a href="mailto:${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}" style="color:#087BFF;">${escapeHtml(env.PLATFORM_SUPERADMIN_EMAIL)}</a>
             if you'd like to discuss changes to your plan.
           </p>
           <p style="margin-top:24px;color:#64748b;font-size:12px;">
-            AeroNex InfraOS · Tenant ${escapeHtml(input.tenant.id)}
+            AVORA CAPITAL InfraOS · Tenant ${escapeHtml(input.tenant.id)}
           </p>
         </td></tr>
       </table>

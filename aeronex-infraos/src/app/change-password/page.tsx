@@ -53,7 +53,7 @@ export default function ChangePasswordPage() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-ink-900 p-4 md:p-6">
-      <div className="w-full max-w-md space-y-4 rounded-xl border border-line/80 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(224,32,32,0.10)] backdrop-blur-sm panel-glow">
+      <div className="w-full max-w-md space-y-4 rounded-xl border border-line/80 bg-ink-800/82 p-7 shadow-[0_0_48px_rgba(8, 123, 255,0.10)] backdrop-blur-sm panel-glow">
         <div className="mb-2 flex flex-col items-center text-center">
           <div className="text-xl font-bold text-fg">Change Your Password</div>
           <p className="mt-1 text-xs text-muted">
