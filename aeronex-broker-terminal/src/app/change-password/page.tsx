@@ -4,6 +4,7 @@ import React from "react";
 import { apiPost } from "@/lib/api-client";
 import { useSlugPath } from "@/lib/tenant-path";
 import { useRouter } from "next/navigation";
+import { useSession } from "@/lib/session";
 
 /**
  * /change-password
@@ -15,6 +16,7 @@ import { useRouter } from "next/navigation";
 export default function ChangePasswordPage() {
   const router = useRouter();
   const slugPath = useSlugPath();
+  const { refresh } = useSession();
   const [currentPassword, setCurrentPassword] = React.useState("");
   const [newPassword, setNewPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
@@ -42,9 +44,10 @@ export default function ChangePasswordPage() {
     setLoading(true);
     try {
       await apiPost("/api/me/change-password", { currentPassword, newPassword });
+      await refresh();
       setSuccess(true);
       // Redirect to dashboard after a brief success message
-      setTimeout(() => router.push(slugPath("/")), 1500);
+      setTimeout(() => router.replace(slugPath("/")), 1200);
     } catch (err: unknown) {
       const msg = (err as { message?: string })?.message ?? "Failed to change password.";
       setError(msg);
