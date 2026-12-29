@@ -12,10 +12,40 @@ import { usePathname } from "next/navigation";
  * that the middleware will accept.
  */
 
+/**
+ * Known top-level Broker Terminal route segments. When a tenant has NO
+ * `brokerPortalPath` slug configured (flat URLs like `/login`, `/accounts`),
+ * these segments appear as `pathname.split("/")[1]` and must NOT be
+ * mistaken for a tenant slug — otherwise `slugPath("/")` on `/login`
+ * returns `"/login/"` and creates a login redirect loop.
+ */
+const APP_ROUTE_SEGMENTS = new Set([
+  "account-groups",
+  "accounts",
+  "activity",
+  "ai-console",
+  "alerts",
+  "api",
+  "change-password",
+  "clients",
+  "forgot-password",
+  "governance",
+  "integrations",
+  "login",
+  "money",
+  "reports",
+  "reset-password",
+  "risk",
+  "support",
+  "trades",
+]);
+
 /** Tenant slug from the current visible URL, e.g. "/toyota/login" → "toyota". */
 export function useTenantSlug(): string {
   const pathname = usePathname();
-  return pathname?.split("/")[1] ?? "";
+  const first = pathname?.split("/")[1] ?? "";
+  if (!first || APP_ROUTE_SEGMENTS.has(first)) return "";
+  return first;
 }
 
 /** Prepend the current tenant slug to a sub-path. "/login" → "/toyota/login". */

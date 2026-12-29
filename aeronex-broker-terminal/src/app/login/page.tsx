@@ -100,7 +100,8 @@ function LoginForm() {
   // already slug-prefixed ("/toyota/dashboard"). We always navigate to a
   // slug-prefixed path so the middleware can match the tenant; otherwise the
   // browser lands on a bare path that 404s.
-  const rawNext = params.get("next") || "/";
+  const rawNextParam = params.get("next") || "/";
+  const rawNext = rawNextParam === "/login" || rawNextParam === "/login/" ? "/" : rawNextParam;
   const next =
     slug && rawNext.startsWith(`/${slug}/`)
       ? rawNext
